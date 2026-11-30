@@ -26,6 +26,7 @@ import {
   Lock,
   KeyRound,
   Clock,
+  Download,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -179,6 +180,34 @@ export default function AppSidebar() {
     cloudNeedsAttention;
   const settingsAttentionDescId = useId();
   const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<{
+    version: string;
+    download_url: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ has_update?: boolean; latest_version?: string; download_url?: string }>(
+        '/license/check-update',
+      )
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data?.has_update && res.data.latest_version) {
+          setAvailableUpdate({
+            version: res.data.latest_version,
+            download_url:
+              res.data.download_url || 'https://foodnex.vayunexsolution.com/download/',
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore offline/transient check errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -348,6 +377,21 @@ export default function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
+          {availableUpdate && (
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip={`Update v${availableUpdate.version} available`}>
+                <a
+                  href={availableUpdate.download_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+                >
+                  <Download className="size-4 shrink-0" />
+                  <span className="truncate">Update v{availableUpdate.version} ↗</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               data-testid="sidebar-theme-toggle"

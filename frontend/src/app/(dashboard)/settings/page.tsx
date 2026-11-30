@@ -79,6 +79,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
 import AutoUpdateCheckToggle from '@/components/settings/AutoUpdateCheckToggle';
 import BetaChannelToggle from '@/components/settings/BetaChannelToggle';
+import { FoodNexUpdateCard } from '@/components/settings/FoodNexUpdateCard';
 import { OfflineModeCard } from '@/components/settings/OfflineModeCard';
 import { HealthCheckDialog } from '@/components/settings/HealthCheckDialog';
 import { InitializeDatabaseDialog } from '@/components/settings/InitializeDatabaseDialog';
@@ -7707,6 +7708,8 @@ export default function SettingsPage() {
                     </div>
                   )}
               </div>
+
+              <FoodNexUpdateCard />
 
               {/* #463: beta/pre-release channel opt-in; feature-detects the
               beta-release-channel IPC contract and degrades visibly when absent. */}

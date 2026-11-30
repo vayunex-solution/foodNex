@@ -45,6 +45,33 @@ export default function DownloadPage() {
           </p>
         </div>
 
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-[#111D4A]">What&apos;s New in v3.14.12</h2>
+            <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-semibold text-emerald-800">
+              Latest Release · Dec 2026
+            </span>
+          </div>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-slate-700 pt-1">
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>FoodNex Rebrand &amp; New App Icons across Desktop, Web &amp; QR Menu</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>Rooms QR Ordering + Category-wise Room Menu Markup (+₹)</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>AI Menu Import (PDF / Photo → ChatGPT JSON) in Products</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>Direct WhatsApp Bill + Save All Table &amp; Room QRs as PDF</span>
+            </li>
+          </ul>
+        </div>
+
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
             <h2 className="text-lg font-bold text-[#111D4A]">Installation Steps</h2>

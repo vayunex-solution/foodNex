@@ -497,7 +497,7 @@ export function withDatabaseMaintenanceLock<T>(
   });
 }
 
-const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
+const DEFAULT_CLOUD_SERVER_URL = 'https://foodnex-adminx.vayunexsolution.com/';
 
 function randomSecret(): string {
   return crypto

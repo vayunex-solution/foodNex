@@ -2290,4 +2290,231 @@ router.post(
   },
 );
 
+router.post(
+  '/bulk-import-json',
+  requirePermission('catalog.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        categories?: Array<{
+          name?: unknown;
+          description?: unknown;
+          items?: Array<{
+            name?: unknown;
+            price?: unknown;
+            description?: unknown;
+            is_veg?: unknown;
+            requires_kitchen?: unknown;
+            variants?: Array<{ name?: unknown; price?: unknown }>;
+          }>;
+        }>;
+        update_existing?: unknown;
+      };
+
+      if (!Array.isArray(body?.categories) || body.categories.length === 0) {
+        return res.status(400).json({ error: 'categories array is required and must not be empty' });
+      }
+
+      const updateExisting = body.update_existing === true;
+      const db = getDatabase();
+      const timestamp = now();
+
+      const stats = db.transaction(() => {
+        let categoriesCreated = 0;
+        let productsCreated = 0;
+        let productsUpdated = 0;
+        let productsSkipped = 0;
+        let variantsCreated = 0;
+
+        const maxCatOrderRow = db
+          .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM categories')
+          .get() as { max_order: number };
+        let nextCatOrder = Number(maxCatOrderRow?.max_order || 0) + 1;
+
+        const findCategoryStmt = db.prepare(
+          'SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1',
+        );
+        const findCategorySlugStmt = db.prepare('SELECT id FROM categories WHERE slug = ? LIMIT 1');
+        const insertCategoryStmt = db.prepare(`
+          INSERT INTO categories (id, name, slug, description, parent_id, sort_order, is_active, color, icon, created_at, updated_at)
+          VALUES (?, ?, ?, ?, NULL, ?, 1, NULL, NULL, ?, ?)
+        `);
+
+        const findProductStmt = db.prepare(
+          'SELECT id FROM products WHERE category_id = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND deleted_at IS NULL LIMIT 1',
+        );
+        const insertProductStmt = db.prepare(`
+          INSERT INTO products (
+            id, category_id, name, sku, barcode, description, price, cost_price,
+            sale_unit, allow_fractional_quantity, requires_kitchen, weight_precision,
+            inventory_product_id, inventory_deduction_quantity,
+            tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
+            is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at
+          ) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, 'item', 0, ?, 3, NULL, NULL, 'none', 0, NULL, 'country_default', 0, 0, 0, 1, NULL, ?, NULL, '[]', ?, ?, ?)
+        `);
+        const updateProductStmt = db.prepare(`
+          UPDATE products
+          SET price = ?, description = ?, dietary_tags = ?, is_active = 1, updated_at = ?
+          WHERE id = ?
+        `);
+        const insertVariantStmt = db.prepare(`
+          INSERT INTO product_variants (
+            id, product_id, name, sku, barcode, price, online_price, cost_price,
+            track_inventory, stock_quantity, low_stock_threshold, inventory_product_id,
+            inventory_deduction_quantity, recipe_multiplier, is_active, sort_order, created_at, updated_at
+          ) VALUES (?, ?, ?, NULL, NULL, ?, NULL, 0, 0, 0, 0, NULL, NULL, 1, 1, ?, ?, ?)
+        `);
+        const deactivateVariantsStmt = db.prepare(
+          'UPDATE product_variants SET is_active = 0, updated_at = ? WHERE product_id = ? AND is_active = 1',
+        );
+
+        for (const rawCat of body.categories!) {
+          const catName = typeof rawCat?.name === 'string' ? rawCat.name.trim() : '';
+          if (!catName) continue;
+
+          const existingCat = findCategoryStmt.get(catName) as { id: string } | undefined;
+          let categoryId = existingCat?.id;
+          if (!categoryId) {
+            categoryId = generateShortId('categories');
+            const baseSlug =
+              catName
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '') || 'category';
+            let slug = baseSlug;
+            let suffix = 2;
+            while (findCategorySlugStmt.get(slug)) {
+              slug = `${baseSlug}-${suffix++}`;
+            }
+            const catDesc =
+              typeof rawCat.description === 'string' && rawCat.description.trim()
+                ? rawCat.description.trim()
+                : null;
+            insertCategoryStmt.run(
+              categoryId,
+              catName,
+              slug,
+              catDesc,
+              nextCatOrder++,
+              timestamp,
+              timestamp,
+            );
+            categoriesCreated++;
+          }
+
+          const items = Array.isArray(rawCat.items) ? rawCat.items : [];
+          let itemOrder = 1;
+          for (const rawItem of items) {
+            const itemName = typeof rawItem?.name === 'string' ? rawItem.name.trim() : '';
+            if (!itemName) continue;
+
+            const normalizedVariants: Array<{ name: string; price: number }> = [];
+            if (Array.isArray(rawItem.variants)) {
+              for (const v of rawItem.variants) {
+                const vName = typeof v?.name === 'string' ? v.name.trim() : '';
+                const vPrice = Number(v?.price);
+                if (vName && Number.isFinite(vPrice) && vPrice >= 0) {
+                  normalizedVariants.push({ name: vName, price: Math.round(vPrice * 100) / 100 });
+                }
+              }
+            }
+
+            let basePrice = Number(rawItem.price);
+            if (!Number.isFinite(basePrice) || basePrice < 0) {
+              if (normalizedVariants.length > 0) {
+                basePrice = Math.min(...normalizedVariants.map((v) => v.price));
+              } else {
+                continue;
+              }
+            }
+            basePrice = Math.round(basePrice * 100) / 100;
+
+            const itemDesc =
+              typeof rawItem.description === 'string' && rawItem.description.trim()
+                ? rawItem.description.trim()
+                : null;
+            const dietaryTags =
+              rawItem.is_veg === true
+                ? JSON.stringify(['veg'])
+                : rawItem.is_veg === false
+                  ? JSON.stringify(['non_veg'])
+                  : null;
+            const requiresKitchen = rawItem.requires_kitchen === false ? 0 : 1;
+
+            const existingProd = findProductStmt.get(categoryId, itemName) as
+              | { id: string }
+              | undefined;
+            if (existingProd) {
+              if (!updateExisting) {
+                productsSkipped++;
+                continue;
+              }
+              updateProductStmt.run(basePrice, itemDesc, dietaryTags, timestamp, existingProd.id);
+              if (normalizedVariants.length > 0) {
+                deactivateVariantsStmt.run(timestamp, existingProd.id);
+                normalizedVariants.forEach((v, idx) => {
+                  insertVariantStmt.run(
+                    generateShortId('product_variants'),
+                    existingProd.id,
+                    v.name,
+                    v.price,
+                    idx + 1,
+                    timestamp,
+                    timestamp,
+                  );
+                  variantsCreated++;
+                });
+              }
+              productsUpdated++;
+              continue;
+            }
+
+            const productId = generateShortId('products');
+            insertProductStmt.run(
+              productId,
+              categoryId,
+              itemName,
+              itemDesc,
+              basePrice,
+              requiresKitchen,
+              itemOrder++,
+              dietaryTags,
+              timestamp,
+              timestamp,
+            );
+            productsCreated++;
+
+            normalizedVariants.forEach((v, idx) => {
+              insertVariantStmt.run(
+                generateShortId('product_variants'),
+                productId,
+                v.name,
+                v.price,
+                idx + 1,
+                timestamp,
+                timestamp,
+              );
+              variantsCreated++;
+            });
+          }
+        }
+
+        return {
+          categories_created: categoriesCreated,
+          products_created: productsCreated,
+          products_updated: productsUpdated,
+          products_skipped: productsSkipped,
+          variants_created: variantsCreated,
+        };
+      })();
+
+      res.status(201).json({ ok: true, ...stats });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Bulk JSON import error:', error);
+      res.status(500).json({ error: 'Failed to import menu JSON' });
+    }
+  },
+);
+
 export const productRoutes = router;

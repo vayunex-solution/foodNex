@@ -1,0 +1,12 @@
+{
+  "version": "3.14.12",
+  "released_at": "2026-12-01",
+  "download_url": "https://foodnex.vayunexsolution.com/download/",
+  "installer_url": "https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe",
+  "changelog": [
+    "FoodNex Rebrand & New App Icons across Desktop, Web & QR Menu",
+    "Rooms QR Ordering + Category-wise Room Menu Markup (+₹)",
+    "AI Menu Import (PDF / Photo → ChatGPT JSON) in Products",
+    "Direct WhatsApp Bill + Save All Table & Room QRs as PDF"
+  ]
+}

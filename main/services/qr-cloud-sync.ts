@@ -17,11 +17,15 @@ export interface QrCloudConfig {
   syncSecret: string;
 }
 
+export const DEFAULT_QR_PUBLIC_BASE_URL = 'https://foodnex-menu.vayunexsolution.com';
+
 /** Read and normalize cPanel / cloud QR relay settings. */
 export function getQrCloudConfig(): QrCloudConfig {
-  const rawUrl = (getSettingValue('qr_public_base_url') || '').trim().replace(/\/+$/, '');
+  const rawUrl = (getSettingValue('qr_public_base_url') || DEFAULT_QR_PUBLIC_BASE_URL)
+    .trim()
+    .replace(/\/+$/, '');
   const storeId = (getSettingValue('qr_cloud_store_id') || '').trim() || 'default';
-  const syncSecret = (getSettingValue('qr_cloud_sync_secret') || '').trim();
+  const syncSecret = (getSettingValue('qr_cloud_sync_secret') || 'royal-food-live-2026').trim();
   const baseUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
   return { baseUrl, storeId, syncSecret };
 }

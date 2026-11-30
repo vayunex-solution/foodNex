@@ -26,7 +26,9 @@ import {
   ChevronUp,
   ChevronDown,
   Search,
+  Sparkles,
 } from 'lucide-react';
+import { AiMenuImportModal } from '@/components/products/AiMenuImportModal';
 import type { Product, Category, AddonGroup, Addon } from '@/lib/types';
 import {
   buildVariantsPayload,
@@ -223,6 +225,7 @@ export default function ProductsPage() {
 
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [showPrintMenuModal, setShowPrintMenuModal] = useState(false);
+  const [showAiImportModal, setShowAiImportModal] = useState(false);
   const [csvType, setCsvType] = useState<'categories' | 'products' | 'addons'>('categories');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvResult, setCsvResult] = useState<Record<string, unknown> | null>(null);
@@ -1142,9 +1145,14 @@ export default function ProductsPage() {
       <div className="mb-6 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
         {activeTab === 'products' && (
-          <Button onClick={openCreate}>
-            <Plus size={16} className="me-1" /> {t('addProduct')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setShowAiImportModal(true)}>
+              <Sparkles size={16} className="me-1.5 text-brand" /> AI Menu Import (JSON)
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus size={16} className="me-1" /> {t('addProduct')}
+            </Button>
+          </div>
         )}
         {activeTab === 'categories' && (
           <Button
@@ -3088,6 +3096,13 @@ export default function ProductsPage() {
         </div>
       )}
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
+      <AiMenuImportModal
+        open={showAiImportModal}
+        onOpenChange={setShowAiImportModal}
+        onImported={() => {
+          void fetchData();
+        }}
+      />
       {ConfirmDialog}
     </div>
   );
