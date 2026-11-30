@@ -1,0 +1,8 @@
+---
+deployment:
+  tasks:
+    - /bin/mkdir -p /home/vayunexs/foodnex.vayunexsolution.com /home/vayunexs/foodnex-menu.vayunexsolution.com/public /home/vayunexs/foodnex-adminx.vayunexsolution.com
+    - /bin/cp -Rf cafenex-website/out/. /home/vayunexs/foodnex.vayunexsolution.com/
+    - /bin/cp -f cpanel-qr-relay/server.cjs cpanel-qr-relay/package.json cpanel-qr-relay/package-lock.json cpanel-qr-relay/README.md /home/vayunexs/foodnex-menu.vayunexsolution.com/
+    - /bin/cp -Rf cpanel-qr-relay/public/. /home/vayunexs/foodnex-menu.vayunexsolution.com/public/
+    - /bin/cp -Rf cafenex-super-admin/. /home/vayunexs/foodnex-adminx.vayunexsolution.com/

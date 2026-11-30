@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../db';
+import { buildUpiUri } from '../../shared/upi';
 import { getKdsPort, getServerPort } from '../server-state';
 import { getServerAppPort } from '../server-app-state';
 import {
@@ -1129,7 +1130,8 @@ export async function printReceipt(
       pulseSetting === null
         ? printer.cash_drawer_pulse_enabled === 1
         : pulseSetting === 'true' && shouldPulseForPayment(bill);
-    const receiptData = shouldPulse ? appendCashDrawerPulse(data) : data;
+    const dataWithUpiQr = appendUpiQrBeforeCut(data, order, bill);
+    const receiptData = shouldPulse ? appendCashDrawerPulse(dataWithUpiQr) : dataWithUpiQr;
     console.log(
       '[Printer] Using printer:',
       printer.name,
@@ -1505,6 +1507,39 @@ export function buildEscPosQrCode(payload: string): Buffer {
   ]);
 }
 
+export function appendUpiQrBeforeCut(data: Buffer, order: any, bill: any): Buffer {
+  if (getSettingValue('upi_print_on_receipt') !== 'true') return data;
+  if (bill?.payment_status === 'paid' || bill?.status === 'paid') return data;
+  const vpa = (getSettingValue('upi_vpa') || '').trim();
+  if (!vpa) return data;
+  const amount = Number(bill?.total ?? order?.total ?? 0);
+  if (!Number.isFinite(amount) || amount <= 0) return data;
+
+  const payeeName =
+    (getSettingValue('upi_payee_name') || '').trim() ||
+    (getSettingValue('business_name') || '').trim() ||
+    'Store';
+  const currency =
+    resolveTenantCurrency(getSettingValue('currency'), getSettingValue('country') || '') || 'INR';
+  const orderNumber = String(order?.order_number || bill?.bill_number || '').trim() || undefined;
+  const uri = buildUpiUri({ vpa, payeeName, amount, currency, orderNumber });
+  if (!uri) return data;
+
+  const qrBlock = Buffer.concat([
+    Buffer.from('\x1b\x61\x01Scan & Pay (UPI)\n', 'ascii'),
+    Buffer.from(`${vpa}\n`, 'ascii'),
+    buildEscPosQrCode(uri),
+    Buffer.from('\n\x1b\x61\x00', 'ascii'),
+  ]);
+
+  // Insert right before trailing GS V cut command if present so QR stays on the receipt.
+  const cutIdx = data.lastIndexOf(Buffer.from([0x1d, 0x56]));
+  if (cutIdx >= 0) {
+    return Buffer.concat([data.subarray(0, cutIdx), qrBlock, data.subarray(cutIdx)]);
+  }
+  return Buffer.concat([data, qrBlock]);
+}
+
 export interface PaymentTicketOrder {
   readonly id: number | string;
   readonly order_number: string;
@@ -1550,7 +1585,7 @@ export async function printPaymentTicket(
     } = resolvePrinterContext(printer || { paper_width: '80mm' });
     const readSetting = (key: string): string | null =>
       options.settings !== undefined ? (options.settings[key] ?? null) : getSettingValue(key);
-    const storeName = readSetting('business_name') || 'FloCafe';
+    const storeName = readSetting('business_name') || 'FoodNex';
     const snapshot = resolveRegionalSnapshot({
       country: readSetting('country') || undefined,
       currency: readSetting('currency') || undefined,
@@ -5223,7 +5258,7 @@ export function validateNetworkPrinterTarget(rawHost: string, port: number): str
   if (isLocalHost) {
     const ownPorts = new Set<number>([getServerPort(), getKdsPort(), getServerAppPort()]);
     if (ownPorts.has(port)) {
-      return 'Printer address cannot target a local FloCafe server port';
+      return 'Printer address cannot target a local FoodNex server port';
     }
   }
 
@@ -5733,7 +5768,7 @@ public static class FloRawPrinter {
             EnsureReady(hPrinter);
 
             DOCINFO docInfo = new DOCINFO();
-            docInfo.pDocName = "FloCafe Receipt";
+            docInfo.pDocName = "FoodNex Receipt";
             docInfo.pDataType = "RAW";
 
             uint jobId = StartDocPrinter(hPrinter, 1, docInfo);

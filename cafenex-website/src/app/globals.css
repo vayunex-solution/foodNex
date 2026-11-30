@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  --brand-navy: #111d4a;
+  --brand-accent: #2563eb;
+}
+
+html {
+  scroll-behavior: smooth;
+}

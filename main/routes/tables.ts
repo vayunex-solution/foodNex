@@ -8,6 +8,10 @@ import {
   withTxn,
 } from '../db';
 import { randomUUID } from 'crypto';
+import QRCode from 'qrcode';
+import { getLocalIP, getServerPort } from '../server-state';
+import { getSettingValue } from '../db';
+import { buildTableQrUrls } from '../services/qr-cloud-sync';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
@@ -199,6 +203,98 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
   }
 });
 
+router.get('/all-qr', requirePermission('tables.view'), async (_req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const rows = db
+      .prepare('SELECT id, number, capacity, location_type, qr_token FROM tables WHERE is_active = 1 ORDER BY location_type ASC, number ASC')
+      .all() as Array<{ id: string; number: string; capacity: number; location_type?: string; qr_token: string | null }>;
+    const stampQr = db.prepare('UPDATE tables SET qr_token = ?, updated_at = ? WHERE id = ?');
+    const results = [];
+    for (const table of rows) {
+      let qrToken = (table.qr_token || '').trim();
+      if (!qrToken) {
+        qrToken = randomUUID();
+        stampQr.run(qrToken, now(), table.id);
+      }
+      const { qrUrl, localQrUrl, isCloudQr } = buildTableQrUrls(qrToken);
+      const qrDataUrl = await QRCode.toDataURL(qrUrl, {
+        errorCorrectionLevel: 'M',
+        width: 300,
+        margin: 1,
+      });
+      results.push({
+        table_id: table.id,
+        table_number: table.number,
+        location_type: table.location_type === 'room' ? 'room' : 'table',
+        capacity: table.capacity,
+        qr_token: qrToken,
+        qr_url: qrUrl,
+        local_qr_url: localQrUrl,
+        is_cloud_qr: isCloudQr,
+        qr_data_url: qrDataUrl,
+      });
+    }
+    res.json({
+      business_name: getSettingValue('business_name') || 'FoodNex',
+      tables: results,
+    });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] All tables QR fetch failed:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.get('/room-pricing', requirePermission('tables.view'), (_req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const categories = db
+      .prepare(
+        `SELECT id, name, sort_order, COALESCE(room_price_markup, 0) AS room_price_markup
+         FROM categories
+         WHERE is_active = 1
+         ORDER BY sort_order ASC, name ASC`,
+      )
+      .all();
+    res.json({ categories });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] Room pricing fetch failed:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.put('/room-pricing', requirePermission('tables.manage'), (req: Request, res: Response) => {
+  try {
+    const updates = Array.isArray(req.body?.categories) ? req.body.categories : [];
+    const db = getDatabase();
+    const stmt = db.prepare('UPDATE categories SET room_price_markup = ?, updated_at = ? WHERE id = ?');
+    const ts = now();
+    withTxn(() => {
+      for (const item of updates) {
+        if (!item || typeof item.id !== 'string') continue;
+        const markup = Number(item.room_price_markup);
+        const safeMarkup = Number.isFinite(markup) && markup >= 0 ? Number(markup.toFixed(2)) : 0;
+        stmt.run(safeMarkup, ts, item.id);
+      }
+    });
+    const categories = db
+      .prepare(
+        `SELECT id, name, sort_order, COALESCE(room_price_markup, 0) AS room_price_markup
+         FROM categories
+         WHERE is_active = 1
+         ORDER BY sort_order ASC, name ASC`,
+      )
+      .all();
+    res.json({ ok: true, categories });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] Room pricing update failed:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.get('/:id', requirePermission('tables.view'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
@@ -288,8 +384,9 @@ router.delete(
 router.post('/', requirePermission('tables.manage'), (req: Request, res: Response) => {
   try {
     // Accept `number` (schema column) or `name` (legacy frontend field)
-    const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id } =
+    const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type } =
       req.body;
+    const normalizedLocationType = location_type === 'room' ? 'room' : 'table';
     const tableNumber = normalizeTableNumber(number ?? name);
 
     if (!tableNumber) {
@@ -337,10 +434,11 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     }
 
     const tableId = `tbl-${randomUUID().slice(0, 8)}`;
+    const qrToken = randomUUID();
     const result = db
       .prepare(`
-      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type, qr_token, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
       .run(
         tableId,
@@ -351,6 +449,8 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
         normalizedX,
         normalizedY,
         kitchen_station_id || null,
+        normalizedLocationType,
+        qrToken,
         now(),
         now(),
       );
@@ -788,5 +888,79 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+router.get('/:id/qr', requirePermission('tables.view'), async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const table = db
+      .prepare('SELECT id, number, qr_token FROM tables WHERE id = ?')
+      .get(req.params.id) as { id: string; number: string; qr_token: string | null } | undefined;
+    if (!table) {
+      return res.status(404).json({ error: 'Table not found' });
+    }
+    let qrToken = (table.qr_token || '').trim();
+    if (!qrToken) {
+      qrToken = randomUUID();
+      db.prepare('UPDATE tables SET qr_token = ?, updated_at = ? WHERE id = ?').run(
+        qrToken,
+        now(),
+        table.id,
+      );
+    }
+    const { qrUrl, localQrUrl, isCloudQr } = buildTableQrUrls(qrToken);
+    const qrDataUrl = await QRCode.toDataURL(qrUrl, { errorCorrectionLevel: 'M', width: 300, margin: 1 });
+    res.json({
+      table_id: table.id,
+      table_number: table.number,
+      qr_token: qrToken,
+      qr_url: qrUrl,
+      local_qr_url: localQrUrl,
+      is_cloud_qr: isCloudQr,
+      qr_data_url: qrDataUrl,
+      qr_ordering_enabled: getSettingValue('qr_ordering_enabled') !== 'false',
+    });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] Table QR fetch failed:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post(
+  '/:id/rotate-qr',
+  requirePermission('tables.manage'),
+  async (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const table = db
+        .prepare('SELECT id, number FROM tables WHERE id = ?')
+        .get(req.params.id) as { id: string; number: string } | undefined;
+      if (!table) {
+        return res.status(404).json({ error: 'Table not found' });
+      }
+      const qrToken = randomUUID();
+      db.prepare('UPDATE tables SET qr_token = ?, updated_at = ? WHERE id = ?').run(
+        qrToken,
+        now(),
+        table.id,
+      );
+      const { qrUrl, localQrUrl, isCloudQr } = buildTableQrUrls(qrToken);
+      const qrDataUrl = await QRCode.toDataURL(qrUrl, { errorCorrectionLevel: 'M', width: 300, margin: 1 });
+      res.json({
+        table_id: table.id,
+        table_number: table.number,
+        qr_token: qrToken,
+        qr_url: qrUrl,
+        local_qr_url: localQrUrl,
+        is_cloud_qr: isCloudQr,
+        qr_data_url: qrDataUrl,
+      });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Table QR rotation failed:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
 export const tableRoutes = router;

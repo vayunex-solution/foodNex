@@ -64,13 +64,11 @@ export function createMainWindow(
   // cannot drop the generated preload or the isolation settings it enables.
   const { webPreferences: webPreferencesOverrides, ...windowOptions } = resolvedOptions ?? {};
   return new BrowserWindowConstructor({
-    name: 'flo-main',
-    windowStatePersistence: true,
     width: 1400,
     height: 900,
     minWidth: 1024,
     minHeight: 768,
-    title: 'Flo',
+    title: 'FoodNex',
     titleBarStyle: platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(resolvedTitleBarMode === 'native-overlay'
       ? {

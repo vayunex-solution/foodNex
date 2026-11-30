@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
 import { getLocalIP, getAllLocalIPs, getServerPort } from '../server-state';
 import { asyncHandler } from '../middleware/async-handler';
+import { generateUpiQr, getUpiSettings } from '../services/active-upi';
 
 const router = Router();
 
@@ -40,5 +41,32 @@ router.get('/', asyncHandler(async (_req: Request, res: Response) => {
     ips_data:    ipsData,
   });
 }));
+
+router.get(
+  '/upi-qr',
+  asyncHandler(async (req: Request, res: Response) => {
+    const rawAmount = Number(req.query.amount ?? 0);
+    const orderNumber =
+      typeof req.query.orderNumber === 'string' ? req.query.orderNumber : null;
+    if (!Number.isFinite(rawAmount) || rawAmount < 0) {
+      return res.status(400).json({ error: 'Invalid amount' });
+    }
+    if (rawAmount === 0) {
+      const settings = getUpiSettings();
+      return res.json({
+        enabled: Boolean(settings.vpa),
+        vpa: settings.vpa,
+        payee_name: settings.payeeName,
+        currency: settings.currency,
+        amount: 0,
+        order_number: orderNumber,
+        upi_uri: null,
+        qr_data_url: null,
+      });
+    }
+    const result = await generateUpiQr({ amount: rawAmount, orderNumber });
+    res.json(result);
+  }),
+);
 
 export const posInfoRoutes = router;

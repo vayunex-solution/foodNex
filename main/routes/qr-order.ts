@@ -1,0 +1,852 @@
+import { Router, Request, Response } from 'express';
+import expressRateLimit from 'express-rate-limit';
+import QRCode from 'qrcode';
+import {
+  attachEffectiveAddons,
+  generateOrderNumber,
+  getDatabase,
+  getSettingValue,
+  insertOrderItemAddons,
+  now,
+  parseItemJson,
+  parseRowJson,
+  recordOrderAudit,
+  withTxn,
+} from '../db';
+import { asyncHandler } from '../middleware/async-handler';
+import {
+  calculateDocumentTaxes,
+  combineItemAndChargeTaxes,
+  getConfiguredChargeTaxCategories,
+} from '../services/tax';
+import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor, getCurrencySymbol } from '../countries';
+import { getTenantCurrency } from '../services/refund';
+import { buildAppliedCharges, serializeAppliedCharges } from '../services/charges';
+import { resolveOrderItemVariant, variantUnitPrice } from '../services/product-variants';
+import { applyRecipeSnapshot, buildRecipeSnapshot, extractOrderItemCostFromSnapshot } from '../services/recipes';
+import { adjustProductStock, resolveInventoryDeduction } from '../services/inventory';
+import { notifyKdsUpdate, notifyOrderUpdated, notifyQrOrderReceived } from '../services/kds';
+import { cloudSync } from '../services/cloud-sync';
+import { buildUpiUri } from '../../shared/upi';
+import { getUpiSettings } from '../services/active-upi';
+import { syncQrCloudOnce } from '../services/qr-cloud-sync';
+import { requireAuth } from '../server';
+import { requirePermission } from '../services/authorization';
+
+const router = Router();
+
+const qrReadLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const qrWriteLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+interface TableRow {
+  id: string;
+  number: string;
+  capacity: number;
+  status: string;
+  location_type?: string;
+  floor?: string | null;
+  is_active: number;
+  qr_token: string | null;
+}
+
+function findTableByToken(token: string): TableRow | null {
+  const clean = token.trim();
+  if (!clean || clean.length > 128) return null;
+  const row = getDatabase()
+    .prepare(
+      'SELECT id, number, capacity, status, location_type, floor, is_active, qr_token FROM tables WHERE qr_token = ? AND is_active = 1',
+    )
+    .get(clean) as TableRow | undefined;
+  return row ?? null;
+}
+
+function isQrOrderingEnabled(): boolean {
+  return getSettingValue('qr_ordering_enabled') !== 'false';
+}
+
+function productRequiresKitchen(product: { requires_kitchen?: unknown }): boolean {
+  return product.requires_kitchen === undefined || product.requires_kitchen === null
+    ? true
+    : Number(product.requires_kitchen) !== 0;
+}
+
+function loadActiveTableOrder(tableId: string) {
+  const db = getDatabase();
+  const order = parseRowJson(
+    db
+      .prepare(
+        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+         FROM orders
+         WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(tableId) as any,
+  );
+  if (!order) return null;
+  const items = attachEffectiveAddons(
+    db,
+    db
+      .prepare(
+        'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+      )
+      .all(order.id)
+      .map(parseItemJson) as any[],
+  );
+  return { ...order, items };
+}
+
+function loadRecentTerminalTableOrder(tableId: string) {
+  const db = getDatabase();
+  const order = parseRowJson(
+    db
+      .prepare(
+        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+         FROM orders
+         WHERE table_id = ?
+           AND status IN ('completed', 'cancelled')
+           AND created_at >= datetime('now', '-30 minutes')
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(tableId) as any,
+  );
+  if (!order) return null;
+  const items = attachEffectiveAddons(
+    db,
+    db
+      .prepare(
+        'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+      )
+      .all(order.id)
+      .map(parseItemJson) as any[],
+  );
+  return { ...order, items };
+}
+
+function loadTableOrderHistory(tableId: string) {
+  const db = getDatabase();
+  const orders = db
+    .prepare(
+      `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE table_id = ? AND date(created_at) = date('now')
+       ORDER BY id DESC LIMIT 10`,
+    )
+    .all(tableId)
+    .map(parseRowJson) as any[];
+  return orders.map((order) => ({
+    ...order,
+    items: db
+      .prepare(
+        'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+      )
+      .all(order.id)
+      .map(parseItemJson),
+  }));
+}
+
+/** Auto-cancel QR orders that were not accepted by the counter within 3 minutes. */
+export function autoCancelExpiredPendingQrOrders(): number {
+  const db = getDatabase();
+  const expired = db
+    .prepare(
+      `SELECT id, table_id FROM orders
+       WHERE order_source IN ('qr_order', 'qr_cloud')
+         AND status = 'pending'
+         AND accepted_at IS NULL
+         AND created_at <= datetime('now', '-3 minutes')`,
+    )
+    .all() as Array<{ id: number; table_id: string | null }>;
+  if (expired.length === 0) return 0;
+
+  const ts = now();
+  const cancelOrder = db.prepare(
+    `UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'pending'`,
+  );
+  const countActiveForTable = db.prepare(
+    `SELECT COUNT(*) AS cnt FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')`,
+  );
+  const freeTable = db.prepare(
+    `UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?`,
+  );
+
+  for (const row of expired) {
+    cancelOrder.run(ts, row.id);
+    if (row.table_id) {
+      const remaining = (countActiveForTable.get(row.table_id) as { cnt: number })?.cnt ?? 0;
+      if (remaining === 0) freeTable.run(ts, row.table_id);
+    }
+  }
+  notifyKdsUpdate();
+  notifyOrderUpdated();
+  return expired.length;
+}
+
+router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Response) => {
+  if (!isQrOrderingEnabled()) {
+    return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
+  }
+  const table = findTableByToken(String(req.params.token || ''));
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+
+  const db = getDatabase();
+  const businessName = (getSettingValue('business_name') || 'Cafe').trim();
+  const currency = getTenantCurrency() || 'INR';
+  const currencySymbol = getCurrencySymbol(currency) || currency;
+
+  const categories = db
+    .prepare(
+      `SELECT id, name, description, sort_order, color, icon, COALESCE(room_price_markup, 0) AS room_price_markup
+       FROM categories
+       WHERE is_active = 1 AND deleted_at IS NULL
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, any>>;
+  const isRoom = table.location_type === 'room';
+  const markupByCat = new Map<string, number>(
+    categories.map((c) => [String(c.id), isRoom ? Number(c.room_price_markup || 0) : 0]),
+  );
+
+  const products = db
+    .prepare(
+      `SELECT id, category_id, name, description, price, image_url, sort_order, tags,
+              track_inventory, stock_quantity, requires_kitchen
+       FROM products
+       WHERE is_active = 1 AND deleted_at IS NULL
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, any>>;
+
+  const variants = db
+    .prepare(
+      `SELECT id, product_id, name, price, sort_order, is_active
+       FROM product_variants
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, any>>;
+
+  const variantsByProduct = new Map<string, Array<Record<string, any>>>();
+  for (const v of variants) {
+    const list = variantsByProduct.get(String(v.product_id)) || [];
+    list.push(v);
+    variantsByProduct.set(String(v.product_id), list);
+  }
+
+  const productAddonRows = db
+    .prepare(
+      `SELECT agp.product_id, ag.id AS group_id, ag.name AS group_name, ag.is_required, ag.min_selection, ag.max_selection
+       FROM addon_group_product agp
+       JOIN addon_groups ag ON ag.id = agp.addon_group_id
+       WHERE ag.is_active = 1`,
+    )
+    .all() as Array<Record<string, any>>;
+
+  const categoryAddonRows = db
+    .prepare(
+      `SELECT cag.category_id, ag.id AS group_id, ag.name AS group_name, ag.is_required, ag.min_selection, ag.max_selection
+       FROM category_addon_groups cag
+       JOIN addon_groups ag ON ag.id = cag.addon_group_id
+       WHERE ag.is_active = 1`,
+    )
+    .all() as Array<Record<string, any>>;
+
+  const addons = db
+    .prepare(
+      `SELECT id, addon_group_id, name, price, is_active, sort_order
+       FROM addons
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, any>>;
+
+  const addonsByGroup = new Map<string, Array<Record<string, any>>>();
+  for (const a of addons) {
+    const list = addonsByGroup.get(String(a.addon_group_id)) || [];
+    list.push(a);
+    addonsByGroup.set(String(a.addon_group_id), list);
+  }
+
+  const hydratedProducts = products.map((p) => {
+    const pid = String(p.id);
+    const cid = p.category_id ? String(p.category_id) : '';
+    const seenGroups = new Map<string, any>();
+    for (const row of [...productAddonRows.filter((r) => String(r.product_id) === pid), ...categoryAddonRows.filter((r) => String(r.category_id) === cid)]) {
+      const gid = String(row.group_id);
+      if (!seenGroups.has(gid)) {
+        seenGroups.set(gid, {
+          id: gid,
+          name: row.group_name,
+          is_required: Boolean(row.is_required),
+          min_selection: Number(row.min_selection || 0),
+          max_selection: Number(row.max_selection || 10),
+          addons: addonsByGroup.get(gid) || [],
+        });
+      }
+    }
+    const roomExtra = markupByCat.get(cid) || 0;
+    const prodVariants = (variantsByProduct.get(pid) || []).map((v) => ({
+      ...v,
+      price: Number(v.price || 0) + roomExtra,
+    }));
+    return {
+      ...p,
+      price: Number(p.price || 0) + roomExtra,
+      variants: prodVariants,
+      addon_groups: Array.from(seenGroups.values()),
+    };
+  });
+
+  const activeOrder = loadActiveTableOrder(table.id);
+  const upi = getUpiSettings();
+  let upiQrDataUrl: string | null = null;
+  let upiUri: string | null = null;
+  if (activeOrder && activeOrder.total > 0 && upi.vpa) {
+    upiUri = buildUpiUri({
+      vpa: upi.vpa,
+      payeeName: upi.payeeName,
+      amount: Number(activeOrder.total),
+      currency,
+      orderNumber: activeOrder.order_number,
+    });
+    if (upiUri) {
+      upiQrDataUrl = await QRCode.toDataURL(upiUri, {
+        errorCorrectionLevel: 'M',
+        width: 240,
+        margin: 1,
+      });
+    }
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    store: {
+      business_name: businessName,
+      currency,
+      currency_symbol: currencySymbol,
+      taxes_enabled: getSettingValue('taxes_enabled') === 'true',
+      upi_enabled: Boolean(upi.vpa),
+      upi_vpa: upi.vpa || null,
+      upi_payee_name: upi.payeeName || null,
+    },
+    table: {
+      id: table.id,
+      number: table.number,
+      location_type: table.location_type === 'room' ? 'room' : 'table',
+      capacity: table.capacity,
+      status: table.status,
+    },
+    categories,
+    products: hydratedProducts,
+    active_order: activeOrder
+      ? {
+          ...activeOrder,
+          upi_uri: upiUri,
+          upi_qr_data_url: upiQrDataUrl,
+        }
+      : null,
+    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
+    order_history: loadTableOrderHistory(table.id),
+  });
+}));
+
+router.get('/:token/status', qrReadLimit, (req: Request, res: Response) => {
+  if (!isQrOrderingEnabled()) {
+    return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
+  }
+  const table = findTableByToken(String(req.params.token || ''));
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  const activeOrder = loadActiveTableOrder(table.id);
+  res.json({
+    table: { id: table.id, number: table.number, status: table.status },
+    active_order: activeOrder,
+    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
+    order_history: loadTableOrderHistory(table.id),
+  });
+});
+
+router.post(
+  '/:token/orders',
+  qrWriteLimit,
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!isQrOrderingEnabled()) {
+      return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
+    }
+    const table = findTableByToken(String(req.params.token || ''));
+    if (!table) {
+      return res.status(404).json({ error: 'Invalid or expired table QR code' });
+    }
+
+    const body = req.body || {};
+    const rawItems = body.items;
+    if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 50) {
+      return res.status(400).json({ error: 'Order must include between 1 and 50 items' });
+    }
+
+    const guestName =
+      typeof body.guest_name === 'string' && body.guest_name.trim()
+        ? body.guest_name.trim().slice(0, 60)
+        : 'Table Guest';
+    const notes =
+      typeof body.notes === 'string' && body.notes.trim()
+        ? body.notes.trim().slice(0, 250)
+        : '';
+    const idempotencyKey =
+      typeof body.idempotency_key === 'string' && body.idempotency_key.trim()
+        ? body.idempotency_key.trim().slice(0, 128)
+        : null;
+
+    const db = getDatabase();
+    if (idempotencyKey) {
+      const cached = db
+        .prepare(
+          'SELECT response_json FROM qr_order_idempotency WHERE table_id = ? AND idempotency_key = ?',
+        )
+        .get(table.id, idempotencyKey) as { response_json: string } | undefined;
+      if (cached) {
+        return res.status(200).json(JSON.parse(cached.response_json));
+      }
+    }
+
+    const ownerRow = db
+      .prepare(
+        "SELECT id FROM users WHERE is_active = 1 AND role IN ('owner', 'manager') ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+      )
+      .get() as { id: string } | undefined;
+    const attributionUserId = ownerRow?.id ?? 'qr-guest';
+
+    const result = withTxn(() => {
+      if (idempotencyKey) {
+        const cached = db
+          .prepare(
+            'SELECT response_json FROM qr_order_idempotency WHERE table_id = ? AND idempotency_key = ?',
+          )
+          .get(table.id, idempotencyKey) as { response_json: string } | undefined;
+        if (cached) {
+          return {
+            replay: true,
+            payload: JSON.parse(cached.response_json) as Record<string, unknown>,
+            orderId: null as number | null,
+          };
+        }
+      }
+
+      const settings: Record<string, string> = {};
+      (db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>).forEach(
+        (r) => {
+          settings[r.key] = r.value;
+        },
+      );
+      const currency = getTenantCurrency() || 'INR';
+      const decimals = getCurrencyFractionDigits(currency);
+      const minorFactor = getCurrencyMinorUnitFactor(currency);
+      const tenantInfo = {
+        country: settings.country || '',
+        business_type: settings.business_type || 'restaurant',
+        state_code: settings.state_code || '',
+        currency,
+        taxes_enabled: settings.taxes_enabled === 'true',
+      };
+      const chargeCategories = getConfiguredChargeTaxCategories(tenantInfo.country);
+
+      const validatedItems: Array<{
+        product: any;
+        variant: any;
+        quantity: number;
+        unitPrice: number;
+        addons: Array<{ id: string; name: string; price: number; quantity: number }>;
+        itemSubtotal: number;
+        specialInstructions: string | null;
+      }> = [];
+
+      for (const raw of rawItems) {
+        if (!raw || typeof raw !== 'object') {
+          throw Object.assign(new Error('Invalid order item'), { statusCode: 400 });
+        }
+        const productId = String(raw.product_id || '').trim();
+        const quantity = Number(raw.quantity);
+        if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+          throw Object.assign(new Error('Each item requires a valid product_id and quantity (1-50)'), {
+            statusCode: 400,
+          });
+        }
+        const product = db
+          .prepare('SELECT * FROM products WHERE id = ? AND is_active = 1 AND deleted_at IS NULL')
+          .get(productId) as any;
+        if (!product) {
+          throw Object.assign(new Error(`Menu item ${productId} is unavailable`), { statusCode: 400 });
+        }
+
+        const variant = raw.variant_id
+          ? resolveOrderItemVariant(db, product, { variant_id: String(raw.variant_id) }, false)
+          : null;
+        let roomExtra = 0;
+        if (table.location_type === 'room' && product.category_id) {
+          const catRow = db
+            .prepare('SELECT COALESCE(room_price_markup, 0) AS room_price_markup FROM categories WHERE id = ?')
+            .get(product.category_id) as { room_price_markup: number } | undefined;
+          roomExtra = Number(catRow?.room_price_markup || 0);
+        }
+        const unitPrice =
+          (variant ? variantUnitPrice(variant, false) : Number(product.price || 0)) + roomExtra;
+
+        const resolvedAddons: Array<{ id: string; name: string; price: number; quantity: number }> = [];
+        if (Array.isArray(raw.addon_ids)) {
+          for (const rawAddonId of raw.addon_ids) {
+            const addonRow = db
+              .prepare('SELECT id, name, price FROM addons WHERE id = ? AND is_active = 1')
+              .get(String(rawAddonId)) as { id: string; name: string; price: number } | undefined;
+            if (!addonRow) {
+              throw Object.assign(new Error(`Selected add-on ${rawAddonId} is unavailable`), {
+                statusCode: 400,
+              });
+            }
+            resolvedAddons.push({
+              id: addonRow.id,
+              name: addonRow.name,
+              price: Number(addonRow.price || 0),
+              quantity: 1,
+            });
+          }
+        }
+
+        const addonsPerUnit = resolvedAddons.reduce((sum, a) => sum + a.price * a.quantity, 0);
+        const itemSubtotal = (unitPrice + addonsPerUnit) * quantity;
+
+        validatedItems.push({
+          product,
+          variant,
+          quantity,
+          unitPrice,
+          addons: resolvedAddons,
+          itemSubtotal,
+          specialInstructions:
+            typeof raw.special_instructions === 'string' && raw.special_instructions.trim()
+              ? raw.special_instructions.trim().slice(0, 200)
+              : null,
+        });
+      }
+
+      const itemsSubtotal = validatedItems.reduce((sum, v) => sum + v.itemSubtotal, 0);
+      const resolvedCharges = buildAppliedCharges({
+        currency,
+        orderType: 'dine_in',
+        subtotal: itemsSubtotal,
+        discountAmount: 0,
+      });
+      const engineColumns = resolvedCharges.configured ? resolvedCharges.columns : null;
+      const appliedServiceCharge = resolvedCharges.ownsServiceChargeColumn
+        ? resolvedCharges.columns.service_charge
+        : 0;
+      const appliedPackagingCharge = resolvedCharges.ownsPackagingChargeColumn
+        ? resolvedCharges.columns.packaging_charge
+        : 0;
+      const otherCharges = engineColumns ? engineColumns.other_charges : 0;
+      const chargeContext = {
+        packaging_charge: appliedPackagingCharge,
+        delivery_charge: 0,
+        service_charge: appliedServiceCharge,
+        packaging_tax_category_id: chargeCategories.packaging?.categoryId || null,
+        delivery_tax_category_id: chargeCategories.delivery?.categoryId || null,
+        service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
+      };
+
+      const { itemResults: documentTaxResults, chargeTaxes } = calculateDocumentTaxes(tenantInfo, {
+        items: validatedItems.map((v, idx) => ({
+          lineId: `qr-line-${idx + 1}:${v.product.id}`,
+          product: v.product,
+          taxableAmount: v.itemSubtotal,
+        })),
+        chargeContext,
+        customer: null,
+      });
+
+      const existingActive = db
+        .prepare(
+          `SELECT id, order_number, status, subtotal, tax_amount, total, service_charge, packaging_charge
+           FROM orders
+           WHERE table_id = ?
+             AND status NOT IN ('completed', 'cancelled')
+             AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(table.id) as
+        | {
+            id: number;
+            order_number: string;
+            status: string;
+            subtotal: number;
+            tax_amount: number;
+            total: number;
+            service_charge: number;
+            packaging_charge: number;
+          }
+        | undefined;
+
+      const isAppend = Boolean(existingActive);
+      const orderNumber = existingActive ? existingActive.order_number : generateOrderNumber();
+      const instructions = [`QR Guest: ${guestName}`, notes].filter(Boolean).join(' | ');
+      const autoKds = getSettingValue('qr_ordering_auto_kds') !== 'false';
+      const createdAt = now();
+
+      let orderId: number;
+      if (existingActive) {
+        orderId = Number(existingActive.id);
+      } else {
+        const orderInsert = db
+          .prepare(
+            `INSERT INTO orders (
+              order_number, table_id, customer_id, user_id, type, special_instructions,
+              packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
+              service_charge, service_charge_tax_category_id,
+              release_status, checkout_stage, dispatch_policy, order_source, status, created_at, updated_at
+            ) VALUES (?, ?, NULL, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', 'pending', ?, ?)`,
+          )
+          .run(
+            orderNumber,
+            table.id,
+            attributionUserId,
+            instructions,
+            appliedPackagingCharge,
+            chargeContext.packaging_tax_category_id,
+            chargeContext.delivery_tax_category_id,
+            appliedServiceCharge,
+            chargeContext.service_charge_tax_category_id,
+            autoKds ? 'released' : 'scheduled',
+            createdAt,
+            createdAt,
+          );
+        orderId = Number(orderInsert.lastInsertRowid);
+      }
+
+      const insertItem = db.prepare(
+        `INSERT INTO order_items (
+          order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity,
+          inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
+          subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total,
+          variant_selection, modifier_selection, special_instructions, recipe_snapshot,
+          ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+
+      let subtotal = 0;
+      let totalTax = 0;
+      let exclusiveTax = 0;
+      const allTaxBreakdowns: any[] = [];
+      const allTaxSnapshots: (string | null)[] = [];
+
+      for (let idx = 0; idx < validatedItems.length; idx++) {
+        const v = validatedItems[idx];
+        const taxResult = documentTaxResults[idx];
+        totalTax += taxResult.tax_amount;
+        if (taxResult.tax_type !== 'inclusive') {
+          exclusiveTax += taxResult.tax_amount;
+        }
+        if (taxResult.tax_breakdown) allTaxBreakdowns.push(taxResult.tax_breakdown);
+        const taxSnapshotJson = taxResult.tax_snapshot ? JSON.stringify(taxResult.tax_snapshot) : null;
+        allTaxSnapshots.push(taxSnapshotJson);
+
+        const itemTotal =
+          v.itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+        subtotal += v.itemSubtotal;
+
+        const deduction = resolveInventoryDeduction(v.product, v.quantity, v.variant);
+        const recipeSnapshot = buildRecipeSnapshot(
+          db,
+          v.product.id,
+          v.quantity,
+          v.variant?.recipe_multiplier ?? 1,
+        );
+        const { ingredientCost, ingredientCostKnown } =
+          extractOrderItemCostFromSnapshot(recipeSnapshot);
+        const needsKitchen = productRequiresKitchen(v.product);
+
+        const itemInsert = insertItem.run(
+          orderId,
+          v.product.id,
+          v.variant ? v.variant.id : null,
+          v.product.name,
+          v.product.sku,
+          v.unitPrice,
+          v.quantity,
+          deduction ? deduction.deductedQuantity : 0,
+          deduction ? deduction.productId : null,
+          deduction?.variantId ?? null,
+          v.itemSubtotal,
+          taxResult.tax_amount,
+          JSON.stringify(taxResult.tax_breakdown),
+          taxSnapshotJson,
+          taxResult.tax_type,
+          itemTotal,
+          v.variant ? JSON.stringify({ id: v.variant.id, name: v.variant.name }) : null,
+          v.specialInstructions,
+          recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
+          ingredientCost,
+          ingredientCostKnown,
+          needsKitchen ? 'pending' : 'served',
+          createdAt,
+          createdAt,
+          needsKitchen ? 1 : 0,
+        );
+
+        if (v.addons.length > 0) {
+          insertOrderItemAddons(db, itemInsert.lastInsertRowid, v.addons, createdAt);
+        }
+
+        if (deduction) {
+          adjustProductStock(db, {
+            productId: deduction.productId,
+            variantId: deduction.variantId ?? null,
+            quantityDelta: -deduction.deductedQuantity,
+            movementType: 'sale',
+            referenceType: 'order_item',
+            referenceId: String(itemInsert.lastInsertRowid),
+            actorUserId: attributionUserId,
+            createdAt,
+          });
+        }
+        if (recipeSnapshot) {
+          applyRecipeSnapshot(db, recipeSnapshot, {
+            direction: 'deplete',
+            actorUserId: attributionUserId,
+            referenceId: String(itemInsert.lastInsertRowid),
+            createdAt,
+          });
+        }
+      }
+
+      const taxRollup = combineItemAndChargeTaxes({
+        itemTaxAmount: totalTax,
+        itemExclusiveTaxAmount: exclusiveTax,
+        itemBreakdowns: allTaxBreakdowns,
+        itemSnapshots: allTaxSnapshots,
+        itemTaxRatio: 1,
+        chargeTaxes,
+        minorFactor,
+      });
+      const total = Number(
+        (
+          subtotal +
+          taxRollup.exclusiveTaxAmount +
+          appliedPackagingCharge +
+          appliedServiceCharge +
+          otherCharges
+        ).toFixed(decimals),
+      );
+
+      if (isAppend && existingActive) {
+        const summed = db
+          .prepare(
+            `SELECT COALESCE(SUM(subtotal), 0) AS sub, COALESCE(SUM(tax_amount), 0) AS tax, COALESCE(SUM(total), 0) AS tot
+             FROM order_items WHERE order_id = ? AND status != 'cancelled'`,
+          )
+          .get(orderId) as { sub: number; tax: number; tot: number };
+        const combinedSubtotal = Number(Number(summed.sub).toFixed(decimals));
+        const combinedTax = Number(Number(summed.tax).toFixed(decimals));
+        const combinedTotal = Number(
+          (
+            Number(summed.tot) +
+            Number(existingActive.packaging_charge || 0) +
+            Number(existingActive.service_charge || 0)
+          ).toFixed(decimals),
+        );
+        const nextStatus =
+          existingActive.status === 'ready' || existingActive.status === 'served'
+            ? 'preparing'
+            : existingActive.status;
+        db.prepare(
+          `UPDATE orders SET subtotal = ?, tax_amount = ?, total = ?, status = ?, updated_at = ? WHERE id = ?`,
+        ).run(combinedSubtotal, combinedTax, combinedTotal, nextStatus, now(), orderId);
+      } else {
+        db.prepare(
+          `UPDATE orders
+           SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?,
+               service_charge = ?, packaging_charge = ?, charges_breakdown = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(
+          subtotal,
+          taxRollup.taxAmount,
+          JSON.stringify(taxRollup.breakdowns),
+          taxRollup.snapshotJson,
+          total,
+          appliedServiceCharge,
+          appliedPackagingCharge,
+          engineColumns ? serializeAppliedCharges(resolvedCharges.charges) : null,
+          now(),
+          orderId,
+        );
+      }
+
+      db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
+        now(),
+        table.id,
+      );
+
+      recordOrderAudit(db, {
+        orderId,
+        actorUserId: attributionUserId,
+        action: isAppend ? 'qr_order_appended' : 'qr_order_created',
+        details: { table_id: table.id, table_number: table.number, guest_name: guestName },
+      });
+
+      const createdOrder = loadActiveTableOrder(table.id);
+      const responsePayload = { order: createdOrder };
+      if (idempotencyKey) {
+        db.prepare(
+          'INSERT OR IGNORE INTO qr_order_idempotency (table_id, idempotency_key, response_json, created_at) VALUES (?, ?, ?, ?)',
+        ).run(table.id, idempotencyKey, JSON.stringify(responsePayload), now());
+      }
+      return { replay: false, payload: responsePayload, orderId };
+    });
+
+    if (!result.replay && result.orderId) {
+      if (getSettingValue('qr_ordering_auto_kds') !== 'false') {
+        notifyKdsUpdate();
+      } else {
+        notifyOrderUpdated();
+      }
+      notifyQrOrderReceived({
+        order_id: result.orderId,
+        order_number: String(result.payload.order?.order_number || ''),
+        table_number: table.number,
+        location_type: table.location_type === 'room' ? 'room' : 'table',
+        floor: table.floor || null,
+        item_count: Array.isArray(result.payload.order?.items) ? result.payload.order.items.length : 1,
+        total: Number(result.payload.order?.total || 0),
+      });
+      cloudSync.recordOrderChanged(result.orderId, 'order.created');
+    }
+
+    res.status(result.replay ? 200 : 201).json(result.payload);
+  }),
+);
+
+router.post(
+  '/sync-cloud',
+  requireAuth,
+  requirePermission('tables.manage'),
+  asyncHandler(async (_req: Request, res: Response) => {
+    const syncResult = await syncQrCloudOnce();
+    if (!syncResult.ok) {
+      return res.status(400).json(syncResult);
+    }
+    res.json(syncResult);
+  }),
+);
+
+export const qrOrderRoutes = router;

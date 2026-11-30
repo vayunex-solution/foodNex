@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CreditCard, Plus, Save, Trash2, Merge } from 'lucide-react';
+import { CreditCard, Plus, Save, Trash2, Merge, QrCode } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -44,6 +44,21 @@ export function PaymentMethodsSettings({
   const [requireOpenShift, setRequireOpenShift] = useState(false);
   const [oneShiftPerStaff, setOneShiftPerStaff] = useState(false);
   const [cardTransactionIdRequired, setCardTransactionIdRequired] = useState(false);
+  const [upiVpa, setUpiVpa] = useState('');
+  const [upiPayeeName, setUpiPayeeName] = useState('');
+  const [upiPrintOnReceipt, setUpiPrintOnReceipt] = useState(false);
+  const [qrOrderingEnabled, setQrOrderingEnabled] = useState(true);
+  const [qrOrderingAutoKds, setQrOrderingAutoKds] = useState(true);
+  const [qrPublicBaseUrl, setQrPublicBaseUrl] = useState('');
+  const [qrCloudStoreId, setQrCloudStoreId] = useState('');
+  const [qrCloudSyncSecret, setQrCloudSyncSecret] = useState('');
+  const [syncingCloudQr, setSyncingCloudQr] = useState(false);
+  const [licenseServerUrl, setLicenseServerUrl] = useState('');
+  const [licenseKey, setLicenseKey] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState('unconfigured');
+  const [licenseExpiresAt, setLicenseExpiresAt] = useState('');
+  const [verifyingLicense, setVerifyingLicense] = useState(false);
+  const [savingUpi, setSavingUpi] = useState(false);
   const [cardTransactionSettingState, setCardTransactionSettingState] = useState<
     'loading' | 'ready' | 'error'
   >('loading');
@@ -71,7 +86,7 @@ export function PaymentMethodsSettings({
   };
 
   const load = async () => {
-    const [methodsRes, historyRes, splitRes, requireShiftRes, perStaffShiftRes] = await Promise.all(
+    const [methodsRes, historyRes, splitRes, requireShiftRes, perStaffShiftRes, allSettingsRes] = await Promise.all(
       [
         api.get('/payment-methods?include_inactive=true'),
         canManagePaymentMethods
@@ -86,9 +101,23 @@ export function PaymentMethodsSettings({
         api
           .get('/settings/one_shift_per_staff')
           .catch(() => ({ data: { setting: { value: 'false' } } })),
+        api.get('/settings').catch(() => ({ data: { settings: {} } })),
         loadCardTransactionSetting(),
       ],
     );
+    const allSettings = (allSettingsRes.data?.settings || {}) as Record<string, string>;
+    setUpiVpa(allSettings.upi_vpa || '');
+    setUpiPayeeName(allSettings.upi_payee_name || '');
+    setUpiPrintOnReceipt(allSettings.upi_print_on_receipt === 'true');
+    setQrOrderingEnabled(allSettings.qr_ordering_enabled !== 'false');
+    setQrOrderingAutoKds(allSettings.qr_ordering_auto_kds !== 'false');
+    setQrPublicBaseUrl(allSettings.qr_public_base_url || '');
+    setQrCloudStoreId(allSettings.qr_cloud_store_id || '');
+    setQrCloudSyncSecret(allSettings.qr_cloud_sync_secret || '');
+    setLicenseServerUrl(allSettings.license_server_url || '');
+    setLicenseKey(allSettings.license_key || '');
+    setLicenseStatus(allSettings.license_status || 'unconfigured');
+    setLicenseExpiresAt(allSettings.license_expires_at || '');
     const rows = methodsRes.data.payment_methods || [];
     setMethods(rows);
     setNames(Object.fromEntries(rows.map((row: CustomPaymentMethod) => [row.id, row.name])));
@@ -442,6 +471,310 @@ export function PaymentMethodsSettings({
           </div>
         </div>
       )}
+
+      <div className="bg-card rounded-xl border border-border p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <QrCode className="size-5 text-emerald-600 dark:text-emerald-400" />
+          <div>
+            <h2 className="font-semibold text-foreground">UPI Dynamic QR & Table Self-Ordering</h2>
+            <p className="text-sm text-muted-foreground">
+              Configure your UPI ID for POS Checkout, Customer Display, and Thermal Receipt QR codes, plus guest Table QR ordering.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">
+              Merchant UPI ID (VPA)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. mycafe@upi"
+              disabled={!isAdmin}
+              value={upiVpa}
+              onChange={(e) => setUpiVpa(e.target.value)}
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">
+              Payee Display Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Vayunex Cafe"
+              disabled={!isAdmin}
+              value={upiPayeeName}
+              onChange={(e) => setUpiPayeeName(e.target.value)}
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm disabled:opacity-60"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-3 pt-1">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <span className="text-sm text-foreground">
+              Print UPI QR on unpaid thermal receipts
+            </span>
+            <input
+              type="checkbox"
+              className="size-4"
+              disabled={!isAdmin}
+              checked={upiPrintOnReceipt}
+              onChange={(e) => setUpiPrintOnReceipt(e.target.checked)}
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <span className="text-sm text-foreground">
+              Enable Table QR Self-Ordering Portal (/qr-order)
+            </span>
+            <input
+              type="checkbox"
+              className="size-4"
+              disabled={!isAdmin}
+              checked={qrOrderingEnabled}
+              onChange={(e) => setQrOrderingEnabled(e.target.checked)}
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <span className="text-sm text-foreground">
+              Auto-send QR guest orders directly to Kitchen Display (KDS)
+            </span>
+            <input
+              type="checkbox"
+              className="size-4"
+              disabled={!isAdmin}
+              checked={qrOrderingAutoKds}
+              onChange={(e) => setQrOrderingAutoKds(e.target.checked)}
+            />
+          </label>
+          <div className="pt-2 border-t border-border space-y-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                Live Cloud QR Menu (cPanel / 4G-5G Support)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Set your cPanel Cloud QR Relay URL so guests can scan table QR codes using mobile
+                data without needing cafe Wi-Fi. Leave blank for local Wi-Fi only.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Public Cloud QR URL (cPanel)
+                </label>
+                <input
+                  type="url"
+                  disabled={!isAdmin}
+                  value={qrPublicBaseUrl}
+                  onChange={(e) => setQrPublicBaseUrl(e.target.value)}
+                  placeholder="https://menu.vayunexsolution.com"
+                  className="w-full px-3 py-2 text-sm border rounded-lg bg-background disabled:bg-muted"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Restaurant / Store ID
+                </label>
+                <input
+                  type="text"
+                  disabled={!isAdmin}
+                  value={qrCloudStoreId}
+                  onChange={(e) => setQrCloudStoreId(e.target.value)}
+                  placeholder="my-cafe-1"
+                  className="w-full px-3 py-2 text-sm border rounded-lg bg-background disabled:bg-muted"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Cloud Sync Secret
+                </label>
+                <input
+                  type="password"
+                  disabled={!isAdmin}
+                  value={qrCloudSyncSecret}
+                  onChange={(e) => setQrCloudSyncSecret(e.target.value)}
+                  placeholder="Optional shared secret"
+                  className="w-full px-3 py-2 text-sm border rounded-lg bg-background disabled:bg-muted"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="pt-2 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              disabled={savingUpi}
+              onClick={async () => {
+                setSavingUpi(true);
+                try {
+                  await api.put('/settings/upi_vpa', { value: upiVpa.trim() });
+                  await api.put('/settings/upi_payee_name', { value: upiPayeeName.trim() });
+                  await api.put('/settings/upi_print_on_receipt', {
+                    value: String(upiPrintOnReceipt),
+                  });
+                  await api.put('/settings/qr_ordering_enabled', {
+                    value: String(qrOrderingEnabled),
+                  });
+                  await api.put('/settings/qr_ordering_auto_kds', {
+                    value: String(qrOrderingAutoKds),
+                  });
+                  await api.put('/settings/qr_public_base_url', {
+                    value: qrPublicBaseUrl.trim().replace(/\/+$/, ''),
+                  });
+                  await api.put('/settings/qr_cloud_store_id', {
+                    value: qrCloudStoreId.trim(),
+                  });
+                  await api.put('/settings/qr_cloud_sync_secret', {
+                    value: qrCloudSyncSecret.trim(),
+                  });
+                  toast.success('UPI & QR Ordering settings saved');
+                } catch (err: unknown) {
+                  const errResp =
+                    typeof err === 'object' && err !== null && 'response' in err
+                      ? (err as { response?: { data?: { error?: unknown } } }).response
+                      : undefined;
+                  const msg = errResp?.data?.error;
+                  toast.error(typeof msg === 'string' ? msg : 'Failed to save UPI settings');
+                } finally {
+                  setSavingUpi(false);
+                }
+              }}
+              className="gap-1.5"
+            >
+              <Save className="size-4" />
+              {savingUpi ? 'Saving...' : 'Save UPI & QR Settings'}
+            </Button>
+            {qrPublicBaseUrl.trim() && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={syncingCloudQr}
+                onClick={async () => {
+                  setSyncingCloudQr(true);
+                  try {
+                    const res = await api.post('/public/qr-order/sync-cloud');
+                    toast.success(
+                      `Live menu synced! (${res.data?.pulledOrders ?? 0} new cloud orders pulled)`,
+                    );
+                  } catch (err: unknown) {
+                    const errResp =
+                      typeof err === 'object' && err !== null && 'response' in err
+                        ? (err as { response?: { data?: { error?: string } } }).response
+                        : undefined;
+                    toast.error(errResp?.data?.error || 'Failed to sync menu to cloud relay');
+                  } finally {
+                    setSyncingCloudQr(false);
+                  }
+                }}
+              >
+                {syncingCloudQr ? 'Syncing...' : 'Sync Live Menu to Cloud Now'}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Vayunex Super Admin License & Sync */}
+      <div
+        data-setting-section="vayunex-license"
+        className="bg-card rounded-xl border border-border p-6 space-y-4 mt-6"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-foreground">Vayunex License &amp; Super Admin Sync</h2>
+            <p className="text-xs text-muted-foreground">
+              Connect this POS to your Vayunex Super Admin Panel to activate your license and
+              auto-configure Cloud QR Store ID.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${
+              licenseStatus === 'active'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : licenseStatus === 'suspended' || licenseStatus === 'expired'
+                  ? 'bg-red-500/15 text-red-700 dark:text-red-300'
+                  : 'bg-muted text-muted-foreground'
+            }`}
+          >
+            {licenseStatus}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">
+              Super Admin Server URL
+            </label>
+            <input
+              type="url"
+              disabled={!isAdmin}
+              value={licenseServerUrl}
+              onChange={(e) => setLicenseServerUrl(e.target.value)}
+              placeholder="https://admin.vayunexsolution.com"
+              className="w-full px-3 py-2 text-sm border rounded-lg bg-background disabled:bg-muted"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">
+              License Key
+            </label>
+            <input
+              type="text"
+              disabled={!isAdmin}
+              value={licenseKey}
+              onChange={(e) => setLicenseKey(e.target.value)}
+              placeholder="CNX-XXXX-XXXX-XXXX"
+              className="w-full px-3 py-2 text-sm border rounded-lg bg-background font-mono disabled:bg-muted"
+            />
+          </div>
+        </div>
+
+        {licenseExpiresAt && (
+          <p className="text-xs text-muted-foreground">
+            Expires: <span className="font-medium text-foreground">{licenseExpiresAt.slice(0, 10)}</span>
+          </p>
+        )}
+
+        {isAdmin && (
+          <Button
+            type="button"
+            disabled={verifyingLicense}
+            onClick={async () => {
+              setVerifyingLicense(true);
+              try {
+                const res = await api.post('/license/verify', {
+                  server_url: licenseServerUrl.trim(),
+                  license_key: licenseKey.trim(),
+                });
+                const st = res.data?.state || {};
+                setLicenseStatus(st.license_status || res.data?.status || 'active');
+                setLicenseExpiresAt(st.license_expires_at || res.data?.expires_at || '');
+                if (res.data?.valid) {
+                  toast.success(res.data?.message || 'License verified & synced!');
+                  await load();
+                } else {
+                  toast.error(res.data?.message || 'License invalid or suspended');
+                }
+              } catch (err: unknown) {
+                const errResp =
+                  typeof err === 'object' && err !== null && 'response' in err
+                    ? (err as { response?: { data?: { message?: string; error?: string } } })
+                        .response
+                    : undefined;
+                toast.error(errResp?.data?.message || errResp?.data?.error || 'Verification failed');
+              } finally {
+                setVerifyingLicense(false);
+              }
+            }}
+          >
+            {verifyingLicense ? 'Verifying...' : 'Verify & Sync License'}
+          </Button>
+        )}
+      </div>
     </SettingsTabShell>
   );
 }

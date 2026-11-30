@@ -1,4 +1,4 @@
-# Merchant print templates
+﻿# Merchant print templates
 
 Merchant print templates are tenant-owned, versioned descriptions of receipt semantic structure.
 They let a merchant choose which PrintDocument v1 blocks appear on their receipts, in which order,
@@ -101,7 +101,7 @@ snapshots the previous payload.
 
 ## Offline transfer format
 
-Templates travel as self-describing `.json` files (`*.flocafe-template.json`), built by
+Templates travel as self-describing `.json` files (`*.CafeNex-template.json`), built by
 `GET /api/print-templates/:id/export` and consumed by
 `POST /api/print-templates/import`. Both are owner-only.
 

@@ -1,0 +1,375 @@
+import { getDatabase, getSettingValue } from '../db';
+import { getLocalIP, getServerPort } from '../server-state';
+import { getCurrencySymbol } from '../countries';
+import { getTenantCurrency } from './refund';
+import { getUpiSettings } from './active-upi';
+import { autoCancelExpiredPendingQrOrders } from '../routes/qr-order';
+
+const SYNC_INTERVAL_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 8_000;
+
+let syncTimer: ReturnType<typeof setInterval> | null = null;
+let syncInFlight = false;
+
+export interface QrCloudConfig {
+  baseUrl: string;
+  storeId: string;
+  syncSecret: string;
+}
+
+/** Read and normalize cPanel / cloud QR relay settings. */
+export function getQrCloudConfig(): QrCloudConfig {
+  const rawUrl = (getSettingValue('qr_public_base_url') || '').trim().replace(/\/+$/, '');
+  const storeId = (getSettingValue('qr_cloud_store_id') || '').trim() || 'default';
+  const syncSecret = (getSettingValue('qr_cloud_sync_secret') || '').trim();
+  const baseUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  return { baseUrl, storeId, syncSecret };
+}
+
+/** Build either the live cPanel Cloud QR URL or the local LAN URL for a table token. */
+export function buildTableQrUrls(qrToken: string): {
+  qrUrl: string;
+  localQrUrl: string;
+  isCloudQr: boolean;
+} {
+  const port = getServerPort() || 3001;
+  const ip = getLocalIP() || 'localhost';
+  const localQrUrl = `http://${ip}:${port}/qr-order/?t=${encodeURIComponent(qrToken)}`;
+  const { baseUrl, storeId } = getQrCloudConfig();
+  if (baseUrl) {
+    const qrUrl = `${baseUrl}/qr-order/?t=${encodeURIComponent(qrToken)}&store=${encodeURIComponent(storeId)}`;
+    return { qrUrl, localQrUrl, isCloudQr: true };
+  }
+  return { qrUrl: localQrUrl, localQrUrl, isCloudQr: false };
+}
+
+function buildCloudSnapshot(storeId: string) {
+  const db = getDatabase();
+  const businessName = getSettingValue('business_name') || 'FoodNex';
+  const currency = getTenantCurrency();
+  const currencySymbol = getCurrencySymbol(currency);
+  const qrOrderingEnabled = getSettingValue('qr_ordering_enabled') !== 'false';
+  const upi = getUpiSettings();
+
+  const tables = db
+    .prepare(
+      `SELECT id, number, capacity, status, location_type, qr_token
+       FROM tables
+       WHERE is_active = 1 AND qr_token IS NOT NULL AND TRIM(qr_token) != ''
+       ORDER BY number ASC`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const categories = db
+    .prepare(
+      `SELECT id, name, sort_order, COALESCE(room_price_markup, 0) AS room_price_markup
+       FROM categories
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const products = db
+    .prepare(
+      `SELECT id, name, description, price, category_id, image_url, is_active
+       FROM products
+       WHERE is_active = 1
+       ORDER BY name ASC`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const variants = db
+    .prepare(
+      `SELECT id, product_id, name, price, is_active, sort_order
+       FROM product_variants
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const variantsByProduct = new Map<string, Array<Record<string, unknown>>>();
+  for (const v of variants) {
+    const pid = String(v.product_id);
+    const list = variantsByProduct.get(pid) || [];
+    list.push(v);
+    variantsByProduct.set(pid, list);
+  }
+
+  const productAddonRows = db
+    .prepare(
+      `SELECT agp.product_id, ag.id AS group_id, ag.name AS group_name, ag.is_required, ag.min_selection, ag.max_selection
+       FROM addon_group_product agp
+       JOIN addon_groups ag ON ag.id = agp.addon_group_id
+       WHERE ag.is_active = 1`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const categoryAddonRows = db
+    .prepare(
+      `SELECT cag.category_id, ag.id AS group_id, ag.name AS group_name, ag.is_required, ag.min_selection, ag.max_selection
+       FROM category_addon_groups cag
+       JOIN addon_groups ag ON ag.id = cag.addon_group_id
+       WHERE ag.is_active = 1`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const addons = db
+    .prepare(
+      `SELECT id, addon_group_id, name, price, is_active, sort_order
+       FROM addons
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const addonsByGroup = new Map<string, Array<Record<string, unknown>>>();
+  for (const a of addons) {
+    const gid = String(a.addon_group_id);
+    const list = addonsByGroup.get(gid) || [];
+    list.push(a);
+    addonsByGroup.set(gid, list);
+  }
+
+  const hydratedProducts = products.map((p) => {
+    const pid = String(p.id);
+    const cid = p.category_id ? String(p.category_id) : '';
+    const seenGroups = new Map<string, Record<string, unknown>>();
+    for (const row of [
+      ...productAddonRows.filter((r) => String(r.product_id) === pid),
+      ...categoryAddonRows.filter((r) => String(r.category_id) === cid),
+    ]) {
+      const gid = String(row.group_id);
+      if (!seenGroups.has(gid)) {
+        seenGroups.set(gid, {
+          id: gid,
+          name: row.group_name,
+          is_required: Boolean(row.is_required),
+          min_selection: Number(row.min_selection || 0),
+          max_selection: Number(row.max_selection || 10),
+          addons: addonsByGroup.get(gid) || [],
+        });
+      }
+    }
+    return {
+      ...p,
+      variants: variantsByProduct.get(pid) || [],
+      addon_groups: Array.from(seenGroups.values()),
+    };
+  });
+
+  // Include current active order, recent terminal order (cancelled/completed), and today's history per table
+  const activeOrdersByTable: Record<string, unknown> = {};
+  const recentOrdersByTable: Record<string, unknown> = {};
+  const orderHistoryByTable: Record<string, unknown[]> = {};
+  for (const t of tables) {
+    const order = db
+      .prepare(
+        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+         FROM orders
+         WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(t.id) as Record<string, unknown> | undefined;
+    if (order) {
+      const items = db
+        .prepare(
+          'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+        )
+        .all(order.id);
+      activeOrdersByTable[String(t.id)] = { ...order, items };
+    } else {
+      const recent = db
+        .prepare(
+          `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+           FROM orders
+           WHERE table_id = ?
+             AND status IN ('completed', 'cancelled')
+             AND created_at >= datetime('now', '-30 minutes')
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(t.id) as Record<string, unknown> | undefined;
+      if (recent) {
+        const items = db
+          .prepare(
+            'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+          )
+          .all(recent.id);
+        recentOrdersByTable[String(t.id)] = { ...recent, items };
+      }
+    }
+
+    const historyRows = db
+      .prepare(
+        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+         FROM orders
+         WHERE table_id = ? AND date(created_at) = date('now')
+         ORDER BY id DESC LIMIT 10`,
+      )
+      .all(t.id) as Array<Record<string, unknown>>;
+    orderHistoryByTable[String(t.id)] = historyRows.map((h) => ({
+      ...h,
+      items: db
+        .prepare(
+          'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+        )
+        .all(h.id),
+    }));
+  }
+
+  return {
+    store_id: storeId,
+    store: {
+      name: businessName,
+      currency,
+      currency_symbol: currencySymbol,
+      qr_ordering_enabled: qrOrderingEnabled,
+      upi_vpa: upi.vpa || '',
+      upi_payee_name: upi.payeeName || businessName,
+    },
+    tables,
+    categories,
+    products: hydratedProducts,
+    active_orders_by_table: activeOrdersByTable,
+    recent_orders_by_table: recentOrdersByTable,
+    order_history_by_table: orderHistoryByTable,
+    synced_at: new Date().toISOString(),
+  };
+}
+
+/** Push menu, tables, and active order statuses to cPanel relay, and pull pending guest orders. */
+export async function syncQrCloudOnce(): Promise<{
+  ok: boolean;
+  pushed?: boolean;
+  pulledOrders?: number;
+  error?: string;
+}> {
+  const { baseUrl, storeId, syncSecret } = getQrCloudConfig();
+  if (!baseUrl) {
+    return { ok: false, error: 'Live Cloud QR URL is not configured' };
+  }
+  if (syncInFlight) {
+    return { ok: true, pushed: false, pulledOrders: 0 };
+  }
+
+  syncInFlight = true;
+  try {
+    try {
+      autoCancelExpiredPendingQrOrders();
+    } catch {
+      // Ignore sweep errors
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'bypass-tunnel-reminder': 'true',
+      ...(syncSecret ? { 'x-cafenex-sync-secret': syncSecret } : {}),
+    };
+
+    // 1. Pull pending cloud QR orders first so they enter local POS/KDS immediately
+    let pulledOrders = 0;
+    const localPort = getServerPort() || 3001;
+    try {
+      const pullRes = await fetch(
+        `${baseUrl}/api/qr-cloud/orders?store=${encodeURIComponent(storeId)}`,
+        { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
+      if (pullRes.ok) {
+        const pullData = (await pullRes.json()) as {
+          orders?: Array<{
+            id: string;
+            qr_token: string;
+            items: unknown[];
+            guest_name?: string;
+            notes?: string;
+            idempotency_key?: string;
+          }>;
+        };
+        const pending = Array.isArray(pullData.orders) ? pullData.orders : [];
+        const ackIds: string[] = [];
+
+        for (const cloudOrder of pending) {
+          if (!cloudOrder.qr_token || !Array.isArray(cloudOrder.items)) continue;
+          try {
+            const localRes = await fetch(
+              `http://127.0.0.1:${localPort}/api/public/qr-order/${encodeURIComponent(cloudOrder.qr_token)}/orders`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  items: cloudOrder.items,
+                  guest_name: cloudOrder.guest_name,
+                  notes: cloudOrder.notes,
+                  idempotency_key: cloudOrder.idempotency_key || `cloud-${cloudOrder.id}`,
+                }),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+              },
+            );
+            if (localRes.ok || localRes.status === 400) {
+              // Ack valid orders (or permanently invalid payloads so they don't block the queue)
+              ackIds.push(cloudOrder.id);
+              if (localRes.ok) pulledOrders++;
+            } else {
+              console.error('[QrCloudSync] Local QR order forward failed:', localRes.status);
+            }
+          } catch {
+            // Retry on next cycle
+          }
+        }
+
+        if (ackIds.length > 0) {
+          await fetch(`${baseUrl}/api/qr-cloud/orders/ack`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ store_id: storeId, order_ids: ackIds }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // Offline or relay unreachable — keep local POS running without error
+    }
+
+    // 2. Push latest menu, tables & active order snapshot to cPanel
+    const snapshot = buildCloudSnapshot(storeId);
+    const pushRes = await fetch(`${baseUrl}/api/qr-cloud/sync`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(snapshot),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (!pushRes.ok) {
+      const text = await pushRes.text().catch(() => '');
+      return {
+        ok: false,
+        pulledOrders,
+        error: `Cloud relay returned ${pushRes.status}${text ? `: ${text.slice(0, 120)}` : ''}`,
+      };
+    }
+
+    return { ok: true, pushed: true, pulledOrders };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error syncing to cloud relay',
+    };
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+export function startQrCloudSyncLoop(): void {
+  if (syncTimer) return;
+  syncTimer = setInterval(() => {
+    const { baseUrl } = getQrCloudConfig();
+    if (!baseUrl) return;
+    void syncQrCloudOnce();
+  }, SYNC_INTERVAL_MS);
+  if (typeof syncTimer.unref === 'function') syncTimer.unref();
+}
+
+export function stopQrCloudSyncLoop(): void {
+  if (syncTimer) {
+    clearInterval(syncTimer);
+    syncTimer = null;
+  }
+}

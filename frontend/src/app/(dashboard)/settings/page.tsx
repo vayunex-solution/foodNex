@@ -7362,36 +7362,28 @@ export default function SettingsPage() {
           <TabsContent value="about">
             <SettingsTabShell>
               <div
-                data-setting-section="about-flocafe"
+                data-setting-section="about-cafenex"
                 className="bg-card rounded-xl border border-border p-6"
               >
-                <h2 className="font-semibold text-foreground mb-4">{t('aboutFloCafe')}</h2>
-                <p className="text-sm text-muted-foreground mb-6">{t('aboutDescription')}</p>
+                <div className="flex items-center gap-3 mb-4">
+                  <img src="/logo.png" alt="FoodNex" className="h-11 w-11 rounded-xl" />
+                  <div>
+                    <h2 className="font-semibold text-foreground">
+                      FoodNex POS · Vayunex Solution
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Vayunex Solution Private Limited · Chandigarh / Mohali, India
+                    </p>
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground mb-6">
+                  FoodNex is an offline-first cafe &amp; restaurant operating system engineered by
+                  Vayunex Solution, featuring POS billing, kitchen display (KDS), thermal ESC/POS
+                  receipts, Dynamic UPI QR, staff attendance, and QR table self-ordering.
+                </p>
                 <div className="space-y-3">
                   <a
-                    href="https://github.com/FreeOpenSourcePOS/FloCafe"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-brand hover:underline"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-                      <path d="M9 18c-4.51 2-5-2-7-2" />
-                    </svg>
-                    {t('aboutGithub')}
-                  </a>
-                  <a
-                    href="https://flopos.com/"
+                    href="https://www.vayunexsolution.com/"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 text-brand hover:underline"
@@ -7411,13 +7403,30 @@ export default function SettingsPage() {
                       <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
                       <path d="M2 12h20" />
                     </svg>
-                    {t('aboutWebsite')}
+                    vayunexsolution.com (Official Website)
                   </a>
+                  <div className="flex flex-wrap gap-4 pt-1 text-sm">
+                    <Link href="/about" className="text-brand hover:underline">
+                      About &amp; Ecosystem
+                    </Link>
+                    <Link href="/privacy-policy" className="text-brand hover:underline">
+                      Privacy Policy (DPDP Act 2023)
+                    </Link>
+                    <Link href="/terms" className="text-brand hover:underline">
+                      Terms &amp; Conditions
+                    </Link>
+                    <a
+                      href="mailto:contact@vayunexsolution.com"
+                      className="text-muted-foreground hover:text-foreground hover:underline"
+                    >
+                      contact@vayunexsolution.com
+                    </a>
+                  </div>
                   <a
                     href="https://github.com/receipt-print-hq/escpos-printer-db"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-muted-foreground hover:underline"
+                    className="flex items-center gap-2 text-sm text-muted-foreground hover:underline pt-2"
                   >
                     {t('printerProfileCredit')}
                   </a>

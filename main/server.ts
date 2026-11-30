@@ -31,6 +31,8 @@ import {
 } from './middleware/security';
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
 import { startScheduledOrderSweep, stopScheduledOrderSweep } from './services/scheduled-orders';
+import { startQrCloudSyncLoop, stopQrCloudSyncLoop } from './services/qr-cloud-sync';
+import { startLicenseSyncLoop, stopLicenseSyncLoop } from './services/license-sync';
 import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './services/posthog';
 import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
@@ -76,7 +78,15 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
   // Paired display devices authenticate with their own scoped token in the handler.
   // Exact path and method, so no lookalike path can skip auth.
-  if (req.method === 'GET' && reqPath === '/api/customer-display/feed') {
+  if (
+    req.method === 'GET' &&
+    (reqPath === '/api/customer-display/feed' || reqPath === '/api/customer-display/active-upi')
+  ) {
+    next();
+    return;
+  }
+  // Public guest table QR self-ordering routes (token-gated per table in handler).
+  if (reqPath.startsWith('/api/public/qr-order/')) {
     next();
     return;
   }
@@ -437,6 +447,8 @@ export function startServer(): Promise<void> {
         }
 
         startScheduledOrderSweep();
+        startQrCloudSyncLoop();
+        startLicenseSyncLoop();
 
         resolve();
       };
@@ -476,6 +488,8 @@ export function stopServer(): Promise<void> {
 
   stopping = true;
   stopScheduledOrderSweep();
+  stopQrCloudSyncLoop();
+  stopLicenseSyncLoop();
   const rejectStart = startReject;
   startReject = null;
   rejectStart?.(createShutdownCancellationError('Main server'));

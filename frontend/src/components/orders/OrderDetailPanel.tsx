@@ -48,6 +48,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { parseDbTimestamp } from '@/lib/utils';
+import { WhatsAppQuickBillBox } from '@/components/pos/WhatsAppQuickBillBox';
 import { useAuthStore } from '@/store/auth';
 import { formatItemHeading } from '@/lib/printer/item-heading';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
@@ -196,10 +197,12 @@ function OrderDetailContent({
   const tWhatsappStatus = useTranslations('whatsapp.status');
   const fmt = useFormatCurrency();
   const { formatTime, formatDateTime } = useFormatDate();
+  const currentTenant = useAuthStore((s) => s.currentTenant);
 
   const [showOrderNotes, setShowOrderNotes] = useState(false);
   const [showVoidedItems, setShowVoidedItems] = useState(false);
   const [showPrintActivity, setShowPrintActivity] = useState(false);
+  const [showQuickWhatsApp, setShowQuickWhatsApp] = useState(false);
   const [pendingResolveIds, setPendingResolveIds] = useState<number[]>([]);
   const itemEditBlocked = (itemId: number) => pendingResolveIds.includes(itemId);
 
@@ -963,6 +966,7 @@ function OrderDetailContent({
             )}
           </div>
         ) : !canCheckout ? (
+          <>
           <div className="flex items-center gap-2">
             {bill && (
               <Button
@@ -979,7 +983,7 @@ function OrderDetailContent({
                 {printCount > 0 ? tCommon('reprint') : tCommon('print')}
               </Button>
             )}
-            {canSendWhatsAppReceipt && (
+            {canSendWhatsAppReceipt ? (
               <Button
                 variant="outline"
                 onClick={() => onSendWhatsApp(order)}
@@ -993,6 +997,17 @@ function OrderDetailContent({
                 )}
                 {tOrders('sendReceipt')}
               </Button>
+            ) : (
+              bill && (
+                <Button
+                  variant="outline"
+                  onClick={() => setShowQuickWhatsApp((v) => !v)}
+                  className="flex-1 h-10 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-semibold text-xs"
+                >
+                  <Send size={15} className="me-1.5" />
+                  WhatsApp
+                </Button>
+              )
             )}
             {canCorrectPaymentMethod && hasCorrectablePayment && onCorrectPaymentMethod && (
               <Button
@@ -1016,6 +1031,21 @@ function OrderDetailContent({
               </Button>
             )}
           </div>
+          {showQuickWhatsApp && bill && (
+            <div className="mt-2.5">
+              <WhatsAppQuickBillBox
+                bill={{ ...bill, order }}
+                initialPhone={order.customer?.phone}
+                initialCountryCode={order.customer?.country_code}
+                tenant={{
+                  business_name: currentTenant?.business_name || 'FoodNex',
+                  currency: currentTenant?.currency || 'INR',
+                  country: currentTenant?.country || 'IN',
+                }}
+              />
+            </div>
+          )}
+        </>
         ) : (
           <div className="flex items-center gap-2">
             <Button

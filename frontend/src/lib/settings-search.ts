@@ -1949,17 +1949,18 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
 
   // ─── Account: About ────────────────────────────────────────────────────────
   {
-    id: 'about-flocafe',
+    id: 'about-cafenex',
     tab: 'about',
     groupLabelKey: 'navGroupAccount',
     tabLabelKey: 'tabAbout',
-    titleKey: 'aboutFloCafe',
+    titleKey: 'aboutFoodNex',
     hintKey: 'aboutDescription',
     extraKeys: ['tabAbout', 'aboutWebsite', 'aboutGithub'],
     keywords: [
       'about',
-      'about flocafe',
-      'flopos',
+      'about cafenex',
+      'cafenex',
+      'vayunex',
       'open source',
       'github',
       'repository',

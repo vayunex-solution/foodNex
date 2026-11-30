@@ -38,6 +38,9 @@ build/flo.provisionprofile
 *.mobileprovision
 
 .next/
+cpanel-qr-relay/data/
+cafenex-super-admin/data/
+frontend/out/
 brain/
 .xerj/
 
@@ -48,3 +51,4 @@ code-review/
 specs/
 test-results/
 playwright-report/
+google-drive-installation.marker

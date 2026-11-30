@@ -735,6 +735,16 @@ export default function CustomerDisplayPage() {
   const [error, setError] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [config, setConfig] = useState<CustomerDisplayConfig>(CUSTOMER_DISPLAY_DEFAULTS);
+  const [activeUpi, setActiveUpi] = useState<{
+    order_number?: string;
+    amount: number;
+    currency: string;
+    vpa: string;
+    payee_name: string;
+    upi_uri: string;
+    qr_data_url: string;
+    updated_at: string;
+  } | null>(null);
   const feedSessionRef = useRef(0);
   const feedRequestRef = useRef(0);
   const feedInFlightRef = useRef<{
@@ -955,6 +965,25 @@ export default function CustomerDisplayPage() {
     setNewlyReadyOrderIds((current) => new Set([...current].filter((id) => !shown.has(id))));
   }, []);
 
+  const fetchActiveUpi = useCallback(async (token: string | null) => {
+    try {
+      if (token) {
+        const res = await fetch('/api/customer-display/active-upi', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        setActiveUpi(data?.active_upi ?? null);
+      } else {
+        const { data } = await api.get('/customer-display/active-upi');
+        setActiveUpi(data?.active_upi ?? null);
+      }
+    } catch {
+      // Ignore transient active-upi fetch errors
+    }
+  }, []);
+
   useEffect(() => {
     const resolve = setTimeout(() => {
       const token = consumeDisplayTokenFromUrl() ?? readStoredDisplayToken();
@@ -1000,8 +1029,10 @@ export default function CustomerDisplayPage() {
 
     pollPageCountRef.current = 1;
     const session = ++feedSessionRef.current;
-    const refresh = () =>
-      pairedToken ? fetchPairedFeed(pairedToken, session) : fetchOrders(session);
+    const refresh = () => {
+      void fetchActiveUpi(pairedToken ?? null);
+      return pairedToken ? fetchPairedFeed(pairedToken, session) : fetchOrders(session);
+    };
     let activeIntervalMs = getPollIntervalMs(
       configRef.current.refresh_seconds,
       pollPageCountRef.current,
@@ -1027,7 +1058,7 @@ export default function CustomerDisplayPage() {
         inFlight.controller.abort();
       }
     };
-  }, [pairedToken, unpaired, userId, tenantId, fetchOrders, fetchPairedFeed]);
+  }, [pairedToken, unpaired, userId, tenantId, fetchOrders, fetchPairedFeed, fetchActiveUpi]);
 
   const preparing = useMemo(
     () => orders.filter((order) => order.status === 'pending' || order.status === 'preparing'),
@@ -1080,6 +1111,34 @@ export default function CustomerDisplayPage() {
               : t('connecting')}
         </div>
       </header>
+
+      {activeUpi?.qr_data_url && (
+        <section className="mx-auto mb-4 flex w-full shrink-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/60 p-4 shadow-lg">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              Scan &amp; Pay via UPI
+            </div>
+            <div className="text-2xl font-bold text-white md:text-3xl">
+              {activeUpi.currency} {activeUpi.amount.toFixed(2)}
+              {activeUpi.order_number ? (
+                <span className="ms-3 text-base font-medium text-emerald-200">
+                  Order #{activeUpi.order_number}
+                </span>
+              ) : null}
+            </div>
+            <div className="truncate text-sm text-emerald-100/80">
+              {activeUpi.payee_name} · <span className="font-mono">{activeUpi.vpa}</span>
+            </div>
+          </div>
+          <div className="shrink-0 rounded-xl bg-white p-2 shadow">
+            <img
+              src={activeUpi.qr_data_url}
+              alt="UPI Payment QR"
+              className="h-28 w-28 md:h-36 md:w-36"
+            />
+          </div>
+        </section>
+      )}
 
       {loading ? (
         <div className="mx-auto max-w-7xl py-20 text-center text-slate-400">

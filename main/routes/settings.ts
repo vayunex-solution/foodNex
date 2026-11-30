@@ -78,6 +78,7 @@ import {
 } from '../services/print-templates';
 import { listMerchantPrintTemplates } from '../services/merchant-print-templates';
 import { isSyntacticallyValidCurrencyCode } from '../../shared/print/currency';
+import { isValidUpiVpa } from '../../shared/upi';
 import { parseReceiptLogoData } from '../../shared/print/image-raster';
 import {
   BILL_LANGUAGE_POLICY_KEY,
@@ -208,6 +209,20 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   auto_lock_minutes: '0',
   refund_manager_enabled: 'true',
   refund_manager_window: '1h',
+  upi_vpa: '',
+  upi_payee_name: '',
+  upi_print_on_receipt: 'false',
+  qr_ordering_enabled: 'true',
+  qr_ordering_auto_kds: 'true',
+  qr_public_base_url: '',
+  qr_cloud_store_id: '',
+  qr_cloud_sync_secret: '',
+  license_server_url: '',
+  license_key: '',
+  license_status: 'unconfigured',
+  license_plan: '',
+  license_expires_at: '',
+  license_last_checked_at: '',
 };
 
 const VALID_AUTO_LOCK_MINUTES = new Set(['0', '1', '5', '15', '30']);
@@ -2075,6 +2090,20 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'auto_lock_minutes',
   'refund_manager_enabled',
   'refund_manager_window',
+  'upi_vpa',
+  'upi_payee_name',
+  'upi_print_on_receipt',
+  'qr_ordering_enabled',
+  'qr_ordering_auto_kds',
+  'qr_public_base_url',
+  'qr_cloud_store_id',
+  'qr_cloud_sync_secret',
+  'license_server_url',
+  'license_key',
+  'license_status',
+  'license_plan',
+  'license_expires_at',
+  'license_last_checked_at',
 ]);
 
 /**
@@ -2445,7 +2474,10 @@ router.put(
         req.params.key === 'card_transaction_id_required' ||
         req.params.key === 'multi_counter_enabled' ||
         req.params.key === 'scheduled_orders_enabled' ||
-        req.params.key === 'refund_manager_enabled'
+        req.params.key === 'refund_manager_enabled' ||
+        req.params.key === 'upi_print_on_receipt' ||
+        req.params.key === 'qr_ordering_enabled' ||
+        req.params.key === 'qr_ordering_auto_kds'
       ) {
         if (req.params.key === 'multi_counter_enabled') {
           const callerUser = (req as Request & { user?: { role?: string } }).user;
@@ -2487,6 +2519,16 @@ router.put(
         if (!isSyntacticallyValidCurrencyCode(valueToPersist)) {
           return res.status(400).json({ error: 'Invalid currency' });
         }
+      }
+      if (req.params.key === 'upi_vpa') {
+        const trimmed = typeof value === 'string' ? value.trim() : '';
+        if (!isValidUpiVpa(trimmed)) {
+          return res.status(400).json({ error: 'Invalid UPI ID (example: name@bank)' });
+        }
+        valueToPersist = trimmed;
+      }
+      if (req.params.key === 'upi_payee_name') {
+        valueToPersist = typeof value === 'string' ? value.trim().slice(0, 60) : '';
       }
       if (req.params.key === 'bill_template') {
         valueToPersist = upgradeBillTemplateValue(value);

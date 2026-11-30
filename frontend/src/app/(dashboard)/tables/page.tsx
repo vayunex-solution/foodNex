@@ -18,6 +18,9 @@ import {
   MoreHorizontal,
   Trash2,
   Eye,
+  QrCode,
+  Copy,
+  Printer,
 } from 'lucide-react';
 import type { Table, Customer, Order, OrderItem } from '@/lib/types';
 import FloorplanEditor from '@/components/tables/FloorplanEditor';
@@ -328,7 +331,19 @@ export default function TablesPage() {
   // plan editor is the second view for visual layout work.
   const [view, setView] = useState<'plan' | 'list'>('list');
   const [layoutMode, setLayoutMode] = useState(false);
-  const [form, setForm] = useState({ name: '', capacity: '4', floor: 'Ground', section: '' });
+  const [form, setForm] = useState({
+    name: '',
+    capacity: '4',
+    floor: 'Ground',
+    section: '',
+    location_type: 'table' as 'table' | 'room',
+  });
+  const [roomPricingOpen, setRoomPricingOpen] = useState(false);
+  const [roomCategories, setRoomCategories] = useState<
+    Array<{ id: string; name: string; room_price_markup: number }>
+  >([]);
+  const [savingRoomPricing, setSavingRoomPricing] = useState(false);
+  const [bulkRoomMarkup, setBulkRoomMarkup] = useState('');
   const [newFloorMode, setNewFloorMode] = useState(false);
   const [newFloorInput, setNewFloorInput] = useState('');
   const [floorMenuFor, setFloorMenuFor] = useState<string | null>(null);
@@ -339,6 +354,16 @@ export default function TablesPage() {
   const [floorDeleteTarget, setFloorDeleteTarget] = useState<string | null>(null);
   const [floorActionSaving, setFloorActionSaving] = useState(false);
   const floorMenuRef = useRef<HTMLDivElement>(null);
+  const [qrModalData, setQrModalData] = useState<{
+    table_id: string;
+    table_number: string;
+    qr_token: string;
+    qr_url: string;
+    qr_data_url: string;
+    qr_ordering_enabled: boolean;
+  } | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrRotating, setQrRotating] = useState(false);
   const [showDetails, setShowDetails] = useState(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('tables_showDetails');
@@ -362,6 +387,123 @@ export default function TablesPage() {
     const next = !showDetails;
     setShowDetails(next);
     localStorage.setItem('tables_showDetails', String(next));
+  };
+
+  const openTableQr = async (table: Table) => {
+    setQrLoading(true);
+    try {
+      const { data } = await api.get(`/tables/${table.id}/qr`);
+      setQrModalData(data);
+    } catch {
+      toast.error('Failed to generate table QR code');
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  const handleRotateTableQr = async () => {
+    if (!qrModalData) return;
+    setQrRotating(true);
+    try {
+      const { data } = await api.post(`/tables/${qrModalData.table_id}/rotate-qr`);
+      setQrModalData((prev) => (prev ? { ...prev, ...data } : data));
+      toast.success('Table QR rotated');
+    } catch {
+      toast.error('Failed to rotate table QR code');
+    } finally {
+      setQrRotating(false);
+    }
+  };
+
+  const copyTableQrUrl = async () => {
+    if (!qrModalData) return;
+    try {
+      await navigator.clipboard.writeText(qrModalData.qr_url);
+      toast.success('QR ordering URL copied');
+    } catch {
+      toast.error('Unable to copy link');
+    }
+  };
+
+  const printTableTent = () => {
+    if (!qrModalData) return;
+    const win = window.open('', '_blank', 'width=420,height=560');
+    if (!win) {
+      toast.error('Pop-up blocked — allow pop-ups to print table tent');
+      return;
+    }
+    win.document.write(
+      `<!doctype html><html><head><title>Table ${qrModalData.table_number} QR</title><style>body{font-family:sans-serif;text-align:center;padding:32px;}img{width:240px;height:240px;margin:16px auto;display:block;}h1{margin:0 0 8px;font-size:24px;}p{color:#444;font-size:14px;}</style></head><body><h1>Table ${qrModalData.table_number}</h1><p>Scan to view menu &amp; place your order</p><img src="${qrModalData.qr_data_url}" alt="QR Code" /><p style="font-size:11px;word-break:break-all;color:#666;">${qrModalData.qr_url}</p><script>window.onload=function(){window.print();};</script></body></html>`,
+    );
+    win.document.close();
+  };
+
+  const printAllTableQrs = async () => {
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) {
+      toast.error('Pop-up blocked — allow pop-ups to save all table QRs as PDF');
+      return;
+    }
+    try {
+      const { data } = await api.get('/tables/all-qr');
+      const items = (data?.tables || []) as Array<{
+        table_number: string;
+        location_type?: 'table' | 'room';
+        qr_url: string;
+        qr_data_url: string;
+      }>;
+      if (items.length === 0) {
+        win.close();
+        toast.error('No active tables found');
+        return;
+      }
+      const storeName = String(data?.business_name || 'FoodNex');
+      const cardsHtml = items
+        .map(
+          (t) => `
+          <div class="card">
+            <div class="brand">${storeName}</div>
+            <h2>${t.location_type === 'room' ? 'Room' : 'Table'} ${t.table_number}</h2>
+            <p class="sub">${
+              t.location_type === 'room'
+                ? 'Scan QR for Room Service Menu'
+                : 'Scan QR to View Menu &amp; Order'
+            }</p>
+            <img src="${t.qr_data_url}" alt="${t.location_type === 'room' ? 'Room' : 'Table'} ${t.table_number} QR" />
+            <div class="url">${t.qr_url}</div>
+            <div class="foot">Powered by FoodNex · Vayunex Solution</div>
+          </div>`,
+        )
+        .join('');
+      win.document.write(
+        `<!doctype html><html><head><title>${storeName} - All Table QRs</title><style>
+          @page { size: A4; margin: 12mm; }
+          body { font-family: system-ui, -apple-system, sans-serif; margin: 0; color: #111d4a; }
+          .toolbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; margin-bottom: 16px; }
+          .toolbar button { background: #111d4a; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
+          .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; padding: 8px; }
+          .card { border: 2px solid #cbd5e1; border-radius: 14px; padding: 16px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+          .brand { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; }
+          h2 { margin: 4px 0; font-size: 24px; }
+          .sub { margin: 0 0 10px; font-size: 12px; color: #475569; }
+          img { width: 175px; height: 175px; display: block; margin: 0 auto 8px; }
+          .url { font-size: 9px; color: #64748b; word-break: break-all; }
+          .foot { margin-top: 6px; font-size: 10px; font-weight: 600; color: #64748b; }
+          @media print { .toolbar { display: none; } }
+        </style></head><body>
+          <div class="toolbar">
+            <span><strong>${storeName}</strong> — ${items.length} Table QR Codes (Choose "Save as PDF" in Print Dialog)</span>
+            <button onclick="window.print()">Save as PDF / Print</button>
+          </div>
+          <div class="grid">${cardsHtml}</div>
+          <script>window.onload=function(){ setTimeout(function(){ window.print(); }, 300); };</script>
+        </body></html>`,
+      );
+      win.document.close();
+    } catch {
+      win.close();
+      toast.error('Failed to generate all table QRs');
+    }
   };
 
   const fetchTables = async () => {
@@ -466,7 +608,13 @@ export default function TablesPage() {
     setEditingTable(null);
     setNewFloorMode(false);
     setNewFloorInput('');
-    setForm({ name: '', capacity: '4', floor: namedFloors[0] ?? 'Ground', section: '' });
+    setForm({
+      name: '',
+      capacity: '4',
+      floor: namedFloors[0] ?? 'Ground',
+      section: '',
+      location_type: 'table',
+    });
   };
 
   const openCreate = (explicitFloor?: string) => {
@@ -474,7 +622,7 @@ export default function TablesPage() {
     setEditingTable(null);
     setNewFloorMode(false);
     setNewFloorInput('');
-    setForm({ name: '', capacity: '4', floor, section: '' });
+    setForm({ name: '', capacity: '4', floor, section: '', location_type: 'table' });
     setShowForm(true);
   };
 
@@ -482,11 +630,13 @@ export default function TablesPage() {
     setEditingTable(table);
     setNewFloorMode(false);
     setNewFloorInput('');
+    const loc = (table as Table & { location_type?: string }).location_type === 'room' ? 'room' : 'table';
     setForm({
       name: table.name,
       capacity: String(table.capacity),
       floor: table.floor?.trim() || '',
       section: table.section || '',
+      location_type: loc,
     });
     setShowForm(true);
   };
@@ -517,6 +667,7 @@ export default function TablesPage() {
         capacity,
         floor: resolvedFloor || null,
         section: form.section.trim() || null,
+        location_type: form.location_type,
         ...(floorChanged ? { position_x: null, position_y: null } : {}),
       };
       if (editingTable) {
@@ -750,6 +901,29 @@ export default function TablesPage() {
               {tTables('showOrderDetails')}
             </label>
           )}
+          {view === 'list' && (
+            <>
+              {canManageTables && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      const { data } = await api.get('/tables/room-pricing');
+                      setRoomCategories(data?.categories || []);
+                      setRoomPricingOpen(true);
+                    } catch {
+                      toast.error('Failed to load room pricing');
+                    }
+                  }}
+                >
+                  Room Menu Pricing (+₹)
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => void printAllTableQrs()}>
+                <QrCode size={16} className="me-1.5" /> Save All QRs (PDF)
+              </Button>
+            </>
+          )}
           {view === 'list' && canManageTables && (
             <Button onClick={() => openCreate()}>
               <Plus size={16} className="me-1" /> {tTables('addTable')}
@@ -947,7 +1121,11 @@ export default function TablesPage() {
                     const canReserveTable =
                       canManageTables && Boolean(table.is_active) && table.status === 'available';
                     const showFooter =
-                      canViewTableOrder || canMoveThisTable || canMarkAvailable || canReserveTable;
+                      canViewTableOrder ||
+                      canMoveThisTable ||
+                      canMarkAvailable ||
+                      canReserveTable ||
+                      Boolean(table.is_active);
 
                     return (
                       <div
@@ -1153,6 +1331,16 @@ export default function TablesPage() {
                                 <ArrowRightLeft size={12} /> {tTables('moveTable')}
                               </button>
                             )}
+                            {Boolean(table.is_active) && (
+                              <button
+                                type="button"
+                                onClick={() => void openTableQr(table)}
+                                disabled={qrLoading}
+                                className="text-xs text-brand hover:text-brand-hover font-medium inline-flex items-center gap-1"
+                              >
+                                <QrCode size={12} /> QR Menu
+                              </button>
+                            )}
                             {canMarkAvailable && (
                               <button
                                 type="button"
@@ -1222,18 +1410,49 @@ export default function TablesPage() {
             </div>
             <form onSubmit={handleSave} className="space-y-4">
               <div>
+                <label className="block text-sm font-medium text-foreground mb-1">
+                  Location Type
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, location_type: 'table' })}
+                    className={`rounded-lg border py-2 text-sm font-semibold transition-colors ${
+                      form.location_type === 'table'
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    🍽️ Dining Table
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, location_type: 'room' })}
+                    className={`rounded-lg border py-2 text-sm font-semibold transition-colors ${
+                      form.location_type === 'room'
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    🛏️ Hotel / Guest Room
+                  </button>
+                </div>
+              </div>
+              <div>
                 <label
                   htmlFor="table-form-name"
                   className="block text-sm font-medium text-foreground mb-1"
                 >
-                  {tTables('tableName')}
+                  {form.location_type === 'room' ? 'Room Number / Name' : tTables('tableName')}
                 </label>
                 <input
                   id="table-form-name"
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={tTables('tableNamePlaceholder')}
+                  placeholder={
+                    form.location_type === 'room' ? 'e.g. 101, Suite 1' : tTables('tableNamePlaceholder')
+                  }
                   className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
                   required
                 />
@@ -1559,6 +1778,157 @@ export default function TablesPage() {
             fetchOrders();
           }}
         />
+      )}
+
+      {qrModalData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-foreground">
+                Table {qrModalData.table_number} Self-Order QR
+              </h3>
+              <button
+                type="button"
+                onClick={() => setQrModalData(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {!qrModalData.qr_ordering_enabled && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                Table QR self-ordering is currently disabled in Settings → Payment Methods.
+              </div>
+            )}
+
+            <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-white p-4">
+              <img
+                src={qrModalData.qr_data_url}
+                alt={`Table ${qrModalData.table_number} QR Code`}
+                className="h-52 w-52"
+              />
+              <p className="mt-2 break-all text-center font-mono text-xs text-slate-600">
+                {qrModalData.qr_url}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className="flex-1" onClick={copyTableQrUrl}>
+                <Copy size={14} className="me-1.5" /> Copy Link
+              </Button>
+              <Button variant="outline" className="flex-1" onClick={printTableTent}>
+                <Printer size={14} className="me-1.5" /> Print Tent
+              </Button>
+              {canManageTables && (
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={handleRotateTableQr}
+                  disabled={qrRotating}
+                >
+                  <RotateCcw size={14} className="me-1.5" />
+                  {qrRotating ? 'Rotating...' : 'Rotate QR Token (Invalidate Old)'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {roomPricingOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-border bg-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-foreground">Room Menu Pricing (+₹ Extra)</h3>
+                <p className="text-xs text-muted-foreground">
+                  Extra amount added automatically to each item in that category when ordered from
+                  a Room QR code.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoomPricingOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-2.5">
+              <input
+                type="number"
+                min={0}
+                value={bulkRoomMarkup}
+                onChange={(e) => setBulkRoomMarkup(e.target.value)}
+                placeholder="Apply +₹ to all (e.g. 20)"
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const val = Math.max(0, Number(bulkRoomMarkup) || 0);
+                  setRoomCategories((prev) =>
+                    prev.map((c) => ({ ...c, room_price_markup: val })),
+                  );
+                }}
+              >
+                Apply to All
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-border pr-1">
+              {roomCategories.map((cat) => (
+                <div key={cat.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-foreground">{cat.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">+₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={cat.room_price_markup}
+                      onChange={(e) => {
+                        const val = Math.max(0, Number(e.target.value) || 0);
+                        setRoomCategories((prev) =>
+                          prev.map((c) =>
+                            c.id === cat.id ? { ...c, room_price_markup: val } : c,
+                          ),
+                        );
+                      }}
+                      className="w-24 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm text-right font-semibold"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button variant="outline" onClick={() => setRoomPricingOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={savingRoomPricing}
+                onClick={async () => {
+                  setSavingRoomPricing(true);
+                  try {
+                    await api.put('/tables/room-pricing', { categories: roomCategories });
+                    toast.success('Room menu pricing saved!');
+                    setRoomPricingOpen(false);
+                  } catch {
+                    toast.error('Failed to save room pricing');
+                  } finally {
+                    setSavingRoomPricing(false);
+                  }
+                }}
+              >
+                {savingRoomPricing ? 'Saving...' : 'Save Room Pricing'}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

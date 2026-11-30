@@ -1,0 +1,6 @@
+:HL["/_next/static/css/0966f23c4e65f3bf.css","style"]
+:HL["/_next/static/css/57d2b761599dd6fb.css","style"]
+:HL["/logo.png","image"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"terms","h":96,"c":"$Q2"}]]
+0:{"b":"VcnveNie6UfX6YCraRAek","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

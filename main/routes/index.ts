@@ -20,6 +20,8 @@ import { kitchenStationRoutes } from './kitchen-stations';
 import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
 import { staffRoutes } from './staff';
+import { attendanceRoutes } from './attendance';
+import { qrOrderRoutes } from './qr-order';
 import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
 import { paymentMethodRoutes } from './payment-methods';
@@ -43,6 +45,7 @@ import { supportTicketRoutes } from './support-ticket';
 import { diagnosticsRoutes } from './diagnostics';
 import { authorizationRoutes } from './authorization';
 import { counterRoutes } from './counters';
+import { licenseRoutes } from './license';
 import { getDatabase, getSettingValue, getCachedPairingCode, setCachedPairingCode } from '../db';
 
 import { getActiveCountryPack } from '../services/tax';
@@ -131,6 +134,8 @@ export function registerRoutes(app: Express): void {
   app.use('/api/customers', customerRoutes);
   app.use('/api/staff', staffRoutes); // users with POS roles
   app.use('/api/users', staffRoutes); // same router, dual-mounted
+  app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/public/qr-order', qrOrderRoutes);
   // Registered before the settings wildcard, which would otherwise swallow it.
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
   app.use('/api/settings', settingsRoutes);
@@ -155,6 +160,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/diagnostics', diagnosticsRoutes);
   app.use('/api/authorization', authorizationRoutes);
   app.use('/api/counters', counterRoutes);
+  app.use('/api/license', licenseRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and

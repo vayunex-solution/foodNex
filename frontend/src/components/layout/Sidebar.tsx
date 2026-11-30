@@ -25,6 +25,7 @@ import {
   Receipt,
   Lock,
   KeyRound,
+  Clock,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -264,12 +265,17 @@ export default function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href={homeHref}>
-                <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground font-semibold">
-                  {(currentTenant?.business_name || tCommon('brandName')).charAt(0).toUpperCase()}
-                </div>
+                <img
+                  src="/logo.png"
+                  alt="FoodNex"
+                  className="size-8 shrink-0 rounded-md object-contain"
+                />
                 <div className="flex flex-col gap-0.5 min-w-0 leading-none">
                   <span className="font-semibold truncate">
-                    {currentTenant?.business_name || tCommon('brandName')}
+                    {currentTenant?.business_name || 'FoodNex'}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground truncate">
+                    FoodNex · Vayunex Solution
                   </span>
                 </div>
               </Link>
@@ -320,6 +326,20 @@ export default function AppSidebar() {
                     </SidebarMenuItem>
                   );
                 })}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === '/attendance' || pathname?.startsWith('/attendance/')}
+                    tooltip="Staff Attendance"
+                  >
+                    <Link href="/attendance">
+                      <span className="relative inline-flex shrink-0">
+                        <Clock className="size-4 shrink-0" />
+                      </span>
+                      <span>Attendance</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </nav>
           </SidebarGroupContent>
@@ -367,6 +387,12 @@ export default function AppSidebar() {
                   <Link href="/support" onClick={closeMobile} className="flex items-center gap-2">
                     <LifeBuoy className="size-4 shrink-0" />
                     <span>{t('support')}</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/about" onClick={closeMobile} className="flex items-center gap-2">
+                    <img src="/logo.png" alt="FoodNex" className="size-4 shrink-0 rounded-sm" />
+                    <span>About FoodNex &amp; Policies</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem

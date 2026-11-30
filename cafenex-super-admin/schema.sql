@@ -1,0 +1,28 @@
+CREATE TABLE IF NOT EXISTS super_admins (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(190) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(120) NOT NULL DEFAULT 'Vayunex Admin',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS cafe_licenses (
+  id VARCHAR(64) PRIMARY KEY,
+  cafe_name VARCHAR(190) NOT NULL,
+  owner_name VARCHAR(120) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  city VARCHAR(100) DEFAULT '',
+  plan ENUM('trial', 'pro', 'enterprise') NOT NULL DEFAULT 'pro',
+  status ENUM('active', 'suspended', 'expired') NOT NULL DEFAULT 'active',
+  license_key VARCHAR(64) NOT NULL UNIQUE,
+  store_id VARCHAR(80) NOT NULL UNIQUE,
+  sync_secret VARCHAR(80) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  app_version VARCHAR(32) DEFAULT NULL,
+  orders_today INT NOT NULL DEFAULT 0,
+  sales_today DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  last_seen_at DATETIME DEFAULT NULL,
+  notes TEXT DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   User,
   Percent,
-  Send,
   ChevronDown,
   Users,
   Minus,
@@ -63,8 +62,6 @@ import {
   getCardReferenceSlotClasses,
   getTenderRowClasses,
 } from '@/components/pos/checkout-ui';
-import { useWhatsAppReady } from '@/hooks/useWhatsAppReady';
-import { sendBillViaFlo, shareBillViaWhatsApp } from '@/lib/whatsapp-share';
 import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
 import { hasRole, ROLE_ACCESS } from '@shared/role-permissions';
@@ -92,6 +89,8 @@ import {
 import { isScheduledOrderEditLocked } from '@/lib/order-payment-state';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { UpiQrCard } from '@/components/pos/UpiQrCard';
+import { WhatsAppQuickBillBox } from '@/components/pos/WhatsAppQuickBillBox';
 
 interface Props {
   bill: Bill;
@@ -246,7 +245,6 @@ export default function PaymentModal({
         | 'error.rateLimited',
     );
   const { currentTenant, user } = useAuthStore();
-  const isWhatsAppReady = useWhatsAppReady();
   const unitAdapter = useCurrencyUnitAdapter();
   const {
     toDisplay: toDisplayUnit,
@@ -334,7 +332,7 @@ export default function PaymentModal({
   const [paidChangeAmount, setPaidChangeAmount] = useState(0);
   const [settledBill, setSettledBill] = useState<Bill | null>(null);
   const [printingReceipt, setPrintingReceipt] = useState(false);
-  const [sendingWa, setSendingWa] = useState(false);
+
   const [pointsEarned, setPointsEarned] = useState(0);
   const modalRef = useRef<HTMLDivElement>(null);
   const doneButtonRef = useRef<HTMLButtonElement>(null);
@@ -2162,46 +2160,6 @@ export default function PaymentModal({
     return base.order || !contextOrder ? base : { ...base, order: contextOrder };
   })();
 
-  const handleSendWhatsApp = async () => {
-    const phone = cartCustomer?.phone;
-    if (!phone) {
-      toast.error(tWhatsappSend('customerPhoneRequired'));
-      return;
-    }
-    setSendingWa(true);
-    try {
-      await sendBillViaFlo(
-        completionBill,
-        phone,
-        tenantForShare,
-        whatsappSendT,
-        { pointsEarned },
-        locale,
-      );
-    } finally {
-      setSendingWa(false);
-    }
-  };
-
-  const handleShareWhatsApp = async () => {
-    if (!cartCustomer?.phone) {
-      toast.error(tWhatsappSend('customerPhoneRequired'));
-      return;
-    }
-    try {
-      const opened = await shareBillViaWhatsApp(
-        completionBill,
-        { phone: cartCustomer.phone, country_code: cartCustomer.country_code },
-        tenantForShare,
-        { pointsEarned },
-        locale,
-      );
-      if (!opened) toast.error(tOrders('whatsappFailed'));
-    } catch {
-      toast.error(tOrders('whatsappFailed'));
-    }
-  };
-
   const handlePrintCompletionReceipt = async () => {
     if (printingReceipt) return;
     const targetBill = completionBill;
@@ -3929,28 +3887,17 @@ export default function PaymentModal({
                   <Printer size={16} className="me-2" />
                   {tOrders('printReceiptTitle')}
                 </Button>
-                {cartCustomer?.phone &&
-                  (isWhatsAppReady ? (
-                    <Button
-                      onClick={handleSendWhatsApp}
-                      disabled={sendingWa}
-                      className="min-h-11 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
-                      size="lg"
-                    >
-                      <Send size={16} className="me-2" />
-                      {sendingWa ? t('processingPayment') : t('sendViaWhatsApp')}
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={handleShareWhatsApp}
-                      variant="outline"
-                      className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
-                      size="lg"
-                    >
-                      <Send size={16} className="me-2" />
-                      {tCommon('shareViaWhatsApp')}
-                    </Button>
-                  ))}
+                <WhatsAppQuickBillBox
+                  bill={completionBill}
+                  initialPhone={cartCustomer?.phone}
+                  initialCountryCode={cartCustomer?.country_code}
+                  tenant={tenantForShare}
+                  pointsEarned={pointsEarned}
+                  locale={locale}
+                  sendLabel={t('sendViaWhatsApp')}
+                  shareLabel={tCommon('shareViaWhatsApp')}
+                  whatsappSendT={whatsappSendT}
+                />
                 <Button
                   ref={doneButtonRef}
                   onClick={onPaid}
@@ -4001,14 +3948,21 @@ export default function PaymentModal({
                 }}
                 statusBanner={stationStatusBanner}
               >
-                <Button
-                  onClick={handlePay}
-                  disabled={payCtaDisabled}
-                  className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
-                  size="lg"
-                >
-                  {payCtaLabel}
-                </Button>
+                <div className="space-y-2.5 w-full">
+                  <UpiQrCard
+                    amount={Math.max(0, remaining - totalPayment)}
+                    orderNumber={bill.bill_number || String(bill.order_id)}
+                    formattedAmount={currencyFmt(Math.max(0, remaining - totalPayment))}
+                  />
+                  <Button
+                    onClick={handlePay}
+                    disabled={payCtaDisabled}
+                    className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                    size="lg"
+                  >
+                    {payCtaLabel}
+                  </Button>
+                </div>
               </CheckoutPaymentStation>
             )}
           </div>

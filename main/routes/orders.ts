@@ -7406,4 +7406,44 @@ router.patch(
   },
 );
 
+router.post(
+  '/:id/accept-prep',
+  requirePermission('orders.status.update'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const rawMinutes = Number(req.body?.prep_minutes);
+      if (!Number.isFinite(rawMinutes) || rawMinutes < 1 || rawMinutes > 180) {
+        return res.status(400).json({ error: 'prep_minutes must be between 1 and 180' });
+      }
+      const prepMinutes = Math.round(rawMinutes);
+      const existing = db
+        .prepare('SELECT id, status, accepted_at FROM orders WHERE id = ?')
+        .get(req.params.id) as { id: string; status: string; accepted_at: string | null } | undefined;
+      if (!existing) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
+      const ts = now();
+      const nextStatus = existing.status === 'pending' ? 'preparing' : existing.status;
+      db.prepare(
+        `UPDATE orders
+         SET estimated_prep_minutes = ?,
+             accepted_at = COALESCE(accepted_at, ?),
+             status = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(prepMinutes, ts, nextStatus, ts, existing.id);
+
+      const updated = parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(existing.id) as any);
+      notifyKdsUpdate();
+      notifyOrderUpdated();
+      res.json({ order: updated });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[Orders] Accept prep time error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
 export const orderRoutes = router;

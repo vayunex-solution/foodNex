@@ -1,12 +1,12 @@
 {
   "id": "/kds-standalone",
-  "name": "Flo KDS",
-  "short_name": "Flo KDS",
-  "description": "Kitchen Display System",
+  "name": "FoodNex KDS",
+  "short_name": "FoodNex KDS",
+  "description": "Kitchen Display System by Vayunex Solution",
   "start_url": "/kds-standalone",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3248FF",
+  "theme_color": "#111D4A",
   "orientation": "any",
   "icons": [
     {

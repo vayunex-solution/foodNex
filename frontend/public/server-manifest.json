@@ -1,12 +1,12 @@
 {
   "id": "/server-standalone",
-  "name": "Flo Server App",
-  "short_name": "Flo Server",
-  "description": "Tableside ordering for FloCafe",
+  "name": "FoodNex Waiter",
+  "short_name": "FoodNex Waiter",
+  "description": "Tableside ordering for FoodNex POS by Vayunex Solution",
   "start_url": "/server-standalone",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3248FF",
+  "theme_color": "#111D4A",
   "orientation": "any",
   "icons": [
     {

@@ -7,6 +7,7 @@ import AuthGuard from '@/components/layout/AuthGuard';
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar';
 import StatusBar from '@/components/layout/StatusBar';
 import GlobalNotifications from '@/components/layout/GlobalNotifications';
+import QrOrderAlertOverlay from '@/components/layout/QrOrderAlertOverlay';
 import TitleBar from '@/components/layout/TitleBar';
 import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
@@ -119,6 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
+        <QrOrderAlertOverlay />
       </SidebarProvider>
     </AuthGuard>
   );

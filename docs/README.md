@@ -1,11 +1,11 @@
-# FloCafe documentation
+# CafeNex documentation
 
 `docs/` describes the current supported system: how it is put together, what contracts it holds,
 and how to perform a recurring task against it. It does not preserve development history. Plans,
 research notes, audits, verification transcripts, and future proposals live in issues, pull
 requests, and git history.
 
-**Current code and tests define what FloCafe does.** Existing documentation is research material,
+**Current code and tests define what CafeNex does.** Existing documentation is research material,
 not authority. When code and documentation disagree, the code wins and the documentation is wrong.
 Before writing a behavioral claim, verify it against the code, the tests, or the configuration.
 
@@ -66,6 +66,7 @@ Recurring procedures with an outcome.
 | [adding-a-language.md](guides/adding-a-language.md) | Adding a locale, from scaffolding to the verification commands. |
 | [adding-a-tax-pack.md](guides/adding-a-tax-pack.md) | Authoring and shipping a country tax pack. |
 | [code-search.md](guides/code-search.md) | Setting up optional local indexed code search for agents and contributors. |
+| [cpanel-deployment.md](guides/cpanel-deployment.md) | Deploying CafeNex on cPanel or Node.js web hosting. |
 | [showcase-recording.md](guides/showcase-recording.md) | Capturing and transcoding automated visual feature showcase assets. |
 | [testing-printers.md](guides/testing-printers.md) | Validating a physical printer against the print pipeline. |
 

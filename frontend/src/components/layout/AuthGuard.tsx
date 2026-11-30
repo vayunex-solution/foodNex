@@ -72,6 +72,10 @@ const PUBLIC_PATHS = [
   '/kds-standalone',
   '/server-standalone',
   '/customer-display',
+  '/qr-order',
+  '/privacy-policy',
+  '/terms',
+  '/about',
   '/trust',
   '/auth/login',
   '/auth/register',
@@ -115,7 +119,15 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     pathname?.startsWith('/kds') ||
     pathname?.startsWith('/server-standalone') ||
     pathname === '/customer-display' ||
-    pathname?.startsWith('/customer-display/');
+    pathname?.startsWith('/customer-display/') ||
+    pathname === '/qr-order' ||
+    pathname?.startsWith('/qr-order/') ||
+    pathname === '/privacy-policy' ||
+    pathname?.startsWith('/privacy-policy/') ||
+    pathname === '/terms' ||
+    pathname?.startsWith('/terms/') ||
+    pathname === '/about' ||
+    pathname?.startsWith('/about/');
   const isDashboardKdsPath = pathname === '/kds';
 
   useEffect(() => {

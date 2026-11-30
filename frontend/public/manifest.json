@@ -1,11 +1,11 @@
 {
-  "name": "Flo",
-  "short_name": "Flo",
-  "description": "Smart Point of Sale for restaurants, salons, and retail",
+  "name": "FoodNex",
+  "short_name": "FoodNex",
+  "description": "FoodNex Smart Cafe & Restaurant POS by Vayunex Solution",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3248FF",
+  "theme_color": "#111D4A",
   "orientation": "any",
   "icons": [
     {

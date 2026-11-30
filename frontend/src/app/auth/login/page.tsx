@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, Suspense, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { getLandingPage, resolveSafeRedirect } from '@/components/layout/AuthGuard';
@@ -298,8 +299,15 @@ function LoginContent() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <img src="/logo.svg" alt="Flo" width={96} height={96} className="mx-auto mb-3" />
-          <p className="text-muted-foreground mt-2">{t('signInTitle')}</p>
+          <img
+            src="/brand-logo.png"
+            alt="FoodNex — Smart Restaurant OS"
+            className="mx-auto mb-3 h-14 w-auto rounded-xl bg-white px-3 py-1.5 shadow-sm"
+          />
+          <p className="text-xs font-medium text-brand mt-0.5">
+            Powered by Vayunex Solution
+          </p>
+          <p className="text-muted-foreground text-sm mt-2">{t('signInTitle')}</p>
         </div>
         {dbError && (
           <div className="mb-4 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -612,6 +620,29 @@ function LoginContent() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <Link href="/about" className="hover:text-foreground hover:underline">
+            About FoodNex
+          </Link>
+          <span>·</span>
+          <Link href="/privacy-policy" className="hover:text-foreground hover:underline">
+            Privacy Policy
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="hover:text-foreground hover:underline">
+            Terms
+          </Link>
+          <span>·</span>
+          <a
+            href="https://www.vayunexsolution.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground hover:underline"
+          >
+            vayunexsolution.com
+          </a>
         </div>
       </div>
 

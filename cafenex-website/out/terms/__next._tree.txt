@@ -1,0 +1,6 @@
+:HL["/_next/static/chunks/3116xdpqnhdlx.css","style"]
+:HL["/_next/static/media/07c7676b89ed2778-s.p.2bn3s6zvc0dyp.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/brand-logo.png","image"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"terms","h":96,"c":"$Q2"}]]
+0:{"b":"8RQPka9ms2LiNifeHVfzd","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

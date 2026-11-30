@@ -10405,6 +10405,116 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 127,
+    name: 'add_upi_attendance_and_qr_ordering',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS staff_attendance (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          business_date TEXT NOT NULL,
+          clock_in_at TEXT NOT NULL,
+          clock_out_at TEXT DEFAULT NULL,
+          break_minutes INTEGER NOT NULL DEFAULT 0,
+          worked_minutes INTEGER DEFAULT NULL,
+          status TEXT NOT NULL DEFAULT 'clocked_in' CHECK (status IN ('clocked_in', 'clocked_out')),
+          notes TEXT DEFAULT NULL,
+          recorded_by TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_staff_attendance_user_date
+          ON staff_attendance(user_id, business_date);
+        CREATE INDEX IF NOT EXISTS idx_staff_attendance_open
+          ON staff_attendance(user_id, status);
+        CREATE INDEX IF NOT EXISTS idx_staff_attendance_date
+          ON staff_attendance(business_date, clock_in_at);
+      `);
+
+      if (!getColumns(db, 'tables').includes('qr_token')) {
+        db.exec('ALTER TABLE tables ADD COLUMN qr_token TEXT DEFAULT NULL');
+      }
+      const tablesMissingQr = db
+        .prepare("SELECT id FROM tables WHERE qr_token IS NULL OR TRIM(qr_token) = ''")
+        .all() as Array<{ id: string }>;
+      const stampQr = db.prepare('UPDATE tables SET qr_token = ? WHERE id = ?');
+      for (const row of tablesMissingQr) {
+        stampQr.run(crypto.randomUUID(), row.id);
+      }
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tables_qr_token ON tables(qr_token)');
+
+      if (!getColumns(db, 'orders').includes('order_source')) {
+        db.exec("ALTER TABLE orders ADD COLUMN order_source TEXT NOT NULL DEFAULT 'pos'");
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS qr_order_idempotency (
+          table_id TEXT NOT NULL,
+          idempotency_key TEXT NOT NULL,
+          response_json TEXT NOT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (table_id, idempotency_key)
+        );
+      `);
+
+      insertSettingIfMissing('upi_vpa', '');
+      insertSettingIfMissing('upi_payee_name', '');
+      insertSettingIfMissing('upi_print_on_receipt', 'false');
+      insertSettingIfMissing('qr_ordering_enabled', 'true');
+      insertSettingIfMissing('qr_ordering_auto_kds', 'true');
+    },
+  },
+  {
+    version: 128,
+    name: 'seed_upi_payment_method_and_cloud_qr_settings',
+    up: () => {
+      const existingUpi = db
+        .prepare("SELECT id FROM payment_methods WHERE lower(trim(name)) = 'upi' LIMIT 1")
+        .get();
+      if (!existingUpi) {
+        db.prepare(
+          `INSERT INTO payment_methods (name, is_active, sort_order, created_at, updated_at)
+           VALUES ('UPI', 1, 1, ?, ?)`,
+        ).run(now(), now());
+      }
+      insertSettingIfMissing('qr_public_base_url', '');
+      insertSettingIfMissing('qr_cloud_store_id', '');
+      insertSettingIfMissing('qr_cloud_sync_secret', '');
+    },
+  },
+  {
+    version: 129,
+    name: 'add_order_prep_time_and_license_settings',
+    up: () => {
+      const orderCols = getColumns(db, 'orders');
+      if (!orderCols.includes('estimated_prep_minutes')) {
+        db.exec('ALTER TABLE orders ADD COLUMN estimated_prep_minutes INTEGER DEFAULT NULL');
+      }
+      if (!orderCols.includes('accepted_at')) {
+        db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT DEFAULT NULL');
+      }
+      insertSettingIfMissing('license_server_url', '');
+      insertSettingIfMissing('license_key', '');
+      insertSettingIfMissing('license_status', 'unconfigured');
+      insertSettingIfMissing('license_plan', '');
+      insertSettingIfMissing('license_expires_at', '');
+      insertSettingIfMissing('license_last_checked_at', '');
+    },
+  },
+  {
+    version: 130,
+    name: 'add_room_qr_ordering_and_category_markup',
+    up: () => {
+      if (!getColumns(db, 'tables').includes('location_type')) {
+        db.exec("ALTER TABLE tables ADD COLUMN location_type TEXT NOT NULL DEFAULT 'table'");
+      }
+      if (!getColumns(db, 'categories').includes('room_price_markup')) {
+        db.exec('ALTER TABLE categories ADD COLUMN room_price_markup REAL NOT NULL DEFAULT 0');
+      }
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

@@ -51,6 +51,8 @@ import {
 } from '@/lib/discount-settings';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { UpiQrCard } from '@/components/pos/UpiQrCard';
+import { WhatsAppQuickBillBox } from '@/components/pos/WhatsAppQuickBillBox';
 
 interface LoyaltySettings {
   loyalty_enabled: boolean;
@@ -1107,26 +1109,6 @@ export default function PrepaidCheckoutModal({
   };
 
   if (success) {
-    const shareReceipt = async () => {
-      if (!success.customer?.phone) return;
-      try {
-        const { shareBillViaWhatsApp } = await import('@/lib/whatsapp-share');
-        const opened = await shareBillViaWhatsApp(
-          success.bill,
-          { phone: success.customer.phone, country_code: success.customer.country_code || '' },
-          {
-            business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
-            currency: currentTenant?.currency || '',
-            country: currentTenant?.country || '',
-          },
-          { pointsEarned: success.pointsEarned },
-          locale,
-        );
-        if (!opened) toast.error(tOrders('whatsappFailed'));
-      } catch {
-        toast.error(tOrders('whatsappFailed'));
-      }
-    };
     return (
       <div
         ref={modalRef}
@@ -1178,17 +1160,19 @@ export default function PrepaidCheckoutModal({
               <Printer size={16} className="me-2" />
               {tOrders('printReceiptTitle')}
             </Button>
-            {success.customer?.phone && (
-              <Button
-                type="button"
-                onClick={() => void shareReceipt()}
-                variant="outline"
-                className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
-              >
-                <Send size={16} className="me-2" />
-                {tCommon('shareViaWhatsApp')}
-              </Button>
-            )}
+            <WhatsAppQuickBillBox
+              bill={success.bill}
+              initialPhone={success.customer?.phone}
+              initialCountryCode={success.customer?.country_code}
+              tenant={{
+                business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
+                currency: currentTenant?.currency || '',
+                country: currentTenant?.country || '',
+              }}
+              pointsEarned={success.pointsEarned}
+              locale={locale}
+              shareLabel={tCommon('shareViaWhatsApp')}
+            />
             <Button
               ref={doneButtonRef}
               type="button"
@@ -2167,14 +2151,21 @@ export default function PrepaidCheckoutModal({
               }}
               statusBanner={stationStatusBanner}
             >
-              <Button
-                onClick={handlePrimarySubmit}
-                disabled={confirmDisabled}
-                className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
-                size="lg"
-              >
-                {confirmLabel}
-              </Button>
+              <div className="space-y-2.5 w-full">
+                <UpiQrCard
+                  amount={remaining}
+                  orderNumber="Counter"
+                  formattedAmount={currencyFmt(remaining)}
+                />
+                <Button
+                  onClick={handlePrimarySubmit}
+                  disabled={confirmDisabled}
+                  className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                  size="lg"
+                >
+                  {confirmLabel}
+                </Button>
+              </div>
             </CheckoutPaymentStation>
           </div>
         </div>

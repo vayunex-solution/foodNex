@@ -1,0 +1,14 @@
+{
+  "name": "cafenex-qr-cloud-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CafeNex cPanel Live Cloud QR Menu & Table Ordering Relay by Vayunex Solution",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs"
+  },
+  "dependencies": {
+    "express": "^5.0.0",
+    "qrcode": "^1.5.4"
+  }
+}
