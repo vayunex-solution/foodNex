@@ -2332,7 +2332,7 @@ router.post(
         let nextCatOrder = Number(maxCatOrderRow?.max_order || 0) + 1;
 
         const findCategoryStmt = db.prepare(
-          'SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1',
+          'SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND deleted_at IS NULL LIMIT 1',
         );
         const findCategorySlugStmt = db.prepare('SELECT id FROM categories WHERE slug = ? LIMIT 1');
         const insertCategoryStmt = db.prepare(`
@@ -2345,12 +2345,12 @@ router.post(
         );
         const insertProductStmt = db.prepare(`
           INSERT INTO products (
-            id, category_id, name, sku, barcode, description, price, cost_price,
+            id, category_id, name, sku, barcode, description, price, cost,
             sale_unit, allow_fractional_quantity, requires_kitchen, weight_precision,
             inventory_product_id, inventory_deduction_quantity,
             tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
             is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at
-          ) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, 'item', 0, ?, 3, NULL, NULL, 'none', 0, NULL, 'country_default', 0, 0, 0, 1, NULL, ?, NULL, '[]', ?, ?, ?)
+          ) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, 'each', 0, ?, 3, NULL, NULL, 'none', 0, NULL, 'country_default', 0, 0, 0, 1, NULL, ?, NULL, '[]', ?, ?, ?)
         `);
         const updateProductStmt = db.prepare(`
           UPDATE products

@@ -237,8 +237,11 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
       setJsonText('');
       onOpenChange(false);
       onImported();
-    } catch {
-      toast.error('Failed to import menu JSON');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Failed to import menu JSON';
+      toast.error(msg);
     } finally {
       setImporting(false);
     }
