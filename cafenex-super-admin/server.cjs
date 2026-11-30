@@ -277,6 +277,222 @@ app.post('/api/license/verify', async (req, res) => {
   }
 });
 
+// ── POS Cloud Registration & SMTP Email Verification ──────────────────────────
+
+const POS_ACCOUNTS_FILE = path.resolve(path.dirname(DATA_FILE), 'pos-accounts.json');
+
+function readPosAccounts() {
+  try {
+    if (!fs.existsSync(POS_ACCOUNTS_FILE)) return [];
+    const parsed = JSON.parse(fs.readFileSync(POS_ACCOUNTS_FILE, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePosAccounts(list) {
+  fs.mkdirSync(path.dirname(POS_ACCOUNTS_FILE), { recursive: true });
+  fs.writeFileSync(POS_ACCOUNTS_FILE, JSON.stringify(list, null, 2), 'utf8');
+}
+
+function getPosAccountFromReq(req) {
+  const auth = String(req.headers['authorization'] || '');
+  const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const apiKey = String(req.headers['x-flo-api-key'] || req.headers['x-api-key'] || bearer || '').trim();
+  if (!apiKey) return null;
+  const accounts = readPosAccounts();
+  return accounts.find((a) => a.api_key === apiKey) || null;
+}
+
+function createSmtpTransporter() {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim();
+  if (!host || !user || !pass) return null;
+  const nodemailer = require('nodemailer');
+  const port = Number.parseInt(process.env.SMTP_PORT || '465', 10);
+  const secure = String(process.env.SMTP_SECURE || 'true').toLowerCase() !== 'false';
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass },
+  });
+}
+
+app.post('/api/pos/register', (req, res) => {
+  try {
+    const posHash = String(req.headers['x-flo-pos-hash'] || '').trim();
+    const store = (req.body && req.body.store) || {};
+    const email = typeof store.email === 'string' ? store.email.trim().toLowerCase() : '';
+    const storeName = typeof store.name === 'string' ? store.name.trim() : 'FoodNex Store';
+
+    const accounts = readPosAccounts();
+    let existing = posHash ? accounts.find((a) => a.pos_hash === posHash) : null;
+    if (!existing && email) {
+      existing = accounts.find((a) => a.email === email);
+    }
+    if (existing) {
+      existing.store_name = storeName || existing.store_name;
+      if (email && email !== existing.email) {
+        existing.email = email;
+        existing.verified = false;
+      }
+      existing.updated_at = new Date().toISOString();
+      writePosAccounts(accounts);
+      return res.json({
+        ok: true,
+        api_key: existing.api_key,
+        pos_id: existing.pos_id,
+        store_id: existing.store_id,
+      });
+    }
+
+    const account = {
+      api_key: `fnx_pos_${crypto.randomBytes(20).toString('hex')}`,
+      pos_id: `pos_${crypto.randomBytes(6).toString('hex')}`,
+      store_id: `store_${crypto.randomBytes(6).toString('hex')}`,
+      pos_hash: posHash || crypto.randomBytes(12).toString('hex'),
+      store_name: storeName,
+      email,
+      verified: false,
+      verify_token: crypto.randomBytes(24).toString('hex'),
+      verification_sent_at: null,
+      product_updates: false,
+      marketing: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    accounts.push(account);
+    writePosAccounts(accounts);
+    res.json({
+      ok: true,
+      api_key: account.api_key,
+      pos_id: account.pos_id,
+      store_id: account.store_id,
+    });
+  } catch (err) {
+    console.error('[SuperAdmin] /api/pos/register error:', err);
+    res.status(500).json({ error: 'Registration failed' });
+  }
+});
+
+app.post('/api/pos/email/verification', async (req, res) => {
+  try {
+    const account = getPosAccountFromReq(req);
+    if (!account) {
+      return res.status(401).json({ error: 'Invalid POS API key' });
+    }
+    if (!account.email) {
+      return res.status(400).json({ error: 'No contact email registered for this store' });
+    }
+    const transporter = createSmtpTransporter();
+    if (!transporter) {
+      return res.status(503).json({ error: 'SMTP is not configured on FoodNex Cloud server' });
+    }
+
+    const accounts = readPosAccounts();
+    const target = accounts.find((a) => a.api_key === account.api_key);
+    const verifyToken = crypto.randomBytes(24).toString('hex');
+    const sentAt = new Date().toISOString();
+    if (target) {
+      target.verify_token = verifyToken;
+      target.verification_sent_at = sentAt;
+      if (typeof req.body?.product_updates === 'boolean') target.product_updates = req.body.product_updates;
+      if (typeof req.body?.marketing === 'boolean') target.marketing = req.body.marketing;
+      target.updated_at = sentAt;
+      writePosAccounts(accounts);
+    }
+
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const verifyUrl = `${baseUrl}/api/pos/email/verify?token=${encodeURIComponent(verifyToken)}`;
+    const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
+
+    await transporter.sendMail({
+      from: fromEmail,
+      to: account.email,
+      subject: `Verify your FoodNex POS email (${account.store_name})`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
+          <h2 style="color:#111D4A;margin-top:0;">FoodNex POS Email Verification</h2>
+          <p>Hello <strong>${account.store_name}</strong>,</p>
+          <p>Click the button below to verify your contact email address for FoodNex Cloud services, security notices, and password recovery:</p>
+          <p style="margin:24px 0;">
+            <a href="${verifyUrl}" style="background:#111D4A;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;">
+              Verify Email Address
+            </a>
+          </p>
+          <p style="font-size:12px;color:#64748b;">Or copy this link: ${verifyUrl}</p>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
+          <p style="font-size:11px;color:#94a3b8;">FoodNex Smart Restaurant OS · Vayunex Solution</p>
+        </div>
+      `,
+    });
+
+    res.json({
+      verified: Boolean(target?.verified),
+      verification_sent_at: sentAt,
+    });
+  } catch (err) {
+    console.error('[SuperAdmin] verification email error:', err);
+    res.status(502).json({ error: err && err.message ? err.message : 'Failed to send verification email' });
+  }
+});
+
+app.get('/api/pos/email/verify', (req, res) => {
+  const token = String(req.query.token || '').trim();
+  const accounts = readPosAccounts();
+  const target = token ? accounts.find((a) => a.verify_token === token) : null;
+  if (!target) {
+    return res
+      .status(400)
+      .send('<h2>Invalid or expired verification link.</h2><p>Please request a new verification email from FoodNex Settings.</p>');
+  }
+  target.verified = true;
+  target.updated_at = new Date().toISOString();
+  writePosAccounts(accounts);
+  res.send(`
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:60px auto;text-align:center;padding:32px;border:1px solid #d1fae5;background:#ecfdf5;border-radius:16px;">
+      <h2 style="color:#065f46;margin-top:0;">Email Verified!</h2>
+      <p style="color:#047857;">Your contact email <strong>${target.email}</strong> for <strong>${target.store_name}</strong> is now verified.</p>
+      <p style="font-size:13px;color:#065f46;">You can close this tab and return to FoodNex POS.</p>
+    </div>
+  `);
+});
+
+app.get('/api/pos/email/preferences', (req, res) => {
+  const account = getPosAccountFromReq(req);
+  if (!account) return res.status(401).json({ error: 'Invalid POS API key' });
+  res.json({
+    email: account.email,
+    verified: Boolean(account.verified),
+    product_updates: Boolean(account.product_updates),
+    marketing: Boolean(account.marketing),
+    verification_sent_at: account.verification_sent_at || null,
+  });
+});
+
+app.put('/api/pos/email/preferences', (req, res) => {
+  const account = getPosAccountFromReq(req);
+  if (!account) return res.status(401).json({ error: 'Invalid POS API key' });
+  const accounts = readPosAccounts();
+  const target = accounts.find((a) => a.api_key === account.api_key);
+  if (target) {
+    if (typeof req.body?.product_updates === 'boolean') target.product_updates = req.body.product_updates;
+    if (typeof req.body?.marketing === 'boolean') target.marketing = req.body.marketing;
+    target.updated_at = new Date().toISOString();
+    writePosAccounts(accounts);
+  }
+  res.json({
+    email: target?.email || account.email,
+    verified: Boolean(target?.verified),
+    product_updates: Boolean(target?.product_updates),
+    marketing: Boolean(target?.marketing),
+    verification_sent_at: target?.verification_sent_at || null,
+  });
+});
+
 // ── Admin Auth & Management Endpoints ─────────────────────────────────────────
 
 app.post('/api/admin/login', async (req, res) => {
