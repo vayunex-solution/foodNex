@@ -214,6 +214,7 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       upi_enabled: Boolean(snapshot.store?.upi_vpa),
       upi_vpa: snapshot.store?.upi_vpa || null,
       upi_payee_name: snapshot.store?.upi_payee_name || null,
+      google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
     },
     table: {
       id: table.id,

@@ -427,6 +427,7 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
       upi_enabled: Boolean(upi.vpa),
       upi_vpa: upi.vpa || null,
       upi_payee_name: upi.payeeName || null,
+      google_client_id: getSettingValue('qr_google_client_id') || process.env.GOOGLE_CLIENT_ID || null,
     },
     table: {
       id: table.id,

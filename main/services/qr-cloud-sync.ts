@@ -273,6 +273,7 @@ function buildCloudSnapshot(storeId: string) {
       qr_ordering_enabled: qrOrderingEnabled,
       upi_vpa: upi.vpa || '',
       upi_payee_name: upi.payeeName || businessName,
+      google_client_id: getSettingValue('qr_google_client_id') || process.env.GOOGLE_CLIENT_ID || '',
     },
     tables,
     categories,
