@@ -10515,6 +10515,19 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 131,
+    name: 'add_customer_whatsapp_opt_in_and_qr_guest_source',
+    up: () => {
+      const customerCols = getColumns(db, 'customers');
+      if (!customerCols.includes('whatsapp_opt_in')) {
+        db.exec('ALTER TABLE customers ADD COLUMN whatsapp_opt_in INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!customerCols.includes('qr_guest_source')) {
+        db.exec('ALTER TABLE customers ADD COLUMN qr_guest_source TEXT DEFAULT NULL');
+      }
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

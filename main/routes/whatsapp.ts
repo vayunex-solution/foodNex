@@ -536,4 +536,23 @@ router.delete(
   },
 );
 
+router.get(
+  '/qr-guests',
+  requirePermission('whatsapp.use'),
+  (_req: Request, res: Response) => {
+    const db = getDatabase();
+    const guests = db
+      .prepare(
+        `SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in,
+                qr_guest_source, created_at, updated_at
+         FROM customers
+         WHERE qr_guest_source = 'qr_menu' OR COALESCE(whatsapp_opt_in, 0) = 1
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 250`,
+      )
+      .all();
+    res.json({ guests });
+  },
+);
+
 export const whatsappRoutes = router;

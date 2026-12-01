@@ -133,17 +133,104 @@ function loadRecentTerminalTableOrder(tableId: string) {
   return { ...order, items };
 }
 
-function loadTableOrderHistory(tableId: string) {
-  const db = getDatabase();
-  const orders = db
+export function upsertQrGuest(
+  db: ReturnType<typeof getDatabase>,
+  input: { name?: string; phone?: string; email?: string; whatsappOptIn?: boolean },
+): { id: number; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number } | null {
+  const cleanName = typeof input.name === 'string' ? input.name.trim().slice(0, 80) : '';
+  const cleanPhone = typeof input.phone === 'string' ? input.phone.trim().slice(0, 30) : '';
+  const cleanEmail = typeof input.email === 'string' ? input.email.trim().toLowerCase().slice(0, 120) : '';
+  if (!cleanPhone && !cleanEmail) return null;
+
+  const optIn = input.whatsappOptIn ? 1 : 0;
+  const ts = now();
+
+  let existing:
+    | { id: number; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number }
+    | undefined;
+  if (cleanPhone) {
+    existing = db
+      .prepare('SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE phone = ? LIMIT 1')
+      .get(cleanPhone) as typeof existing;
+  }
+  if (!existing && cleanEmail) {
+    existing = db
+      .prepare('SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE LOWER(email) = LOWER(?) LIMIT 1')
+      .get(cleanEmail) as typeof existing;
+  }
+
+  if (existing) {
+    const nextName = cleanName && cleanName !== 'Table Guest' ? cleanName : existing.name;
+    const nextPhone = cleanPhone || existing.phone;
+    const nextEmail = cleanEmail || existing.email;
+    const nextOptIn = input.whatsappOptIn !== undefined ? optIn : existing.whatsapp_opt_in;
+    db.prepare(
+      `UPDATE customers
+       SET name = ?, phone = ?, email = ?, whatsapp_opt_in = ?, qr_guest_source = COALESCE(qr_guest_source, 'qr_menu'), updated_at = ?
+       WHERE id = ?`,
+    ).run(nextName, nextPhone, nextEmail, nextOptIn, ts, existing.id);
+    return {
+      id: existing.id,
+      name: nextName,
+      phone: nextPhone,
+      email: nextEmail,
+      whatsapp_opt_in: nextOptIn,
+    };
+  }
+
+  const finalName = cleanName || 'QR Guest';
+  const info = db
     .prepare(
-      `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-       FROM orders
-       WHERE table_id = ? AND date(created_at) = date('now')
-       ORDER BY id DESC LIMIT 10`,
+      `INSERT INTO customers (name, email, phone, whatsapp_opt_in, qr_guest_source, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'qr_menu', 1, ?, ?)`,
     )
-    .all(tableId)
-    .map(parseRowJson) as any[];
+    .run(finalName, cleanEmail || null, cleanPhone || null, optIn, ts, ts);
+  return {
+    id: Number(info.lastInsertRowid),
+    name: finalName,
+    phone: cleanPhone || null,
+    email: cleanEmail || null,
+    whatsapp_opt_in: optIn,
+  };
+}
+
+function loadTableOrderHistory(tableId: string, guestPhone?: string, guestEmail?: string) {
+  const db = getDatabase();
+  const cleanPhone = typeof guestPhone === 'string' ? guestPhone.trim() : '';
+  const cleanEmail = typeof guestEmail === 'string' ? guestEmail.trim().toLowerCase() : '';
+  const customerIds: number[] = [];
+  if (cleanPhone) {
+    const rows = db.prepare('SELECT id FROM customers WHERE phone = ?').all(cleanPhone) as Array<{ id: number }>;
+    for (const r of rows) customerIds.push(r.id);
+  }
+  if (cleanEmail) {
+    const rows = db.prepare('SELECT id FROM customers WHERE LOWER(email) = LOWER(?)').all(cleanEmail) as Array<{ id: number }>;
+    for (const r of rows) {
+      if (!customerIds.includes(r.id)) customerIds.push(r.id);
+    }
+  }
+
+  const orders =
+    customerIds.length > 0
+      ? (db
+          .prepare(
+            `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+             FROM orders
+             WHERE (table_id = ? AND date(created_at) = date('now'))
+                OR customer_id IN (${customerIds.map(() => '?').join(',')})
+             ORDER BY id DESC LIMIT 20`,
+          )
+          .all(tableId, ...customerIds)
+          .map(parseRowJson) as any[])
+      : (db
+          .prepare(
+            `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+             FROM orders
+             WHERE table_id = ? AND date(created_at) = date('now')
+             ORDER BY id DESC LIMIT 10`,
+          )
+          .all(tableId)
+          .map(parseRowJson) as any[]);
   return orders.map((order) => ({
     ...order,
     items: db
@@ -358,7 +445,11 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
         }
       : null,
     recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
-    order_history: loadTableOrderHistory(table.id),
+    order_history: loadTableOrderHistory(
+      table.id,
+      typeof req.query.guest_phone === 'string' ? req.query.guest_phone : undefined,
+      typeof req.query.guest_email === 'string' ? req.query.guest_email : undefined,
+    ),
   });
 }));
 
@@ -376,7 +467,36 @@ router.get('/:token/status', qrReadLimit, (req: Request, res: Response) => {
     table: { id: table.id, number: table.number, status: table.status },
     active_order: activeOrder,
     recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
-    order_history: loadTableOrderHistory(table.id),
+    order_history: loadTableOrderHistory(
+      table.id,
+      typeof req.query.guest_phone === 'string' ? req.query.guest_phone : undefined,
+      typeof req.query.guest_email === 'string' ? req.query.guest_email : undefined,
+    ),
+  });
+});
+
+router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
+  if (!isQrOrderingEnabled()) {
+    return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
+  }
+  const table = findTableByToken(String(req.params.token || ''));
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  const body = req.body || {};
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  const whatsappOptIn = Boolean(body.whatsapp_opt_in);
+  if (!name || (!phone && !email)) {
+    return res.status(400).json({ error: 'Guest name and phone or email are required' });
+  }
+  const db = getDatabase();
+  const guest = upsertQrGuest(db, { name, phone, email, whatsappOptIn });
+  res.json({
+    ok: true,
+    guest,
+    order_history: loadTableOrderHistory(table.id, phone, email),
   });
 });
 
@@ -402,6 +522,15 @@ router.post(
       typeof body.guest_name === 'string' && body.guest_name.trim()
         ? body.guest_name.trim().slice(0, 60)
         : 'Table Guest';
+    const guestPhone =
+      typeof body.guest_phone === 'string' && body.guest_phone.trim()
+        ? body.guest_phone.trim().slice(0, 30)
+        : '';
+    const guestEmail =
+      typeof body.guest_email === 'string' && body.guest_email.trim()
+        ? body.guest_email.trim().toLowerCase().slice(0, 120)
+        : '';
+    const guestWhatsappOptIn = Boolean(body.whatsapp_opt_in);
     const notes =
       typeof body.notes === 'string' && body.notes.trim()
         ? body.notes.trim().slice(0, 250)
@@ -605,8 +734,23 @@ router.post(
       const createdAt = now();
 
       let orderId: number;
+      const qrCustomer =
+        guestPhone || guestEmail
+          ? upsertQrGuest(db, {
+              name: guestName,
+              phone: guestPhone,
+              email: guestEmail,
+              whatsappOptIn: body.whatsapp_opt_in !== undefined ? guestWhatsappOptIn : undefined,
+            })
+          : null;
       if (existingActive) {
         orderId = Number(existingActive.id);
+        if (qrCustomer) {
+          db.prepare('UPDATE orders SET customer_id = COALESCE(customer_id, ?) WHERE id = ?').run(
+            qrCustomer.id,
+            orderId,
+          );
+        }
       } else {
         const orderInsert = db
           .prepare(
@@ -615,11 +759,12 @@ router.post(
               packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
               service_charge, service_charge_tax_category_id,
               release_status, checkout_stage, dispatch_policy, order_source, status, created_at, updated_at
-            ) VALUES (?, ?, NULL, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', 'pending', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', 'pending', ?, ?)`,
           )
           .run(
             orderNumber,
             table.id,
+            qrCustomer ? qrCustomer.id : null,
             attributionUserId,
             instructions,
             appliedPackagingCharge,

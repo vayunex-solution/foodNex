@@ -32,6 +32,7 @@ import {
   ShieldCheck,
   Radio,
   RotateCcw,
+  Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -482,6 +483,38 @@ export default function WhatsAppPage() {
     void refreshAutomation();
   }, [refreshAutomation]);
 
+  const [qrGuests, setQrGuests] = useState<
+    Array<{
+      id: number;
+      name: string;
+      phone: string | null;
+      email: string | null;
+      whatsapp_opt_in: number;
+      updated_at: string;
+    }>
+  >([]);
+  const [qrGuestsLoading, setQrGuestsLoading] = useState(false);
+
+  const refreshQrGuests = useCallback(async () => {
+    setQrGuestsLoading(true);
+    try {
+      const { data } = await api.get('/whatsapp/qr-guests');
+      setQrGuests(Array.isArray(data?.guests) ? data.guests : []);
+    } catch {
+      // ignore
+    } finally {
+      setQrGuestsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (effectiveTab !== 'qr-guests') return;
+    const t = window.setTimeout(() => {
+      void refreshQrGuests();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [effectiveTab, refreshQrGuests]);
+
   useEffect(() => {
     templateSelectionEstablishedRef.current = false;
     const el = templateBodyRef.current;
@@ -827,6 +860,9 @@ export default function WhatsAppPage() {
             )}
             <TabsTrigger value="connection">
               <QrCode className="size-4" /> {tTabs('connection')}
+            </TabsTrigger>
+            <TabsTrigger value="qr-guests">
+              <Users className="size-4" /> QR Guests ({qrGuests.length})
             </TabsTrigger>
           </TabsList>
 
@@ -2035,6 +2071,80 @@ export default function WhatsAppPage() {
               </Card>
             </TabsContent>
           )}
+
+          <TabsContent value="qr-guests" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <div>
+                  <CardTitle>QR Menu Guests &amp; WhatsApp Opt-Ins</CardTitle>
+                  <CardDescription>
+                    Guests who signed in on the QR Menu with their Name, WhatsApp Number, and Opt-In Consent.
+                  </CardDescription>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => void refreshQrGuests()} disabled={qrGuestsLoading}>
+                  {qrGuestsLoading ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+                  Refresh
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {qrGuests.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    No QR menu guest sign-ins yet. When guests sign in to view their order history and opt in for WhatsApp updates, they will appear here.
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Guest Name</TableHead>
+                        <TableHead>WhatsApp Number</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>WhatsApp Consent</TableHead>
+                        <TableHead>Last Seen</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {qrGuests.map((guest) => (
+                        <TableRow key={guest.id}>
+                          <TableCell className="font-medium">{guest.name}</TableCell>
+                          <TableCell>
+                            <Ltr>{guest.phone || '—'}</Ltr>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{guest.email || '—'}</TableCell>
+                          <TableCell>
+                            {guest.whatsapp_opt_in ? (
+                              <Badge variant="default" className="bg-emerald-600 text-white">
+                                <CheckCircle2 className="size-3 mr-1" /> Opted In
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary">Not Opted In</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-xs">
+                            {fmt(guest.updated_at)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {guest.phone ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(guest.phone || '');
+                                  toast.success('Phone copied');
+                                }}
+                              >
+                                <Copy className="size-3.5 mr-1" /> Copy
+                              </Button>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
         </Tabs>
       </div>
     </>

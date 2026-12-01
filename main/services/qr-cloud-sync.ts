@@ -220,6 +220,50 @@ function buildCloudSnapshot(storeId: string) {
     }));
   }
 
+  const orderHistoryByGuest: Record<string, Array<Record<string, unknown>>> = {};
+  const recentGuestOrders = db
+    .prepare(
+      `SELECT o.id, o.order_number, o.status, o.subtotal, o.tax_amount, o.total, o.order_source,
+              o.estimated_prep_minutes, o.accepted_at, o.created_at, c.phone, c.email
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.created_at >= datetime('now', '-30 days')
+         AND (c.phone IS NOT NULL OR c.email IS NOT NULL)
+       ORDER BY o.id DESC
+       LIMIT 150`,
+    )
+    .all() as Array<Record<string, unknown>>;
+  for (const row of recentGuestOrders) {
+    const items = db
+      .prepare(
+        'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+      )
+      .all(row.id);
+    const entry = {
+      id: row.id,
+      order_number: row.order_number,
+      status: row.status,
+      subtotal: row.subtotal,
+      tax_amount: row.tax_amount,
+      total: row.total,
+      order_source: row.order_source,
+      estimated_prep_minutes: row.estimated_prep_minutes,
+      accepted_at: row.accepted_at,
+      created_at: row.created_at,
+      items,
+    };
+    const phoneKey = typeof row.phone === 'string' ? row.phone.trim() : '';
+    const emailKey = typeof row.email === 'string' ? row.email.trim().toLowerCase() : '';
+    if (phoneKey) {
+      if (!orderHistoryByGuest[phoneKey]) orderHistoryByGuest[phoneKey] = [];
+      if (orderHistoryByGuest[phoneKey].length < 15) orderHistoryByGuest[phoneKey].push(entry);
+    }
+    if (emailKey) {
+      if (!orderHistoryByGuest[emailKey]) orderHistoryByGuest[emailKey] = [];
+      if (orderHistoryByGuest[emailKey].length < 15) orderHistoryByGuest[emailKey].push(entry);
+    }
+  }
+
   return {
     store_id: storeId,
     store: {
@@ -236,6 +280,7 @@ function buildCloudSnapshot(storeId: string) {
     active_orders_by_table: activeOrdersByTable,
     recent_orders_by_table: recentOrdersByTable,
     order_history_by_table: orderHistoryByTable,
+    order_history_by_guest: orderHistoryByGuest,
     synced_at: new Date().toISOString(),
   };
 }
@@ -283,6 +328,9 @@ export async function syncQrCloudOnce(): Promise<{
             qr_token: string;
             items: unknown[];
             guest_name?: string;
+            guest_phone?: string;
+            guest_email?: string;
+            whatsapp_opt_in?: boolean;
             notes?: string;
             idempotency_key?: string;
           }>;
@@ -301,6 +349,9 @@ export async function syncQrCloudOnce(): Promise<{
                 body: JSON.stringify({
                   items: cloudOrder.items,
                   guest_name: cloudOrder.guest_name,
+                  guest_phone: cloudOrder.guest_phone,
+                  guest_email: cloudOrder.guest_email,
+                  whatsapp_opt_in: cloudOrder.whatsapp_opt_in,
                   notes: cloudOrder.notes,
                   idempotency_key: cloudOrder.idempotency_key || `cloud-${cloudOrder.id}`,
                 }),
@@ -324,6 +375,58 @@ export async function syncQrCloudOnce(): Promise<{
             method: 'POST',
             headers,
             body: JSON.stringify({ store_id: storeId, order_ids: ackIds }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          }).catch(() => {});
+        }
+      }
+
+      // 1b. Pull pending QR guest sign-ins & WhatsApp opt-ins
+      const guestPullRes = await fetch(
+        `${baseUrl}/api/qr-cloud/guests?store=${encodeURIComponent(storeId)}`,
+        { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
+      if (guestPullRes.ok) {
+        const guestData = (await guestPullRes.json()) as {
+          guests?: Array<{
+            id: string;
+            qr_token: string;
+            name: string;
+            phone?: string;
+            email?: string;
+            whatsapp_opt_in?: boolean;
+          }>;
+        };
+        const pendingGuests = Array.isArray(guestData.guests) ? guestData.guests : [];
+        const ackGuestIds: string[] = [];
+        for (const g of pendingGuests) {
+          if (!g.qr_token || !g.name) continue;
+          try {
+            const localRes = await fetch(
+              `http://127.0.0.1:${localPort}/api/public/qr-order/${encodeURIComponent(g.qr_token)}/guest`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: g.name,
+                  phone: g.phone,
+                  email: g.email,
+                  whatsapp_opt_in: Boolean(g.whatsapp_opt_in),
+                }),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+              },
+            );
+            if (localRes.ok || localRes.status === 400) {
+              ackGuestIds.push(g.id);
+            }
+          } catch {
+            // Retry next cycle
+          }
+        }
+        if (ackGuestIds.length > 0) {
+          await fetch(`${baseUrl}/api/qr-cloud/guests/ack`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ store_id: storeId, guest_ids: ackGuestIds }),
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           }).catch(() => {});
         }

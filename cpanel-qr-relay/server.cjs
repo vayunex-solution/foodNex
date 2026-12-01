@@ -114,6 +114,26 @@ app.post('/api/qr-cloud/orders/ack', (req, res) => {
   res.json({ ok: true, remaining: remaining.length });
 });
 
+app.get('/api/qr-cloud/guests', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const storeId = safeStoreId(req.query.store);
+  const guestsPath = path.join(storeDir(storeId), 'pending-guests.json');
+  const guests = readJson(guestsPath, []);
+  res.json({ ok: true, store_id: storeId, guests });
+});
+
+app.post('/api/qr-cloud/guests/ack', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const { store_id, guest_ids } = req.body || {};
+  const storeId = safeStoreId(store_id);
+  const guestsPath = path.join(storeDir(storeId), 'pending-guests.json');
+  const existing = readJson(guestsPath, []);
+  const ackSet = new Set(Array.isArray(guest_ids) ? guest_ids.map(String) : []);
+  const remaining = existing.filter((g) => !ackSet.has(String(g.id)));
+  writeJson(guestsPath, remaining);
+  res.json({ ok: true, remaining: remaining.length });
+});
+
 // ── 2. Public Guest Endpoints (called by /qr-order/ page on mobile data) ──────
 
 app.get('/api/public/qr-order/:token', async (req, res) => {
@@ -135,8 +155,23 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
   const recentOrder = activeOrder
     ? null
     : (snapshot.recent_orders_by_table && snapshot.recent_orders_by_table[String(table.id)]) || null;
-  const orderHistory =
+  const tableHistory =
     (snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+  const guestPhone = typeof req.query.guest_phone === 'string' ? req.query.guest_phone.trim() : '';
+  const guestEmail =
+    typeof req.query.guest_email === 'string' ? req.query.guest_email.trim().toLowerCase() : '';
+  const guestMap = snapshot.order_history_by_guest || {};
+  const guestOrders = [
+    ...(guestPhone && Array.isArray(guestMap[guestPhone]) ? guestMap[guestPhone] : []),
+    ...(guestEmail && Array.isArray(guestMap[guestEmail]) ? guestMap[guestEmail] : []),
+  ];
+  const seenIds = new Set();
+  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+    const key = String(o.id);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
 
   // Generate UPI QR if active order exists and store has UPI VPA
   if (activeOrder && Number(activeOrder.total) > 0 && snapshot.store?.upi_vpa) {
@@ -207,8 +242,23 @@ app.get('/api/public/qr-order/:token/status', (req, res) => {
   const recentOrder = activeOrder
     ? null
     : (snapshot.recent_orders_by_table && snapshot.recent_orders_by_table[String(table.id)]) || null;
-  const orderHistory =
+  const tableHistory =
     (snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+  const guestPhone = typeof req.query.guest_phone === 'string' ? req.query.guest_phone.trim() : '';
+  const guestEmail =
+    typeof req.query.guest_email === 'string' ? req.query.guest_email.trim().toLowerCase() : '';
+  const guestMap = snapshot.order_history_by_guest || {};
+  const guestOrders = [
+    ...(guestPhone && Array.isArray(guestMap[guestPhone]) ? guestMap[guestPhone] : []),
+    ...(guestEmail && Array.isArray(guestMap[guestEmail]) ? guestMap[guestEmail] : []),
+  ];
+  const seenIds = new Set();
+  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+    const key = String(o.id);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     table: { id: table.id, number: table.number, status: table.status || 'available' },
@@ -282,6 +332,9 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
     table_id: table.id,
     items: body.items,
     guest_name: body.guest_name,
+    guest_phone: body.guest_phone,
+    guest_email: body.guest_email,
+    whatsapp_opt_in: Boolean(body.whatsapp_opt_in),
     notes: body.notes,
     idempotency_key: idempotencyKey,
     preview_order: previewOrder,
@@ -290,6 +343,55 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
   writeJson(ordersPath, pending);
 
   res.status(201).json({ order: previewOrder });
+});
+
+app.post('/api/public/qr-order/:token/guest', (req, res) => {
+  const storeId = safeStoreId(req.query.store);
+  const dir = storeDir(storeId);
+  const snapshot = readJson(path.join(dir, 'snapshot.json'), null);
+  const table = findTableByToken(snapshot, req.params.token);
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code.' });
+  }
+  const body = req.body || {};
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 120) : '';
+  const whatsappOptIn = Boolean(body.whatsapp_opt_in);
+  if (!name || (!phone && !email)) {
+    return res.status(400).json({ error: 'Guest name and phone or email are required.' });
+  }
+
+  const guestsPath = path.join(dir, 'pending-guests.json');
+  const pendingGuests = readJson(guestsPath, []);
+  const guestRecord = {
+    id: crypto.randomUUID(),
+    qr_token: String(req.params.token),
+    name,
+    phone,
+    email,
+    whatsapp_opt_in: whatsappOptIn,
+    created_at: new Date().toISOString(),
+  };
+  pendingGuests.push(guestRecord);
+  writeJson(guestsPath, pendingGuests);
+
+  const guestMap = (snapshot && snapshot.order_history_by_guest) || {};
+  const tableHistory =
+    (snapshot && snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+  const guestOrders = [
+    ...(phone && Array.isArray(guestMap[phone]) ? guestMap[phone] : []),
+    ...(email && Array.isArray(guestMap[email]) ? guestMap[email] : []),
+  ];
+  const seenIds = new Set();
+  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+    const key = String(o.id);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+
+  res.json({ ok: true, guest: guestRecord, order_history: orderHistory });
 });
 
 // ── 3. Serve Static Frontend (`public/`) ──────────────────────────────────────
