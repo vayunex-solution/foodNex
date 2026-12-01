@@ -1,133 +1,153 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUp, MessageCircle } from 'lucide-react';
+import { ArrowUp, CalendarCheck } from 'lucide-react';
 import { openFoodnexDemoModal } from '@/components/DemoBookingModal';
 
 export function Footer() {
   return (
-    <footer className="relative border-t border-blue-100 bg-gradient-to-b from-white to-blue-50/40 overflow-hidden">
-      <div className="mx-auto max-w-7xl px-4 pt-14 pb-8 sm:px-6">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-4">
-          <div className="md:col-span-2 space-y-4">
-            <img src="/brand-logo.png" alt="FoodNex" className="h-10 w-auto rounded-lg" />
-            <p className="max-w-md text-sm leading-relaxed text-slate-600">
-              Offline-first Restaurant, Cafe &amp; Hotel Room-Service Operating System engineered by{' '}
-              <a
-                href="https://www.vayunexsolution.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-[#111D4A] hover:underline"
-              >
-                Vayunex Solution Private Limited
-              </a>
-              . Built for fast billing, thermal printing, UPI payments, AI menu import, and 4G/5G
-              cloud QR ordering.
-            </p>
-            <p className="text-xs text-slate-500">
-              Official Downloads:{' '}
-              <Link href="/download/" className="font-semibold text-[#2563EB] hover:underline">
-                foodnex.vayunexsolution.com/download
-              </Link>
+    <footer className="bg-[#0B1437] text-white border-t border-[#23326B] pt-16 pb-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-14 border-b border-[#23326B]">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/logo.png" alt="FoodNex" className="h-9 w-9 rounded-lg bg-white p-1" />
+              <span className="text-xl font-bold text-white">FoodNex</span>
+            </div>
+            <p className="text-[13px] leading-5 text-slate-400">
+              Offline-first Restaurant, Cafe, and Hotel Room-Service Operating System engineered by
+              Vayunex Solution.
             </p>
           </div>
 
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Product</h3>
-            <ul className="mt-4 space-y-2.5 text-sm font-medium text-slate-600">
-              <li>
-                <Link href="/download/" className="hover:text-[#2563EB]">
-                  Download Windows (.exe)
-                </Link>
-              </li>
-              <li>
-                <a href="#modules" className="hover:text-[#2563EB]">
-                  POS Modules
-                </a>
-              </li>
-              <li>
-                <a href="#cloud-qr" className="hover:text-[#2563EB]">
-                  4G/5G Table &amp; Room QR
-                </a>
-              </li>
-              <li>
-                <a href="#pricing" className="hover:text-[#2563EB]">
-                  Plans &amp; Licensing
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://www.vayunexsolution.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#2563EB]"
-                >
-                  All Products Overview →
-                </a>
-              </li>
-            </ul>
+          <div className="flex flex-col gap-2.5">
+            <h3 className="text-[13px] font-semibold text-white uppercase tracking-wide">
+              Product
+            </h3>
+            <a
+              href="#pos-modules"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              POS &amp; Thermal Billing
+            </a>
+            <a
+              href="#qr-spotlight"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Mobile QR (Tables &amp; Rooms)
+            </a>
+            <a
+              href="#pos-modules"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              AI Menu Import (JSON)
+            </a>
+            <a
+              href="#plans"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Licensing &amp; Plans
+            </a>
           </div>
 
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="flex flex-col gap-2.5">
+            <h3 className="text-[13px] font-semibold text-white uppercase tracking-wide">
+              Outlet Formats
+            </h3>
+            <a
+              href="#outlet-types"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Dine-In Restaurants
+            </a>
+            <a
+              href="#outlet-types"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Hotels &amp; Guest Rooms
+            </a>
+            <a
+              href="#outlet-types"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Cafes &amp; Bakeries
+            </a>
+            <a
+              href="#outlet-types"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Cloud Kitchens &amp; Chains
+            </a>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            <h3 className="text-[13px] font-semibold text-white uppercase tracking-wide">
               Legal &amp; Support
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm font-medium text-slate-600">
-              <li>
-                <Link href="/privacy-policy/" className="hover:text-[#2563EB]">
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms/" className="hover:text-[#2563EB]">
-                  Terms of Service
-                </Link>
-              </li>
-              <li>
-                <a href="mailto:contact@vayunexsolution.com" className="hover:text-[#2563EB]">
-                  contact@vayunexsolution.com
-                </a>
-              </li>
-              <li className="text-xs text-slate-500 pt-1">Chandigarh / Mohali, India</li>
-            </ul>
+            <a
+              href="mailto:contact@vayunexsolution.com"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              contact@vayunexsolution.com
+            </a>
+            <p className="text-[13px] text-slate-400">Chandigarh / Mohali, India</p>
+            <Link
+              href="/privacy-policy/"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Privacy Policy
+            </Link>
+            <Link
+              href="/terms/"
+              className="text-[13px] text-slate-400 hover:text-white transition-colors"
+            >
+              Terms of Service
+            </Link>
+            <Link
+              href="/download/"
+              className="text-[13px] text-blue-200 hover:text-white transition-colors font-medium"
+            >
+              Windows Setup (.exe)
+            </Link>
           </div>
         </div>
 
-        {/* Giant Animated Light-Sweep Watermark */}
-        <div className="mt-14 mb-8 select-none text-center">
-          <div className="animate-foodnex-shimmer bg-gradient-to-r from-blue-200 via-blue-500 via-50% to-indigo-200 bg-clip-text text-[14vw] sm:text-[11vw] lg:text-[128px] font-black leading-none tracking-tight text-transparent">
+        {/* Giant Centered Shimmer Wordmark */}
+        <div className="py-12 flex flex-col items-center justify-center text-center select-none overflow-hidden">
+          <div
+            className="tracking-tight wordmark-shimmer"
+            style={{ fontSize: 'clamp(3.25rem, 10vw, 7.5rem)', lineHeight: 1.05, fontWeight: 800 }}
+          >
             FoodNex
           </div>
-          <p className="mt-2 text-xs sm:text-sm font-bold uppercase tracking-[0.42em] text-blue-500/80">
-            By Vayunex Solution
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.35em] mt-3">
+            BY VAYUNEX SOLUTION
           </p>
         </div>
 
-        <div className="border-t border-blue-100/80 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} Vayunex Solution. All Rights Reserved.</p>
-          <p>Engineered in India</p>
+        <div className="pt-6 border-t border-[#23326B] flex flex-col sm:flex-row items-center justify-between gap-3 text-center">
+          <p className="text-[13px] text-slate-400">© 2026 Vayunex Solution. All Rights Reserved.</p>
+          <p className="text-[13px] text-slate-400">Engineered in India</p>
         </div>
       </div>
 
-      {/* Floating Back-to-Top + Demo Quick Button */}
-      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Scroll to top"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#111D4A] text-white shadow-lg hover:bg-[#2563EB] transition-colors cursor-pointer"
-        >
-          <ArrowUp className="h-4 w-4" />
-        </button>
+      {/* FLOATING BOTTOM-RIGHT BACK-TO-TOP + BOOK DEMO */}
+      <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5">
         <button
           type="button"
           onClick={openFoodnexDemoModal}
-          aria-label="Book Demo"
-          title="Book Free Demo"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB] text-white shadow-xl shadow-blue-600/30 hover:bg-[#1D4ED8] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-lg text-[13px] font-semibold transition-colors cursor-pointer"
         >
-          <MessageCircle className="h-6 w-6" />
+          <CalendarCheck className="h-4 w-4" />
+          <span>Book Demo</span>
         </button>
+        <a
+          href="#top"
+          aria-label="Back to top"
+          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#111D4A] hover:bg-[#2563EB] text-white border border-[#23326B] shadow-lg transition-colors"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </a>
       </div>
     </footer>
   );
