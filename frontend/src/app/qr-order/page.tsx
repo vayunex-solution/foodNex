@@ -114,6 +114,14 @@ interface CartItem {
   special_instructions: string;
 }
 
+const FOOD_QUOTES = [
+  'Garam chai aur accha khana — dono yahin milte hain!',
+  'Good food = Good mood. Freshly cooked for you!',
+  'Bhookh lagi hai? Tap karein, garma-garam aata hi hoga!',
+  'Khana Dil Se, Service Speed Se.',
+  'Great taste takes a moment — freshly prepared on order.',
+];
+
 function parseUtcMs(value: unknown): number {
   if (!value) return NaN;
   const raw = String(value).trim();
@@ -135,6 +143,14 @@ function QrOrderContent() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [quoteIdx, setQuoteIdx] = useState(0);
+
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setQuoteIdx((i) => (i + 1) % FOOD_QUOTES.length);
+    }, 4500);
+    return () => window.clearInterval(t);
+  }, []);
 
   const [customizingProduct, setCustomizingProduct] = useState<QrProduct | null>(null);
   const [chosenVariantId, setChosenVariantId] = useState<string | null>(null);
@@ -426,59 +442,82 @@ function QrOrderContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/70 pb-28 text-slate-900">
-      <header className="bg-[#111D4A] px-4 pt-4 pb-5 text-white rounded-b-2xl shadow-md">
-        <div className="mx-auto flex max-w-3xl items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-none">
-                {menu.store.business_name}
-              </h1>
-              <span className="rounded-full bg-[#2563EB] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                Live
-              </span>
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-blue-50/80 via-sky-50/40 to-white pb-28 text-slate-900">
+      <style>{`
+        @keyframes qrDoodleDrift {
+          0% { background-position: 0px 0px; }
+          50% { background-position: 60px 45px; }
+          100% { background-position: 0px 0px; }
+        }
+        .qr-food-doodles {
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none' stroke='%232563EB' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 36h26l-13 24z'/%3E%3Ccircle cx='35' cy='44' r='2'/%3E%3Cpath d='M88 26h20v16a10 10 0 0 1-20 0z'/%3E%3Cpath d='M108 30h5a4 4 0 0 1 0 8h-5'/%3E%3Cpath d='M93 20c0-3 2-4 2-7M101 20c0-3 2-4 2-7'/%3E%3Cpath d='M24 98a16 16 0 0 0 32 0z'/%3E%3Cpath d='M28 98l6-12M40 98l4-13'/%3E%3Ccircle cx='100' cy='102' r='13'/%3E%3Cpath d='M91 102h18M94 95h12M94 109h12'/%3E%3C/svg%3E");
+          background-size: 140px 140px;
+          animation: qrDoodleDrift 18s ease-in-out infinite;
+        }
+      `}</style>
+      <div
+        aria-hidden="true"
+        className="qr-food-doodles pointer-events-none fixed inset-0 z-0 opacity-[0.07]"
+      />
+
+      <header className="relative z-10 bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0284C7] px-4 pt-4 pb-5 text-white rounded-b-2xl shadow-md">
+        <div className="mx-auto max-w-3xl space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-none">
+                  {menu.store.business_name}
+                </h1>
+                <span className="rounded-full bg-white/20 border border-white/30 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                  Live
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    menu.table.location_type === 'room'
+                      ? 'bg-sky-100 text-sky-900'
+                      : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  {menu.table.location_type === 'room'
+                    ? `Room ${menu.table.number} · Room Service`
+                    : `Table ${menu.table.number} · Dine-In`}
+                </span>
+                <span className="text-xs text-blue-100">Powered by FoodNex</span>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  menu.table.location_type === 'room'
-                    ? 'bg-blue-100 text-blue-900'
-                    : 'bg-amber-100 text-amber-900'
-                }`}
-              >
-                {menu.table.location_type === 'room'
-                  ? `Room ${menu.table.number} · Room Service`
-                  : `Table ${menu.table.number} · Dine-In`}
-              </span>
-              <span className="text-xs text-slate-300">Powered by FoodNex</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {Array.isArray(menu.order_history) && menu.order_history.length > 0 && (
+            <div className="flex items-center gap-2 shrink-0">
+              {Array.isArray(menu.order_history) && menu.order_history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((o) => !o)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                    historyOpen
+                      ? 'border-white bg-white text-[#1E3A8A]'
+                      : 'border-white/30 bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  <Clock size={13} /> History ({menu.order_history.length})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setHistoryOpen((o) => !o)}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
-                  historyOpen
-                    ? 'border-white bg-white text-[#111D4A]'
-                    : 'border-[#23326B] bg-[#0B1437] text-white hover:bg-[#2563EB]'
-                }`}
+                onClick={() => void loadMenu()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 transition-colors"
               >
-                <Clock size={13} /> History ({menu.order_history.length})
+                <RefreshCw size={13} /> Refresh
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void loadMenu()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#23326B] bg-[#0B1437] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2563EB] transition-colors"
-            >
-              <RefreshCw size={13} /> Refresh
-            </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white/15 border border-white/20 px-3 py-1.5 text-xs font-medium text-blue-50 backdrop-blur-sm">
+            “{FOOD_QUOTES[quoteIdx]}”
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-4 p-4">
+      <main className="relative z-10 mx-auto max-w-3xl space-y-4 p-4">
         {/* Live Table Order Status + UPI Pay */}
         {menu.active_order && (
           <section className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
