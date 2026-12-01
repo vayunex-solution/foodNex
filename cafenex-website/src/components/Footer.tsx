@@ -84,8 +84,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <a href="mailto:yashkr4748@gmail.com" className="hover:text-[#2563EB]">
-                  yashkr4748@gmail.com
+                <a href="mailto:contact@vayunexsolution.com" className="hover:text-[#2563EB]">
+                  contact@vayunexsolution.com
                 </a>
               </li>
               <li className="text-xs text-slate-500 pt-1">Chandigarh / Mohali, India</li>

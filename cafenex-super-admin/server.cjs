@@ -312,20 +312,48 @@ function getPosAccountFromReq(req) {
   return accounts.find((a) => a.api_key === apiKey) || null;
 }
 
-function createSmtpTransporter() {
-  const host = (process.env.SMTP_HOST || '').trim();
+function createSmtpTransporter(hostOverride, portOverride, secureOverride) {
+  const host = (hostOverride || process.env.SMTP_HOST || '').trim();
   const user = (process.env.SMTP_USER || '').trim();
   const pass = (process.env.SMTP_PASS || '').trim();
   if (!host || !user || !pass) return null;
   const nodemailer = require('nodemailer');
-  const port = Number.parseInt(process.env.SMTP_PORT || '465', 10);
-  const secure = String(process.env.SMTP_SECURE || 'true').toLowerCase() !== 'false';
+  const port = portOverride || Number.parseInt(process.env.SMTP_PORT || '465', 10);
+  const secure =
+    secureOverride !== undefined
+      ? secureOverride
+      : String(process.env.SMTP_SECURE || 'true').toLowerCase() !== 'false';
   return nodemailer.createTransport({
     host,
     port,
     secure,
     auth: { user, pass },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
   });
+}
+
+async function sendMailWithFallback(mailOptions) {
+  const primary = createSmtpTransporter();
+  if (!primary) return { sent: false, reason: 'SMTP not configured' };
+  try {
+    await primary.sendMail(mailOptions);
+    return { sent: true };
+  } catch (err) {
+    // On cPanel shared hosting, local loopback SMTP often succeeds if external hostname is blocked
+    const fallback = createSmtpTransporter('127.0.0.1', 587, false);
+    if (fallback) {
+      try {
+        await fallback.sendMail(mailOptions);
+        return { sent: true, via: '127.0.0.1:587' };
+      } catch (err2) {
+        throw err2;
+      }
+    }
+    throw err;
+  }
 }
 
 app.post('/api/pos/register', (req, res) => {
@@ -538,11 +566,11 @@ app.post('/api/public/demo-request', async (req, res) => {
       // Non-fatal if file write fails
     }
 
-    const transporter = createSmtpTransporter();
-    if (transporter) {
-      const notifyTo = process.env.DEMO_NOTIFY_EMAIL || 'yashkr4748@gmail.com';
-      const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
-      await transporter.sendMail({
+    const notifyTo = process.env.DEMO_NOTIFY_EMAIL || 'yashkr4748@gmail.com';
+    const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
+    let emailStatus = { sent: false, reason: 'not_attempted' };
+    try {
+      emailStatus = await sendMailWithFallback({
         from: fromEmail,
         to: notifyTo,
         subject: `New FoodNex Demo Request: ${cleanBiz} (${cleanPhone})`,
@@ -562,9 +590,15 @@ app.post('/api/public/demo-request', async (req, res) => {
           </div>
         `,
       });
+    } catch (mailErr) {
+      console.error('[SuperAdmin] demo-request mail error:', mailErr);
+      return res.status(502).json({
+        error: `Saved lead, but SMTP email failed: ${mailErr && mailErr.message ? mailErr.message : 'unknown error'}`,
+        id: lead.id,
+      });
     }
 
-    res.status(201).json({ ok: true, id: lead.id });
+    res.status(201).json({ ok: true, id: lead.id, email_sent: emailStatus.sent });
   } catch (err) {
     console.error('[SuperAdmin] demo-request error:', err);
     res.status(500).json({ error: 'Failed to submit demo request' });

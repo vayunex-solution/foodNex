@@ -102,9 +102,8 @@ export function DemoBookingModal() {
             </div>
             <h3 className="text-2xl font-extrabold text-[#111D4A]">Demo Request Received!</h3>
             <p className="text-sm text-slate-600 max-w-sm mx-auto">
-              Thank you! Your enquiry has been sent to our team at{' '}
-              <strong className="text-[#111D4A]">yashkr4748@gmail.com</strong>. We will call or
-              WhatsApp you shortly.
+              Thank you! Your demo request has been received. Our team will call or WhatsApp you
+              shortly.
             </p>
             <button
               type="button"
