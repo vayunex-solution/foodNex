@@ -524,8 +524,12 @@ function QrOrderContent() {
     const effectiveEmail = (guestProfile?.email || checkoutEmail).trim().toLowerCase();
     const effectiveOptIn = guestProfile ? guestProfile.whatsapp_opt_in : checkoutOptIn;
 
-    if (!effectivePhone || effectivePhone.replace(/\D/g, '').length < 8) {
-      setSubmitError('Please enter your WhatsApp / mobile number to place the order.');
+    if (googleClientId && !effectiveEmail) {
+      setSubmitError('Please sign in with Google first before placing your order.');
+      return false;
+    }
+    if (!effectivePhone || effectivePhone.replace(/\D/g, '').length < 10) {
+      setSubmitError('Please enter your 10-digit WhatsApp / mobile number to place the order.');
       return false;
     }
 
@@ -1322,6 +1326,9 @@ function QrOrderContent() {
                 <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/50 p-3.5">
                   {googleClientId ? (
                     <div className="flex flex-col items-center gap-1.5">
+                      <div className="text-xs font-bold text-[#111D4A]">
+                        {checkoutEmail ? 'Step 1 Complete ✓' : 'Step 1: Sign in with Google to order *'}
+                      </div>
                       <div ref={checkoutGoogleBtnRef} className="min-h-[40px]" />
                       {checkoutEmail && (
                         <span className="text-[11px] font-semibold text-emerald-700">
@@ -1330,32 +1337,39 @@ function QrOrderContent() {
                       )}
                     </div>
                   ) : null}
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <input
-                      type="tel"
-                      required
-                      value={checkoutPhone}
-                      onChange={(e) => setCheckoutPhone(e.target.value)}
-                      placeholder="WhatsApp / Mobile Number *"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      placeholder="Your name (optional)"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={checkoutOptIn}
-                      onChange={(e) => setCheckoutOptIn(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Send me order updates, bills &amp; offers on <strong>WhatsApp</strong></span>
-                  </label>
+                  {(!googleClientId || Boolean(checkoutEmail)) && (
+                    <>
+                      <div className="text-xs font-bold text-[#111D4A]">
+                        {googleClientId ? 'Step 2: Enter your WhatsApp number *' : 'Enter your WhatsApp number *'}
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <input
+                          type="tel"
+                          required
+                          value={checkoutPhone}
+                          onChange={(e) => setCheckoutPhone(e.target.value)}
+                          placeholder="WhatsApp / Mobile Number *"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                          placeholder="Your name"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checkoutOptIn}
+                          onChange={(e) => setCheckoutOptIn(e.target.checked)}
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>Send me order updates, bills &amp; offers on <strong>WhatsApp</strong></span>
+                      </label>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1373,22 +1387,34 @@ function QrOrderContent() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await submitOrder();
-                  if (ok) {
-                    setCartOpen(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                disabled={submitting}
-                className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {submitting
-                  ? 'Sending Order to Kitchen...'
-                  : `Confirm & Place Order · ${currencySymbol}${cartSubtotal.toFixed(2)}`}
-              </button>
+              {(() => {
+                const needGoogle = Boolean(googleClientId && !guestProfile && !checkoutEmail);
+                const phoneDigits = (guestProfile?.phone || checkoutPhone).replace(/\D/g, '').length;
+                const needPhone = phoneDigits < 10;
+                const blocked = submitting || needGoogle || needPhone;
+                return (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await submitOrder();
+                      if (ok) {
+                        setCartOpen(false);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                    }}
+                    disabled={blocked}
+                    className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  >
+                    {submitting
+                      ? 'Sending Order to Kitchen...'
+                      : needGoogle
+                        ? 'Sign in with Google above to Order'
+                        : needPhone
+                          ? 'Enter 10-digit WhatsApp Number to Order'
+                          : `Confirm & Place Order · ${currencySymbol}${cartSubtotal.toFixed(2)}`}
+                  </button>
+                );
+              })()}
             </section>
           </div>
         )}

@@ -27,6 +27,7 @@ import {
   KeyRound,
   Clock,
   Download,
+  Megaphone,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -71,6 +72,7 @@ type NavKey = keyof AppConfig['Messages']['nav'];
 interface NavItem {
   href: string;
   labelKey: NavKey;
+  label?: string;
   icon: LucideIcon;
   permission: PermissionId;
   businessTypes: string[] | null;
@@ -98,6 +100,14 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'whatsapp',
     icon: MessageCircle,
     permission: 'whatsapp.use',
+    businessTypes: null,
+  },
+  {
+    href: '/marketing',
+    labelKey: 'customers',
+    label: 'Marketing',
+    icon: Megaphone,
+    permission: 'customers.view',
     businessTypes: null,
   },
   {
@@ -324,7 +334,7 @@ export default function AppSidebar() {
                     !hrefQuery && (pathname === hrefPath || pathname?.startsWith(hrefPath + '/'));
                   return (
                     <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton asChild isActive={isActive} tooltip={t(item.labelKey)}>
+                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.label ?? t(item.labelKey)}>
                         <Link
                           href={item.href}
                           onClick={closeMobile}
@@ -344,7 +354,7 @@ export default function AppSidebar() {
                               />
                             )}
                           </span>
-                          <span>{t(item.labelKey)}</span>
+                          <span>{item.label ?? t(item.labelKey)}</span>
                         </Link>
                       </SidebarMenuButton>
                       {item.href === '/settings' && settingsNeedsAttention && (
