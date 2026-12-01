@@ -446,18 +446,18 @@ function QrOrderContent() {
       <style>{`
         @keyframes qrDoodleDrift {
           0% { background-position: 0px 0px; }
-          50% { background-position: 60px 45px; }
+          50% { background-position: 80px 60px; }
           100% { background-position: 0px 0px; }
         }
         .qr-food-doodles {
-          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none' stroke='%232563EB' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 36h26l-13 24z'/%3E%3Ccircle cx='35' cy='44' r='2'/%3E%3Cpath d='M88 26h20v16a10 10 0 0 1-20 0z'/%3E%3Cpath d='M108 30h5a4 4 0 0 1 0 8h-5'/%3E%3Cpath d='M93 20c0-3 2-4 2-7M101 20c0-3 2-4 2-7'/%3E%3Cpath d='M24 98a16 16 0 0 0 32 0z'/%3E%3Cpath d='M28 98l6-12M40 98l4-13'/%3E%3Ccircle cx='100' cy='102' r='13'/%3E%3Cpath d='M91 102h18M94 95h12M94 109h12'/%3E%3C/svg%3E");
-          background-size: 140px 140px;
-          animation: qrDoodleDrift 18s ease-in-out infinite;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160' fill='none' stroke='%231E3A8A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 26h24l-12 22z'/%3E%3Ccircle cx='28' cy='33' r='2' fill='%231E3A8A'/%3E%3Cpath d='M70 18h18v14a9 9 0 0 1-18 0z'/%3E%3Cpath d='M88 21h4a3.5 3.5 0 0 1 0 7h-4'/%3E%3Cpath d='M75 12c0-2.5 1.5-3.5 1.5-6M82 12c0-2.5 1.5-3.5 1.5-6'/%3E%3Cpath d='M120 24c0-6 7-10 14-10s14 4 14 10H120zM119 30h30M121 35h26a3 3 0 0 1-3 3h-20a3 3 0 0 1-3-3z'/%3E%3Cpath d='M20 82a14 14 0 0 0 28 0z'/%3E%3Cpath d='M25 82l5-10M35 82l4-11'/%3E%3Cpath d='M78 72l14 0l-7 22z'/%3E%3Ccircle cx='85' cy='68' r='5'/%3E%3Cpath d='M122 86c0-7 6-12 12-12s12 5 12 12h-24zM122 86h24v6a4 4 0 0 1-4 4h-16a4 4 0 0 1-4-4v-6z'/%3E%3Ccircle cx='34' cy='132' r='11'/%3E%3Cpath d='M27 132h14M29 126h10M29 138h10'/%3E%3Cpath d='M80 122v24M76 122v7a4 4 0 0 0 8 0v-7M100 122v24M100 122c4 0 5 5 5 10h-5'/%3E%3Cpath d='M128 134a11 11 0 0 0 22 0z'/%3E%3Cpath d='M139 123v-4'/%3E%3C/svg%3E");
+          background-size: 160px 160px;
+          animation: qrDoodleDrift 16s ease-in-out infinite;
         }
       `}</style>
       <div
         aria-hidden="true"
-        className="qr-food-doodles pointer-events-none fixed inset-0 z-0 opacity-[0.07]"
+        className="qr-food-doodles pointer-events-none fixed inset-0 z-0 opacity-[0.22]"
       />
 
       <header className="relative z-10 bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0284C7] px-4 pt-4 pb-5 text-white rounded-b-2xl shadow-md">
