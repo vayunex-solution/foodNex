@@ -3,12 +3,11 @@ import {
   ArrowRight,
   BedDouble,
   Building2,
+  CalendarCheck,
   CheckCircle2,
   Coffee,
   Download,
   Flame,
-  Hotel,
-  Mail,
   QrCode,
   ShieldCheck,
   Store,
@@ -18,6 +17,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { HeroInteractivePreview, ModuleSuiteTabs } from '@/components/InteractiveShowcase';
+import { BookDemoButton, DemoBookingModal } from '@/components/DemoBookingModal';
 
 const OUTLET_TYPES = [
   {
@@ -65,6 +65,7 @@ const PLANS = [
       'Local KDS (:3002) & Waiter App (:3003)',
     ],
     cta: 'Download .EXE',
+    type: 'link' as const,
     href: '/download/',
     featured: false,
   },
@@ -80,8 +81,9 @@ const PLANS = [
       'Direct WhatsApp Bills & Bulk PDF QR Tent Cards',
       'Cloud Backup & Priority Vayunex Support',
     ],
-    cta: 'Get Pro License',
-    href: 'mailto:contact@vayunexsolution.com?subject=FoodNex%20Pro%20License',
+    cta: 'Book Pro Demo',
+    type: 'demo' as const,
+    href: '#demo',
     featured: true,
   },
   {
@@ -95,8 +97,9 @@ const PLANS = [
       'Custom Menu Onboarding & Hardware Setup Help',
       'Dedicated Account & Engineering Support',
     ],
-    cta: 'Contact Sales',
-    href: 'mailto:contact@vayunexsolution.com?subject=FoodNex%20Enterprise%20Enquiry',
+    cta: 'Request Enterprise Demo',
+    type: 'demo' as const,
+    href: '#demo',
     featured: false,
   },
 ];
@@ -149,22 +152,23 @@ export default function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
       <Navbar />
+      <DemoBookingModal />
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-rose-50/50 via-white to-white pt-12 pb-16 sm:pt-16 sm:pb-24">
+        {/* Hero Section (Blue + White) */}
+        <section className="relative overflow-hidden bg-gradient-to-b from-blue-50/80 via-white to-white pt-12 pb-16 sm:pt-16 sm:pb-24">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
               <div className="lg:col-span-6 space-y-6">
-                <div className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-[#E11D48]">
+                <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-[#2563EB]">
                   <Zap className="h-3.5 w-3.5" />
                   Smart Restaurant &amp; Hotel OS · By Vayunex Solution
                 </div>
 
-                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#0F172A] leading-[1.1]">
+                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#111D4A] leading-[1.1]">
                   Restaurant POS that works{' '}
-                  <span className="text-[#E11D48]">offline</span>, orders on{' '}
-                  <span className="text-[#111D4A]">4G/5G QR</span> &amp; bills in seconds.
+                  <span className="text-[#2563EB]">offline</span>, orders on{' '}
+                  <span className="text-[#1D4ED8]">4G/5G QR</span> &amp; bills in seconds.
                 </h1>
 
                 <p className="text-base sm:text-lg leading-relaxed text-slate-600 max-w-xl">
@@ -176,29 +180,26 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center gap-3.5 pt-1">
                   <Link
                     href="/download/"
-                    className="inline-flex items-center gap-2.5 rounded-2xl bg-[#E11D48] px-6 py-4 text-sm sm:text-base font-bold text-white shadow-lg shadow-rose-500/25 hover:bg-[#BE123C] transition-all"
+                    className="inline-flex items-center gap-2.5 rounded-2xl bg-[#2563EB] px-6 py-4 text-sm sm:text-base font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-[#1D4ED8] transition-all"
                   >
                     <Download className="h-5 w-5" />
                     Download Windows Setup (.exe)
                   </Link>
-                  <a
-                    href="mailto:contact@vayunexsolution.com?subject=FoodNex%20Live%20Demo%20Request"
-                    className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-4 text-sm sm:text-base font-bold text-slate-800 hover:border-slate-400 hover:bg-slate-50 transition-colors"
-                  >
-                    <Mail className="h-4 w-4 text-slate-600" />
+                  <BookDemoButton className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-white px-6 py-4 text-sm sm:text-base font-bold text-[#111D4A] hover:border-blue-300 hover:bg-blue-50/60 transition-colors cursor-pointer">
+                    <CalendarCheck className="h-4 w-4 text-[#2563EB]" />
                     Book Free Demo
-                  </a>
+                  </BookDemoButton>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-semibold text-slate-600">
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Windows 10 / 11 (64-bit)
+                    <CheckCircle2 className="h-4 w-4 text-blue-600" /> Windows 10 / 11 (64-bit)
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Works Without Internet
+                    <CheckCircle2 className="h-4 w-4 text-blue-600" /> Works Without Internet
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Local Data Ownership
+                    <CheckCircle2 className="h-4 w-4 text-blue-600" /> Local Data Ownership
                   </span>
                 </div>
               </div>
@@ -211,13 +212,13 @@ export default function HomePage() {
         </section>
 
         {/* Interactive POS Module Suite */}
-        <section id="modules" className="bg-slate-50/80 py-16 sm:py-24 border-y border-slate-200/70">
+        <section id="modules" className="bg-blue-50/40 py-16 sm:py-24 border-y border-blue-100/80">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-10">
             <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#2563EB]">
                 Complete Hospitality Stack
               </p>
-              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0F172A]">
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111D4A]">
                 Everything your counter, kitchen &amp; guests need — in one OS
               </h2>
               <p className="text-slate-600">
@@ -231,18 +232,18 @@ export default function HomePage() {
         </section>
 
         {/* Tables + Hotel Rooms 4G/5G QR Spotlight */}
-        <section id="cloud-qr" className="py-16 sm:py-24 bg-[#0F172A] text-white">
+        <section id="cloud-qr" className="py-16 sm:py-24 bg-[#111D4A] text-white">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 items-center">
               <div className="lg:col-span-5 space-y-5">
-                <div className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-400/30 px-3.5 py-1 text-xs font-bold text-rose-200">
+                <div className="inline-flex items-center gap-2 rounded-full bg-blue-500/20 border border-blue-400/30 px-3.5 py-1 text-xs font-bold text-blue-200">
                   <QrCode className="h-3.5 w-3.5" />
                   Tables + Hotel Rooms
                 </div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
                   One QR system for Dining Tables &amp; Room Service
                 </h2>
-                <p className="text-slate-300 leading-relaxed">
+                <p className="text-blue-100/90 leading-relaxed">
                   Whether a guest sits at Table T1 or orders from Room 101, they scan and order on
                   4G/5G mobile data. Set automatic category-wise room markups (+₹) without
                   maintaining duplicate menus.
@@ -250,7 +251,7 @@ export default function HomePage() {
                 <div className="pt-2 flex flex-wrap gap-3">
                   <Link
                     href="/download/"
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#E11D48] px-5 py-3 text-sm font-bold text-white hover:bg-[#BE123C] transition-colors"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-5 py-3 text-sm font-bold text-white hover:bg-[#1D4ED8] transition-colors"
                   >
                     Try Cloud Ordering <ArrowRight className="h-4 w-4" />
                   </Link>
@@ -258,32 +259,32 @@ export default function HomePage() {
               </div>
 
               <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500 text-xs font-extrabold">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3 hover:bg-white/10 transition-colors">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] text-xs font-extrabold">
                     01
                   </span>
                   <h3 className="text-base font-bold">Scan on 4G / 5G</h3>
-                  <p className="text-xs leading-relaxed text-slate-300">
+                  <p className="text-xs leading-relaxed text-blue-100/80">
                     Guest scans table or room QR. Room menus automatically apply your category
                     markup (+₹) and show Room Service header.
                   </p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-xs font-extrabold text-slate-950">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3 hover:bg-white/10 transition-colors">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400 text-xs font-extrabold text-[#111D4A]">
                     02
                   </span>
                   <h3 className="text-base font-bold">Counter Voice Alert</h3>
-                  <p className="text-xs leading-relaxed text-slate-300">
+                  <p className="text-xs leading-relaxed text-blue-100/80">
                     POS rings &amp; announces &ldquo;Room 101 · New Order!&rdquo;. Staff picks prep
                     time (5m–30m) or unaccepted orders auto-cancel in 3m.
                   </p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500 text-xs font-extrabold text-slate-950">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3 hover:bg-white/10 transition-colors">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400 text-xs font-extrabold text-[#111D4A]">
                     03
                   </span>
                   <h3 className="text-base font-bold">UPI &amp; WhatsApp Bill</h3>
-                  <p className="text-xs leading-relaxed text-slate-300">
+                  <p className="text-xs leading-relaxed text-blue-100/80">
                     Repeat orders merge into the active unpaid bill. Guest pays via Dynamic UPI QR
                     or counter and gets the bill on WhatsApp.
                   </p>
@@ -297,10 +298,10 @@ export default function HomePage() {
         <section id="outlets" className="py-16 sm:py-24 bg-white">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-12">
             <div className="text-center max-w-2xl mx-auto space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#2563EB]">
                 Built for Every Format
               </p>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A]">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#111D4A]">
                 Tailored workflows across cafes, restaurants &amp; hotels
               </h2>
             </div>
@@ -311,12 +312,12 @@ export default function HomePage() {
                 return (
                   <div
                     key={o.title}
-                    className="rounded-2xl border border-slate-200 bg-white p-6 hover:border-rose-200 hover:shadow-lg hover:shadow-slate-900/5 transition-all space-y-3"
+                    className="rounded-2xl border border-slate-200 bg-white p-6 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-900/5 transition-all space-y-3"
                   >
-                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-[#E11D48]">
+                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <h3 className="text-lg font-bold text-slate-900">{o.title}</h3>
+                    <h3 className="text-lg font-bold text-[#111D4A]">{o.title}</h3>
                     <p className="text-sm leading-relaxed text-slate-600">{o.desc}</p>
                   </div>
                 );
@@ -326,13 +327,13 @@ export default function HomePage() {
         </section>
 
         {/* Plans */}
-        <section id="pricing" className="py-16 sm:py-24 bg-slate-50 border-y border-slate-200/70">
+        <section id="pricing" className="py-16 sm:py-24 bg-blue-50/40 border-y border-blue-100/80">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-12">
             <div className="text-center max-w-2xl mx-auto space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#2563EB]">
                 Simple Licensing
               </p>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A]">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#111D4A]">
                 Start free on Windows, scale when ready
               </h2>
             </div>
@@ -343,7 +344,7 @@ export default function HomePage() {
                   key={plan.name}
                   className={`rounded-3xl p-7 flex flex-col justify-between ${
                     plan.featured
-                      ? 'bg-[#0F172A] text-white shadow-2xl shadow-slate-900/20 ring-2 ring-[#E11D48]'
+                      ? 'bg-[#111D4A] text-white shadow-2xl shadow-blue-900/20 ring-2 ring-[#2563EB]'
                       : 'bg-white border border-slate-200 text-slate-900'
                   }`}
                 >
@@ -353,8 +354,8 @@ export default function HomePage() {
                       <span
                         className={`rounded-full px-3 py-1 text-[11px] font-bold ${
                           plan.featured
-                            ? 'bg-[#E11D48] text-white'
-                            : 'bg-slate-100 text-slate-700'
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-blue-50 text-[#2563EB]'
                         }`}
                       >
                         {plan.tag}
@@ -364,7 +365,7 @@ export default function HomePage() {
                       <div className="text-2xl font-black">{plan.price}</div>
                       <p
                         className={`text-xs mt-1 ${
-                          plan.featured ? 'text-slate-300' : 'text-slate-500'
+                          plan.featured ? 'text-blue-200' : 'text-slate-500'
                         }`}
                       >
                         {plan.sub}
@@ -375,10 +376,10 @@ export default function HomePage() {
                         <li key={feat} className="flex items-start gap-2.5 text-sm">
                           <CheckCircle2
                             className={`mt-0.5 h-4 w-4 shrink-0 ${
-                              plan.featured ? 'text-emerald-400' : 'text-emerald-600'
+                              plan.featured ? 'text-sky-400' : 'text-[#2563EB]'
                             }`}
                           />
-                          <span className={plan.featured ? 'text-slate-200' : 'text-slate-600'}>
+                          <span className={plan.featured ? 'text-blue-100' : 'text-slate-600'}>
                             {feat}
                           </span>
                         </li>
@@ -387,28 +388,23 @@ export default function HomePage() {
                   </div>
 
                   <div className="mt-8">
-                    {plan.href.startsWith('/') ? (
+                    {plan.type === 'link' ? (
                       <Link
                         href={plan.href}
-                        className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors ${
-                          plan.featured
-                            ? 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
-                            : 'bg-[#0F172A] text-white hover:bg-slate-800'
-                        }`}
+                        className="block w-full rounded-xl bg-[#111D4A] py-3 text-center text-sm font-bold text-white hover:bg-[#1e2f6d] transition-colors"
                       >
                         {plan.cta}
                       </Link>
                     ) : (
-                      <a
-                        href={plan.href}
-                        className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors ${
+                      <BookDemoButton
+                        className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors cursor-pointer ${
                           plan.featured
-                            ? 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
-                            : 'bg-[#0F172A] text-white hover:bg-slate-800'
+                            ? 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                            : 'bg-[#111D4A] text-white hover:bg-[#1e2f6d]'
                         }`}
                       >
                         {plan.cta}
-                      </a>
+                      </BookDemoButton>
                     )}
                   </div>
                 </div>
@@ -421,10 +417,10 @@ export default function HomePage() {
         <section id="faq" className="py-16 sm:py-24 bg-white">
           <div className="mx-auto max-w-4xl px-4 sm:px-6 space-y-10">
             <div className="text-center space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#2563EB]">
                 Frequently Asked Questions
               </p>
-              <h2 className="text-3xl font-extrabold text-[#0F172A]">
+              <h2 className="text-3xl font-extrabold text-[#111D4A]">
                 Clear answers about FoodNex POS
               </h2>
             </div>
@@ -433,11 +429,11 @@ export default function HomePage() {
               {FAQS.map((item) => (
                 <details
                   key={item.q}
-                  className="group rounded-2xl border border-slate-200 bg-slate-50/50 p-5 open:bg-white open:shadow-sm transition-all"
+                  className="group rounded-2xl border border-slate-200 bg-blue-50/20 p-5 open:bg-white open:border-blue-200 open:shadow-sm transition-all"
                 >
-                  <summary className="cursor-pointer list-none flex items-center justify-between gap-4 font-bold text-slate-900">
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-4 font-bold text-[#111D4A]">
                     <span>{item.q}</span>
-                    <span className="text-slate-400 group-open:rotate-45 transition-transform text-xl leading-none">
+                    <span className="text-[#2563EB] group-open:rotate-45 transition-transform text-xl leading-none">
                       +
                     </span>
                   </summary>
@@ -447,25 +443,28 @@ export default function HomePage() {
             </div>
 
             {/* Bottom CTA Banner */}
-            <div className="rounded-3xl bg-gradient-to-r from-[#0F172A] to-[#111D4A] p-8 sm:p-10 text-white flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="rounded-3xl bg-gradient-to-r from-[#111D4A] via-[#172554] to-[#1D4ED8] p-8 sm:p-10 text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl shadow-blue-900/15">
               <div className="space-y-2 text-center sm:text-left">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-300">
                   <ShieldCheck className="h-4 w-4" />
                   Ready in Minutes
                 </div>
                 <h3 className="text-2xl font-extrabold">
                   Upgrade your restaurant counter with FoodNex today
                 </h3>
-                <p className="text-sm text-slate-300">
-                  Download the Windows setup or email us for a live guided walkthrough.
+                <p className="text-sm text-blue-100">
+                  Download the Windows setup or book a live guided demo directly with our team.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <BookDemoButton className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#111D4A] hover:bg-blue-50 transition-colors cursor-pointer">
+                  <CalendarCheck className="h-4 w-4 text-[#2563EB]" />
+                  Book Demo
+                </BookDemoButton>
                 <Link
                   href="/download/"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#E11D48] px-5 py-3 text-sm font-bold text-white hover:bg-[#BE123C] transition-colors"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-5 py-3 text-sm font-bold text-white border border-blue-400/40 hover:bg-[#1D4ED8] transition-colors"
                 >
-                  <Hotel className="h-4 w-4 hidden" />
                   <Download className="h-4 w-4" />
                   Download .EXE
                 </Link>

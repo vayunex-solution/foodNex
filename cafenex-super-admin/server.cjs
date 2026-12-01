@@ -40,6 +40,13 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Vayunex@2026';
 const DATA_FILE = path.resolve(process.env.SUPER_ADMIN_DATA || path.join(__dirname, 'data', 'db.json'));
 
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/public', (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Storage Abstraction (MySQL on cPanel, JSON fallback locally) ───────────────
@@ -491,6 +498,77 @@ app.put('/api/pos/email/preferences', (req, res) => {
     marketing: Boolean(target?.marketing),
     verification_sent_at: target?.verification_sent_at || null,
   });
+});
+
+// ── Public Website Demo Booking Endpoint ──────────────────────────────────────
+
+const DEMO_LEADS_FILE = path.resolve(path.dirname(DATA_FILE), 'demo-leads.json');
+
+app.post('/api/public/demo-request', async (req, res) => {
+  try {
+    const { name, business_name, phone, city = '', outlet_type = 'Restaurant', message = '' } =
+      req.body || {};
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    const cleanBiz = typeof business_name === 'string' ? business_name.trim() : '';
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+    if (!cleanName || !cleanBiz || !cleanPhone) {
+      return res.status(400).json({ error: 'Name, restaurant/cafe name, and phone are required' });
+    }
+
+    const lead = {
+      id: `lead_${crypto.randomBytes(6).toString('hex')}`,
+      name: cleanName,
+      business_name: cleanBiz,
+      phone: cleanPhone,
+      city: String(city || '').trim(),
+      outlet_type: String(outlet_type || 'Restaurant').trim(),
+      message: String(message || '').trim(),
+      created_at: new Date().toISOString(),
+    };
+
+    try {
+      fs.mkdirSync(path.dirname(DEMO_LEADS_FILE), { recursive: true });
+      const existing = fs.existsSync(DEMO_LEADS_FILE)
+        ? JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf8'))
+        : [];
+      const list = Array.isArray(existing) ? existing : [];
+      list.unshift(lead);
+      fs.writeFileSync(DEMO_LEADS_FILE, JSON.stringify(list, null, 2), 'utf8');
+    } catch {
+      // Non-fatal if file write fails
+    }
+
+    const transporter = createSmtpTransporter();
+    if (transporter) {
+      const notifyTo = process.env.DEMO_NOTIFY_EMAIL || 'yashkr4748@gmail.com';
+      const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
+      await transporter.sendMail({
+        from: fromEmail,
+        to: notifyTo,
+        subject: `New FoodNex Demo Request: ${cleanBiz} (${cleanPhone})`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;border:1px solid #dbeafe;border-radius:12px;">
+            <h2 style="color:#111D4A;margin-top:0;">New FoodNex POS Demo Request</h2>
+            <table style="width:100%;border-collapse:collapse;font-size:14px;">
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>Contact Name:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanName}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>Restaurant / Cafe:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanBiz}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>Phone / WhatsApp:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanPhone}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>City:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.city || '-'}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>Outlet Type:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.outlet_type}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748b;"><strong>Notes:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.message || '-'}</td></tr>
+            </table>
+            <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0;" />
+            <p style="font-size:12px;color:#64748b;">Submitted from foodnex.vayunexsolution.com</p>
+          </div>
+        `,
+      });
+    }
+
+    res.status(201).json({ ok: true, id: lead.id });
+  } catch (err) {
+    console.error('[SuperAdmin] demo-request error:', err);
+    res.status(500).json({ error: 'Failed to submit demo request' });
+  }
 });
 
 // ── Admin Auth & Management Endpoints ─────────────────────────────────────────
