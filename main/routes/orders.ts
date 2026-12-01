@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
+import { autoPrintReleasedOrderKot } from './printers';
 import {
   getDatabase,
   generateOrderNumber,
@@ -7437,6 +7438,9 @@ router.post(
       const updated = parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(existing.id) as any);
       notifyKdsUpdate();
       notifyOrderUpdated();
+      if (!existing.accepted_at) {
+        void autoPrintReleasedOrderKot(db, existing.id);
+      }
       res.json({ order: updated });
     } catch (error: any) {
       res.locals.postHogError = error;

@@ -1,7 +1,9 @@
 'use client';
 
-import { ChevronRight, Clock } from 'lucide-react';
+import { ChevronRight, Clock, Printer } from 'lucide-react';
 import { useState } from 'react';
+import toast from 'react-hot-toast';
+import api from '@/lib/api';
 import { ElapsedTime } from '@/components/kds/ElapsedTime';
 import { KdsItemModal } from '@/components/kds/KdsItemModal';
 import { Badge } from '@/components/ui/badge';
@@ -124,7 +126,23 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
                     <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
                   )}
                 </div>
-                <div className="flex items-center gap-1 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
+                <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
+                  <button
+                    type="button"
+                    title="Print KOT"
+                    aria-label="Print KOT"
+                    onClick={async () => {
+                      try {
+                        await api.post('/printers/print-kot', { orderId: order.id });
+                        toast.success(`KOT printed (#${order.order_number})`);
+                      } catch {
+                        toast.error('KOT print failed — check printer in Settings');
+                      }
+                    }}
+                    className="rounded-md border border-border/70 bg-background/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  >
+                    <Printer size={13} />
+                  </button>
                   <Clock size={12} />
                   <Ltr>
                     <ElapsedTime dateStr={order.created_at} />
