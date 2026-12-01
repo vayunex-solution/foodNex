@@ -1,0 +1,23 @@
+# FoodNex POS — Smart Restaurant & Cafe Operating System
+> Engineered by Vayunex Solution Private Limited (Chandigarh / Mohali, India)
+> Website: https://foodnex.vayunexsolution.com/
+> Contact: contact@vayunexsolution.com
+
+## Overview
+FoodNex is an offline-first Windows desktop Point of Sale (POS) and restaurant management operating system built for cafes, restaurants, QSRs, cloud kitchens, bakeries, and hotels with room service.
+
+## Core Capabilities
+- **100% Offline-First Core POS**: Fast billing, order hold/recall, table & room management, KOT routing, and thermal ESC/POS receipt printing work without internet connectivity using a local SQLite database.
+- **Live Cloud QR Menu (Tables & Rooms)**: Guests scan table or room QR codes over 4G/5G mobile data without installing any app or joining cafe Wi-Fi. Supports category-wise room service price markups (+₹), 3-minute auto-cancel safety, append-to-unpaid-bill, and bulk PDF QR export.
+- **AI Menu Import (PDF / Photo to POS)**: Built-in ChatGPT/AI JSON prompt + bulk importer lets restaurants convert menu PDFs or photos into categories, items, veg/non-veg tags, and Half/Full variants in one click.
+- **Dynamic UPI QR & Multi-Mode Billing**: Instant UPI QR generation per bill, cash/card/UPI split settlements, and tax configuration.
+- **Real-Time KDS & Counter Voice Alerts**: WebSocket-powered Kitchen Display System (KDS), Waiter/Server App, prep-time selection, and counter bell/voice announcements.
+- **Direct WhatsApp Billing**: Send formatted bills directly from the connected WhatsApp session in POS without opening browser tabs.
+- **Inventory, Expenses & Staff Attendance**: Stock tracking, recipe/variant deduction, expense ledger, role-based PIN login, and staff attendance.
+
+## Important Links
+- Homepage: https://foodnex.vayunexsolution.com/
+- Download Windows Installer (.exe): https://foodnex.vayunexsolution.com/download/
+- Release Manifest (JSON): https://foodnex.vayunexsolution.com/version.json
+- Privacy Policy: https://foodnex.vayunexsolution.com/privacy-policy/
+- Terms of Service: https://foodnex.vayunexsolution.com/terms/

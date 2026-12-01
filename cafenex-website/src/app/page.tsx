@@ -1,345 +1,475 @@
 import Link from 'next/link';
 import {
+  ArrowRight,
+  BedDouble,
+  Building2,
   CheckCircle2,
+  Coffee,
   Download,
-  Monitor,
-  Printer,
+  Flame,
+  Hotel,
+  Mail,
   QrCode,
   ShieldCheck,
-  Smartphone,
-  Users,
-  WifiOff,
-  MessageCircle,
+  Store,
+  Utensils,
   Zap,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { HeroInteractivePreview, ModuleSuiteTabs } from '@/components/InteractiveShowcase';
 
-const FEATURES = [
+const OUTLET_TYPES = [
   {
-    icon: WifiOff,
-    title: '100% Offline-First POS',
-    desc: 'Billing, KOT, and thermal printing never stop even if your Wi-Fi or broadband goes down.',
+    icon: Coffee,
+    title: 'Cafes & Bakeries',
+    desc: 'Fast counter billing, Half/Full & size variants, modifiers, and instant coffee/bakery KOTs.',
   },
   {
-    icon: Printer,
-    title: 'Thermal ESC/POS Printing',
-    desc: 'Instant 58mm & 80mm receipt + KOT printing via USB, COM port, or LAN thermal printers.',
+    icon: Utensils,
+    title: 'Dine-In Restaurants',
+    desc: 'Floor & table management, 4G/5G table QR ordering, append-to-bill, and split settlements.',
   },
   {
-    icon: QrCode,
-    title: 'Dynamic UPI QR Billing',
-    desc: 'Exact bill amount pre-filled in UPI QR on checkout screen, Customer Display & printed bills.',
+    icon: BedDouble,
+    title: 'Hotels & Guest Rooms',
+    desc: 'Room service QR ordering with category-wise room price markup (+₹) and floor-aware alerts.',
   },
   {
-    icon: Smartphone,
-    title: 'Live 4G/5G QR Table Menu',
-    desc: 'Guests scan table QR on mobile data (no Wi-Fi password needed) and orders sync straight to your kitchen.',
+    icon: Flame,
+    title: 'QSR & Fast Food',
+    desc: 'High-speed 3-click billing, dynamic UPI QR, combo/addon groups, and direct WhatsApp receipts.',
   },
   {
-    icon: MessageCircle,
-    title: 'Direct WhatsApp Bills + CRM',
-    desc: 'Send digital bills to walk-in customers on WhatsApp and automatically save their number for marketing.',
+    icon: Store,
+    title: 'Cloud Kitchens',
+    desc: 'Real-time KDS screen, prep timers, overdue voice alerts, and stock/recipe tracking.',
   },
   {
-    icon: Monitor,
-    title: 'Kitchen Display (KDS) & Waiter App',
-    desc: 'Real-time order tickets on kitchen tablets and tableside waiter ordering over local Wi-Fi.',
-  },
-  {
-    icon: Users,
-    title: 'Staff Attendance & PIN Punch',
-    desc: 'Track staff clock-in, clock-out, break adjustments, and export attendance logs for payroll.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'GST Ready & Safe Backups',
-    desc: 'Full GST invoicing, X/Z cash close reports, and 1-click encrypted SQLite database backups.',
+    icon: Building2,
+    title: 'Food Courts & Chains',
+    desc: 'Multi-station KOT routing, role-based staff PINs, and centralized license & store control.',
   },
 ];
 
 const PLANS = [
   {
-    name: 'Starter Desktop',
-    price: 'Free Trial',
-    period: '14 days full access',
-    desc: 'Try FoodNex POS on your Windows counter PC with full offline billing & printing.',
-    items: [
-      'Full Windows POS (.exe)',
-      'USB & LAN Thermal Printing',
-      'Cash, Card & UPI Payments',
-      'Dynamic UPI QR + Customer Display',
-      'Staff Attendance & KDS',
+    name: 'Desktop Trial',
+    tag: 'Start Free',
+    price: 'Free Download',
+    sub: 'Test on your Windows counter PC',
+    features: [
+      'Full offline SQLite POS billing & ESC/POS printing',
+      'AI Menu Import (PDF / Photo → ChatGPT JSON)',
+      'Dynamic UPI QR & GST/tax configuration',
+      'Local KDS (:3002) & Waiter App (:3003)',
     ],
-    cta: 'Download Now',
+    cta: 'Download .EXE',
     href: '/download/',
-    highlighted: false,
+    featured: false,
   },
   {
-    name: 'Pro Hybrid + Cloud QR',
-    price: '₹999',
-    period: 'per month / outlet',
-    desc: 'Complete hybrid setup with live 4G/5G cPanel QR Menu, WhatsApp CRM & priority support.',
-    items: [
-      'Everything in Starter Desktop',
-      'Live 4G/5G Cloud QR Table Menu',
-      'Unique Outlet QR Storefront',
-      'WhatsApp Bill & Marketing CRM',
-      'Priority WhatsApp & Remote Support',
+    name: 'FoodNex Pro',
+    tag: 'Most Popular',
+    price: 'Custom License',
+    sub: 'Single outlet · Full Cloud + QR + WhatsApp',
+    features: [
+      'Everything in Desktop Trial',
+      '4G/5G Cloud QR Ordering (Tables + Hotel Rooms)',
+      'Category-wise Room Price Markup (+₹)',
+      'Direct WhatsApp Bills & Bulk PDF QR Tent Cards',
+      'Cloud Backup & Priority Vayunex Support',
     ],
     cta: 'Get Pro License',
     href: 'mailto:contact@vayunexsolution.com?subject=FoodNex%20Pro%20License',
-    highlighted: true,
+    featured: true,
   },
   {
-    name: 'Enterprise / Multi-Outlet',
-    price: 'Custom',
-    period: 'White-label & custom domain',
-    desc: 'Custom branding, multiple outlets, and dedicated Vayunex cloud relay setup.',
-    items: [
-      'Multi-Outlet License Control',
-      'Custom Domain QR Menu',
-      'Dedicated cPanel Cloud Relay',
-      'Custom Printer & GST Templates',
-      'Dedicated Account Manager',
+    name: 'Multi-Outlet Enterprise',
+    tag: 'Chains & Hotels',
+    price: 'Custom Quote',
+    sub: 'Multi-branch deployment & dedicated onboarding',
+    features: [
+      'Everything in FoodNex Pro',
+      'Centralized Super Admin & License Control',
+      'Custom Menu Onboarding & Hardware Setup Help',
+      'Dedicated Account & Engineering Support',
     ],
-    cta: 'Contact Vayunex',
-    href: 'mailto:contact@vayunexsolution.com?subject=FoodNex%20Enterprise',
-    highlighted: false,
+    cta: 'Contact Sales',
+    href: 'mailto:contact@vayunexsolution.com?subject=FoodNex%20Enterprise%20Enquiry',
+    featured: false,
   },
 ];
 
 const FAQS = [
   {
-    q: 'Does FoodNex work without internet?',
-    a: 'Yes! FoodNex is offline-first. All billing, thermal printing, KDS, and staff attendance work 100% locally on your Windows PC with zero internet dependency.',
+    q: 'Does FoodNex POS work without an internet connection?',
+    a: 'Yes. FoodNex is built offline-first on a local SQLite database. Counter billing, table management, ESC/POS thermal receipt printing, kitchen KOTs, and local KDS continue working seamlessly even when internet is down.',
   },
   {
-    q: 'Can guests order from table QR without our cafe Wi-Fi password?',
-    a: 'Yes! With FoodNex Cloud QR Relay enabled in Settings, guests scan the table QR on their own 4G/5G mobile data and orders arrive directly in your kitchen.',
+    q: 'How does 4G/5G QR ordering work for both Dining Tables and Hotel Rooms?',
+    a: 'FoodNex generates unique QR codes for every Dining Table and Hotel Room and syncs your menu to the FoodNex Cloud QR Relay. Guests scan on 4G/5G without downloading any app. For Rooms, you can set category-wise extra markups (+₹) so room menus automatically display and bill room-service pricing.',
   },
   {
-    q: 'Which thermal printers are supported?',
-    a: 'Any 58mm or 80mm ESC/POS thermal printer connected via USB, COM port, or Ethernet/LAN IP works out of the box.',
+    q: 'How fast can I upload my restaurant menu into FoodNex?',
+    a: 'Using the built-in AI Menu Import (JSON) tool inside Products, you copy our ChatGPT prompt, upload your menu PDF or photos, and paste the JSON output to import all categories, items, veg/non-veg tags, and Half/Full variants in one click.',
   },
   {
-    q: 'Can I save customer WhatsApp numbers for marketing?',
-    a: 'Yes! Right after payment, enter the customer phone number to send their bill on WhatsApp and automatically save their contact in your Customers CRM.',
+    q: 'Can FoodNex send bills directly on WhatsApp without opening a browser?',
+    a: 'Yes. Once you link your store WhatsApp number inside FoodNex Settings, you can send itemized bills directly from the checkout screen or Order History without external browser redirects.',
+  },
+  {
+    q: 'Which thermal printers and payment methods are supported?',
+    a: 'FoodNex supports standard 58mm and 80mm ESC/POS USB/LAN thermal printers, Cash, Card, and Dynamic UPI QR codes generated automatically with your store VPA and bill amount.',
+  },
+  {
+    q: 'Is my restaurant billing data safe during software updates?',
+    a: 'Yes. All customer orders, menus, and settings stay stored locally on your Windows PC with forward-compatible database migrations and optional backup/restore safeguards.',
   },
 ];
 
 export default function HomePage() {
+  const faqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQS.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: f.a,
+      },
+    })),
+  };
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-white text-slate-900">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
       <Navbar />
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#111D4A] via-[#162761] to-[#1e3580] text-white">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
-            <div className="max-w-3xl space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-medium text-blue-100">
-                <Zap className="h-3.5 w-3.5 text-amber-300" />
-                Version 3.14.12 · Windows 10/11 + Live Cloud QR
-              </div>
+        <section className="relative overflow-hidden bg-gradient-to-b from-rose-50/50 via-white to-white pt-12 pb-16 sm:pt-16 sm:pb-24">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+              <div className="lg:col-span-6 space-y-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-[#E11D48]">
+                  <Zap className="h-3.5 w-3.5" />
+                  Smart Restaurant &amp; Hotel OS · By Vayunex Solution
+                </div>
 
-              <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl leading-tight">
-                Smart Offline-First POS for Cafes &amp; Restaurants
-              </h1>
+                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#0F172A] leading-[1.1]">
+                  Restaurant POS that works{' '}
+                  <span className="text-[#E11D48]">offline</span>, orders on{' '}
+                  <span className="text-[#111D4A]">4G/5G QR</span> &amp; bills in seconds.
+                </h1>
 
-              <p className="text-lg text-blue-100/90 sm:text-xl leading-relaxed">
-                Bill faster with thermal ESC/POS printing, Dynamic UPI QR, Live 4G/5G Table QR
-                Ordering, Kitchen Display (KDS), Staff Attendance, and Direct WhatsApp Receipts —
-                engineered by <strong>Vayunex Solution</strong>.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  href="/download/"
-                  className="inline-flex items-center gap-2.5 rounded-xl bg-white px-6 py-3.5 text-base font-bold text-[#111D4A] shadow-lg hover:bg-blue-50 transition-colors"
-                >
-                  <Download className="h-5 w-5" />
-                  Download for Windows (.exe)
-                </Link>
-                <a
-                  href="#features"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/20 transition-colors"
-                >
-                  Explore Features
-                </a>
-              </div>
-
-              <p className="text-xs text-blue-200/80">
-                Windows 10 / 11 (64-bit) · 130 MB Installer · Built-in SQLite Database · No external
-                dependencies required
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Features Grid */}
-        <section id="features" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
-            <h2 className="text-3xl font-bold tracking-tight text-[#111D4A] sm:text-4xl">
-              Everything Your Cafe Needs in One Place
-            </h2>
-            <p className="text-slate-600">
-              Built for busy Indian cafes, bakeries, QSRs, and dine-in restaurants.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map((f) => {
-              const Icon = f.icon;
-              return (
-                <article
-                  key={f.title}
-                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow"
-                >
-                  <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#111D4A]/10 text-[#111D4A]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900">{f.title}</h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{f.desc}</p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Hybrid Cloud QR Highlight */}
-        <section id="cloud-qr" className="bg-white border-y border-slate-200">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 items-center">
-              <div className="space-y-4">
-                <span className="inline-block rounded-lg bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                  Hybrid Cloud + Desktop Architecture
-                </span>
-                <h2 className="text-3xl font-bold text-[#111D4A]">
-                  Local Reliability + Live 4G/5G QR Ordering
-                </h2>
-                <p className="text-slate-600 leading-relaxed">
-                  Guests do not need your cafe Wi-Fi password anymore. Each outlet gets a dedicated
-                  live QR menu link hosted via Vayunex Cloud Relay. Orders placed on mobile data
-                  appear automatically on your counter POS &amp; Kitchen Display.
+                <p className="text-base sm:text-lg leading-relaxed text-slate-600 max-w-xl">
+                  Built for Indian &amp; global cafes, dine-in restaurants, cloud kitchens, and
+                  hotels. Get ESC/POS thermal billing, Dynamic UPI QR, Table &amp; Room QR
+                  ordering, AI Menu Import, KDS, and Direct WhatsApp Bills in one desktop app.
                 </p>
-                <ul className="space-y-2.5 pt-2 text-sm text-slate-700">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                    Unique Store ID per outlet — menus &amp; orders never mix
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                    Works on both Local Wi-Fi and Public 4G/5G automatically
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                    Dynamic UPI QR built right into the guest order screen
-                  </li>
-                </ul>
+
+                <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                  <Link
+                    href="/download/"
+                    className="inline-flex items-center gap-2.5 rounded-2xl bg-[#E11D48] px-6 py-4 text-sm sm:text-base font-bold text-white shadow-lg shadow-rose-500/25 hover:bg-[#BE123C] transition-all"
+                  >
+                    <Download className="h-5 w-5" />
+                    Download Windows Setup (.exe)
+                  </Link>
+                  <a
+                    href="mailto:contact@vayunexsolution.com?subject=FoodNex%20Live%20Demo%20Request"
+                    className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-4 text-sm sm:text-base font-bold text-slate-800 hover:border-slate-400 hover:bg-slate-50 transition-colors"
+                  >
+                    <Mail className="h-4 w-4 text-slate-600" />
+                    Book Free Demo
+                  </a>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-semibold text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Windows 10 / 11 (64-bit)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Works Without Internet
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Local Data Ownership
+                  </span>
+                </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 space-y-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  How It Works
+              <div className="lg:col-span-6">
+                <HeroInteractivePreview />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Interactive POS Module Suite */}
+        <section id="modules" className="bg-slate-50/80 py-16 sm:py-24 border-y border-slate-200/70">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-10">
+            <div className="max-w-2xl space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+                Complete Hospitality Stack
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0F172A]">
+                Everything your counter, kitchen &amp; guests need — in one OS
+              </h2>
+              <p className="text-slate-600">
+                Click any module below to explore how FoodNex streamlines daily operations from
+                menu setup to final WhatsApp bill.
+              </p>
+            </div>
+
+            <ModuleSuiteTabs />
+          </div>
+        </section>
+
+        {/* Tables + Hotel Rooms 4G/5G QR Spotlight */}
+        <section id="cloud-qr" className="py-16 sm:py-24 bg-[#0F172A] text-white">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-5 space-y-5">
+                <div className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-400/30 px-3.5 py-1 text-xs font-bold text-rose-200">
+                  <QrCode className="h-3.5 w-3.5" />
+                  Tables + Hotel Rooms
                 </div>
-                <div className="space-y-3 text-sm">
-                  <div className="rounded-xl bg-white p-4 border border-slate-200">
-                    <strong className="text-[#111D4A]">1. Counter PC (.exe):</strong> Runs
-                    offline-first billing, thermal printer &amp; KDS.
-                  </div>
-                  <div className="rounded-xl bg-white p-4 border border-slate-200">
-                    <strong className="text-[#111D4A]">2. Guest Phone (4G/5G):</strong> Scans table
-                    QR, views live menu &amp; places order.
-                  </div>
-                  <div className="rounded-xl bg-white p-4 border border-slate-200">
-                    <strong className="text-[#111D4A]">3. Auto Sync (15s):</strong> Order lands in
-                    your Kitchen Display &amp; POS automatically.
-                  </div>
+                <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
+                  One QR system for Dining Tables &amp; Room Service
+                </h2>
+                <p className="text-slate-300 leading-relaxed">
+                  Whether a guest sits at Table T1 or orders from Room 101, they scan and order on
+                  4G/5G mobile data. Set automatic category-wise room markups (+₹) without
+                  maintaining duplicate menus.
+                </p>
+                <div className="pt-2 flex flex-wrap gap-3">
+                  <Link
+                    href="/download/"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#E11D48] px-5 py-3 text-sm font-bold text-white hover:bg-[#BE123C] transition-colors"
+                  >
+                    Try Cloud Ordering <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500 text-xs font-extrabold">
+                    01
+                  </span>
+                  <h3 className="text-base font-bold">Scan on 4G / 5G</h3>
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    Guest scans table or room QR. Room menus automatically apply your category
+                    markup (+₹) and show Room Service header.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-xs font-extrabold text-slate-950">
+                    02
+                  </span>
+                  <h3 className="text-base font-bold">Counter Voice Alert</h3>
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    POS rings &amp; announces &ldquo;Room 101 · New Order!&rdquo;. Staff picks prep
+                    time (5m–30m) or unaccepted orders auto-cancel in 3m.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500 text-xs font-extrabold text-slate-950">
+                    03
+                  </span>
+                  <h3 className="text-base font-bold">UPI &amp; WhatsApp Bill</h3>
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    Repeat orders merge into the active unpaid bill. Guest pays via Dynamic UPI QR
+                    or counter and gets the bill on WhatsApp.
+                  </p>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Pricing */}
-        <section id="pricing" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
-            <h2 className="text-3xl font-bold tracking-tight text-[#111D4A] sm:text-4xl">
-              Simple, Transparent Pricing
-            </h2>
-            <p className="text-slate-600">Start free on your counter PC. Upgrade anytime.</p>
-          </div>
+        {/* Outlet Types */}
+        <section id="outlets" className="py-16 sm:py-24 bg-white">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-12">
+            <div className="text-center max-w-2xl mx-auto space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+                Built for Every Format
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A]">
+                Tailored workflows across cafes, restaurants &amp; hotels
+              </h2>
+            </div>
 
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-            {PLANS.map((plan) => (
-              <div
-                key={plan.name}
-                className={`rounded-2xl p-7 flex flex-col justify-between ${
-                  plan.highlighted
-                    ? 'bg-[#111D4A] text-white shadow-xl ring-2 ring-[#111D4A]'
-                    : 'bg-white text-slate-900 border border-slate-200 shadow-sm'
-                }`}
-              >
-                <div>
-                  <h3 className="text-lg font-bold">{plan.name}</h3>
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-3xl font-extrabold">{plan.price}</span>
-                    <span
-                      className={`text-xs ${plan.highlighted ? 'text-blue-200' : 'text-slate-500'}`}
-                    >
-                      {plan.period}
-                    </span>
-                  </div>
-                  <p
-                    className={`mt-3 text-sm ${
-                      plan.highlighted ? 'text-blue-100' : 'text-slate-600'
-                    }`}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {OUTLET_TYPES.map((o) => {
+                const Icon = o.icon;
+                return (
+                  <div
+                    key={o.title}
+                    className="rounded-2xl border border-slate-200 bg-white p-6 hover:border-rose-200 hover:shadow-lg hover:shadow-slate-900/5 transition-all space-y-3"
                   >
-                    {plan.desc}
-                  </p>
-                  <ul className="mt-6 space-y-2.5 text-sm">
-                    {plan.items.map((item) => (
-                      <li key={item} className="flex items-center gap-2">
-                        <CheckCircle2
-                          className={`h-4 w-4 shrink-0 ${
-                            plan.highlighted ? 'text-emerald-300' : 'text-emerald-600'
-                          }`}
-                        />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-[#E11D48]">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-900">{o.title}</h3>
+                    <p className="text-sm leading-relaxed text-slate-600">{o.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                <Link
-                  href={plan.href}
-                  className={`mt-8 block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors ${
-                    plan.highlighted
-                      ? 'bg-white text-[#111D4A] hover:bg-blue-50'
-                      : 'bg-[#111D4A] text-white hover:bg-[#1a2b6d]'
+        {/* Plans */}
+        <section id="pricing" className="py-16 sm:py-24 bg-slate-50 border-y border-slate-200/70">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-12">
+            <div className="text-center max-w-2xl mx-auto space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+                Simple Licensing
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A]">
+                Start free on Windows, scale when ready
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {PLANS.map((plan) => (
+                <div
+                  key={plan.name}
+                  className={`rounded-3xl p-7 flex flex-col justify-between ${
+                    plan.featured
+                      ? 'bg-[#0F172A] text-white shadow-2xl shadow-slate-900/20 ring-2 ring-[#E11D48]'
+                      : 'bg-white border border-slate-200 text-slate-900'
                   }`}
                 >
-                  {plan.cta}
-                </Link>
-              </div>
-            ))}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xl font-extrabold">{plan.name}</h3>
+                      <span
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                          plan.featured
+                            ? 'bg-[#E11D48] text-white'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {plan.tag}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-black">{plan.price}</div>
+                      <p
+                        className={`text-xs mt-1 ${
+                          plan.featured ? 'text-slate-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {plan.sub}
+                      </p>
+                    </div>
+                    <ul className="space-y-2.5 pt-2">
+                      {plan.features.map((feat) => (
+                        <li key={feat} className="flex items-start gap-2.5 text-sm">
+                          <CheckCircle2
+                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                              plan.featured ? 'text-emerald-400' : 'text-emerald-600'
+                            }`}
+                          />
+                          <span className={plan.featured ? 'text-slate-200' : 'text-slate-600'}>
+                            {feat}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-8">
+                    {plan.href.startsWith('/') ? (
+                      <Link
+                        href={plan.href}
+                        className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors ${
+                          plan.featured
+                            ? 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
+                            : 'bg-[#0F172A] text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        {plan.cta}
+                      </Link>
+                    ) : (
+                      <a
+                        href={plan.href}
+                        className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition-colors ${
+                          plan.featured
+                            ? 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
+                            : 'bg-[#0F172A] text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        {plan.cta}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* FAQ */}
-        <section id="faq" className="bg-white border-t border-slate-200">
-          <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-            <h2 className="text-2xl font-bold text-[#111D4A] text-center mb-10">
-              Frequently Asked Questions
-            </h2>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              {FAQS.map((faq) => (
-                <div key={faq.q} className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-                  <h3 className="font-bold text-slate-900 text-sm">{faq.q}</h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{faq.a}</p>
-                </div>
+        {/* AEO / GEO FAQ */}
+        <section id="faq" className="py-16 sm:py-24 bg-white">
+          <div className="mx-auto max-w-4xl px-4 sm:px-6 space-y-10">
+            <div className="text-center space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-[#E11D48]">
+                Frequently Asked Questions
+              </p>
+              <h2 className="text-3xl font-extrabold text-[#0F172A]">
+                Clear answers about FoodNex POS
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {FAQS.map((item) => (
+                <details
+                  key={item.q}
+                  className="group rounded-2xl border border-slate-200 bg-slate-50/50 p-5 open:bg-white open:shadow-sm transition-all"
+                >
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-4 font-bold text-slate-900">
+                    <span>{item.q}</span>
+                    <span className="text-slate-400 group-open:rotate-45 transition-transform text-xl leading-none">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-slate-600">{item.a}</p>
+                </details>
               ))}
+            </div>
+
+            {/* Bottom CTA Banner */}
+            <div className="rounded-3xl bg-gradient-to-r from-[#0F172A] to-[#111D4A] p-8 sm:p-10 text-white flex flex-col sm:flex-row items-center justify-between gap-6">
+              <div className="space-y-2 text-center sm:text-left">
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  <ShieldCheck className="h-4 w-4" />
+                  Ready in Minutes
+                </div>
+                <h3 className="text-2xl font-extrabold">
+                  Upgrade your restaurant counter with FoodNex today
+                </h3>
+                <p className="text-sm text-slate-300">
+                  Download the Windows setup or email us for a live guided walkthrough.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <Link
+                  href="/download/"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#E11D48] px-5 py-3 text-sm font-bold text-white hover:bg-[#BE123C] transition-colors"
+                >
+                  <Hotel className="h-4 w-4 hidden" />
+                  <Download className="h-4 w-4" />
+                  Download .EXE
+                </Link>
+              </div>
             </div>
           </div>
         </section>
