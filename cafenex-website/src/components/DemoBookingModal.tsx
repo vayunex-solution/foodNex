@@ -84,8 +84,8 @@ export function DemoBookingModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-lg rounded-3xl border border-blue-100 bg-white p-6 sm:p-8 shadow-2xl">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/65 p-3 sm:p-4 backdrop-blur-sm">
+      <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-blue-100 bg-white p-5 sm:p-7 shadow-2xl">
         <button
           type="button"
           onClick={() => setOpen(false)}
