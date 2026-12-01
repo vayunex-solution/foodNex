@@ -33,7 +33,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatDate } from '@/hooks/useFormatDate';
 
 interface MarketingContact {
-  id: number;
+  id: string;
   name: string;
   phone: string | null;
   email: string | null;
@@ -67,7 +67,7 @@ export default function MarketingPage() {
   const [loading, setLoading] = useState(true);
   const [segment, setSegment] = useState<SegmentFilter>('all');
   const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [composerOpen, setComposerOpen] = useState(false);
   const [campaignText, setCampaignText] = useState(
     'Hi {{name}}! Special offer for you today — show this message on your next visit for a surprise treat!',
@@ -109,7 +109,7 @@ export default function MarketingPage() {
     });
   }, [contacts, segment, search]);
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 

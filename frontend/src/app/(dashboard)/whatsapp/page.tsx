@@ -485,7 +485,7 @@ export default function WhatsAppPage() {
 
   const [qrGuests, setQrGuests] = useState<
     Array<{
-      id: number;
+      id: string;
       name: string;
       phone: string | null;
       email: string | null;

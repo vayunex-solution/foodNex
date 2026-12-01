@@ -10528,6 +10528,56 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 132,
+    name: 'repair_qr_guest_customer_ids_and_phones',
+    up: () => {
+      const nullIdCustomers = db
+        .prepare('SELECT rowid, phone FROM customers WHERE id IS NULL OR TRIM(id) = ""')
+        .all() as Array<{ rowid: number; phone: string | null }>;
+      for (const row of nullIdCustomers) {
+        const newId = `cust-${crypto.randomUUID()}`;
+        db.prepare('UPDATE customers SET id = ? WHERE rowid = ?').run(newId, row.rowid);
+        const rowidStr = String(row.rowid);
+        db.prepare('UPDATE orders SET customer_id = ? WHERE customer_id = ?').run(newId, rowidStr);
+        if (getTables(db).includes('bills')) {
+          db.prepare('UPDATE bills SET customer_id = ? WHERE customer_id = ?').run(newId, rowidStr);
+        }
+      }
+      // Clear any dangling numeric/missing customer_id on orders/bills so payments never fail
+      db.exec(`
+        UPDATE orders
+        SET customer_id = NULL
+        WHERE customer_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.id = orders.customer_id);
+      `);
+      if (getTables(db).includes('bills')) {
+        db.exec(`
+          UPDATE bills
+          SET customer_id = NULL
+          WHERE customer_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.id = bills.customer_id);
+        `);
+      }
+      // Normalize legacy 10-digit QR guest phones to E.164
+      const country =
+        (db.prepare("SELECT value FROM settings WHERE key = 'country'").get() as { value?: string } | undefined)
+          ?.value || 'IN';
+      const qrRows = db
+        .prepare("SELECT id, phone FROM customers WHERE qr_guest_source = 'qr_menu' AND phone IS NOT NULL")
+        .all() as Array<{ id: string; phone: string }>;
+      for (const r of qrRows) {
+        if (r.phone.startsWith('+')) continue;
+        const digits = r.phone.replace(/\D/g, '');
+        if (country === 'IN' && digits.length === 10) {
+          db.prepare("UPDATE customers SET phone = ?, country_code = COALESCE(country_code, 'IN') WHERE id = ?").run(
+            `+91${digits}`,
+            r.id,
+          );
+        }
+      }
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

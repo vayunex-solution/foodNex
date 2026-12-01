@@ -7,7 +7,7 @@ import * as whatsapp from '../services/whatsapp';
 const router = Router();
 
 interface AudienceRow {
-  id: number;
+  id: string;
   name: string;
   phone: string | null;
   email: string | null;
@@ -41,9 +41,9 @@ router.get(
            c.updated_at
          FROM customers c
          LEFT JOIN orders o ON o.customer_id = c.id
-         WHERE COALESCE(c.is_active, 1) = 1
+         WHERE COALESCE(c.is_active, 1) = 1 AND c.id IS NOT NULL
          GROUP BY c.id
-         ORDER BY c.updated_at DESC, c.id DESC
+         ORDER BY c.updated_at DESC, c.rowid DESC
          LIMIT 500`,
       )
       .all() as AudienceRow[];
@@ -66,7 +66,7 @@ router.post(
     const body = (req.body || {}) as { customer_ids?: unknown[]; message?: string };
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     const ids = Array.isArray(body.customer_ids)
-      ? body.customer_ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
+      ? Array.from(new Set(body.customer_ids.map((id) => String(id || '').trim()).filter(Boolean)))
       : [];
 
     if (!message) {
@@ -84,7 +84,7 @@ router.post(
     }
 
     const db = getDatabase();
-    const country = getSettingValue('tenant_country') || 'IN';
+    const country = getSettingValue('country') || getSettingValue('tenant_country') || 'IN';
     const placeholders = ids.map(() => '?').join(',');
     const rows = db
       .prepare(
@@ -92,7 +92,7 @@ router.post(
          FROM customers
          WHERE id IN (${placeholders}) AND phone IS NOT NULL AND TRIM(phone) != ''`,
       )
-      .all(...ids) as Array<{ id: number; name: string; phone: string; whatsapp_opt_in: number }>;
+      .all(...ids) as Array<{ id: string; name: string; phone: string; whatsapp_opt_in: number }>;
 
     const userId = (req as { user?: { userId?: string } }).user?.userId ?? null;
     let sent = 0;

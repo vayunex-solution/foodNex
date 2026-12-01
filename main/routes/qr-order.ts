@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import QRCode from 'qrcode';
+import { parsePhoneE164 } from '../lib/phone';
 import {
   attachEffectiveAddons,
   generateOrderNumber,
@@ -136,9 +138,13 @@ function loadRecentTerminalTableOrder(tableId: string) {
 export function upsertQrGuest(
   db: ReturnType<typeof getDatabase>,
   input: { name?: string; phone?: string; email?: string; whatsappOptIn?: boolean },
-): { id: number; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number } | null {
+): { id: string; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number } | null {
   const cleanName = typeof input.name === 'string' ? input.name.trim().slice(0, 80) : '';
-  const cleanPhone = typeof input.phone === 'string' ? input.phone.trim().slice(0, 30) : '';
+  const rawPhone = typeof input.phone === 'string' ? input.phone.trim().slice(0, 30) : '';
+  const country = getSettingValue('country') || getSettingValue('tenant_country') || 'IN';
+  const parsedPhone = rawPhone ? parsePhoneE164(rawPhone, country) : null;
+  const cleanPhone = parsedPhone?.e164 || rawPhone;
+  const countryCode = parsedPhone?.countryCode || country;
   const cleanEmail = typeof input.email === 'string' ? input.email.trim().toLowerCase().slice(0, 120) : '';
   if (!cleanPhone && !cleanEmail) return null;
 
@@ -146,16 +152,20 @@ export function upsertQrGuest(
   const ts = now();
 
   let existing:
-    | { id: number; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number }
+    | { id: string; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number }
     | undefined;
   if (cleanPhone) {
     existing = db
-      .prepare('SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE phone = ? LIMIT 1')
-      .get(cleanPhone) as typeof existing;
+      .prepare(
+        'SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE id IS NOT NULL AND (phone = ? OR phone = ?) LIMIT 1',
+      )
+      .get(cleanPhone, rawPhone) as typeof existing;
   }
   if (!existing && cleanEmail) {
     existing = db
-      .prepare('SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE LOWER(email) = LOWER(?) LIMIT 1')
+      .prepare(
+        'SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE id IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1',
+      )
       .get(cleanEmail) as typeof existing;
   }
 
@@ -166,9 +176,9 @@ export function upsertQrGuest(
     const nextOptIn = input.whatsappOptIn !== undefined ? optIn : existing.whatsapp_opt_in;
     db.prepare(
       `UPDATE customers
-       SET name = ?, phone = ?, email = ?, whatsapp_opt_in = ?, qr_guest_source = COALESCE(qr_guest_source, 'qr_menu'), updated_at = ?
+       SET name = ?, phone = ?, country_code = COALESCE(country_code, ?), email = ?, whatsapp_opt_in = ?, qr_guest_source = COALESCE(qr_guest_source, 'qr_menu'), updated_at = ?
        WHERE id = ?`,
-    ).run(nextName, nextPhone, nextEmail, nextOptIn, ts, existing.id);
+    ).run(nextName, nextPhone, countryCode, nextEmail, nextOptIn, ts, existing.id);
     return {
       id: existing.id,
       name: nextName,
@@ -179,14 +189,13 @@ export function upsertQrGuest(
   }
 
   const finalName = cleanName || 'QR Guest';
-  const info = db
-    .prepare(
-      `INSERT INTO customers (name, email, phone, whatsapp_opt_in, qr_guest_source, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'qr_menu', 1, ?, ?)`,
-    )
-    .run(finalName, cleanEmail || null, cleanPhone || null, optIn, ts, ts);
+  const newId = `cust-${randomUUID()}`;
+  db.prepare(
+    `INSERT INTO customers (id, name, email, phone, country_code, whatsapp_opt_in, qr_guest_source, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'qr_menu', 1, ?, ?)`,
+  ).run(newId, finalName, cleanEmail || null, cleanPhone || null, countryCode, optIn, ts, ts);
   return {
-    id: Number(info.lastInsertRowid),
+    id: newId,
     name: finalName,
     phone: cleanPhone || null,
     email: cleanEmail || null,
@@ -196,15 +205,21 @@ export function upsertQrGuest(
 
 function loadTableOrderHistory(tableId: string, guestPhone?: string, guestEmail?: string) {
   const db = getDatabase();
-  const cleanPhone = typeof guestPhone === 'string' ? guestPhone.trim() : '';
+  const rawPhone = typeof guestPhone === 'string' ? guestPhone.trim() : '';
+  const country = getSettingValue('country') || getSettingValue('tenant_country') || 'IN';
+  const cleanPhone = (rawPhone ? parsePhoneE164(rawPhone, country)?.e164 : null) || rawPhone;
   const cleanEmail = typeof guestEmail === 'string' ? guestEmail.trim().toLowerCase() : '';
-  const customerIds: number[] = [];
+  const customerIds: string[] = [];
   if (cleanPhone) {
-    const rows = db.prepare('SELECT id FROM customers WHERE phone = ?').all(cleanPhone) as Array<{ id: number }>;
+    const rows = db
+      .prepare('SELECT id FROM customers WHERE id IS NOT NULL AND (phone = ? OR phone = ?)')
+      .all(cleanPhone, rawPhone) as Array<{ id: string }>;
     for (const r of rows) customerIds.push(r.id);
   }
   if (cleanEmail) {
-    const rows = db.prepare('SELECT id FROM customers WHERE LOWER(email) = LOWER(?)').all(cleanEmail) as Array<{ id: number }>;
+    const rows = db
+      .prepare('SELECT id FROM customers WHERE id IS NOT NULL AND LOWER(email) = LOWER(?)')
+      .all(cleanEmail) as Array<{ id: string }>;
     for (const r of rows) {
       if (!customerIds.includes(r.id)) customerIds.push(r.id);
     }
