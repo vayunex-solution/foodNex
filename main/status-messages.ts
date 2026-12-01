@@ -12,14 +12,14 @@ export type StatusMessage = readonly [title: string, detail: string];
 type StatusTable = Record<StatusKey, StatusMessage>;
 
 const en: StatusTable = {
-  starting: ['Starting Flo', 'Getting everything ready…'],
+  starting: ['Starting FoodNex', 'Getting everything ready…'],
   checking: ['Checking your data', 'Verifying the database and keeping it healthy…'],
   backingUp: ['Backing up your data', 'Saving a safe copy before you start…'],
   services: ['Starting services', 'Almost there…'],
-  welcome: ['Welcome to Flo', 'Opening your workspace…'],
-  closing: ['Closing Flo', 'Saving your data. Please do not turn off the computer.'],
+  welcome: ['Welcome to FoodNex', 'Opening your workspace…'],
+  closing: ['Closing FoodNex', 'Saving your data. Please do not turn off the computer.'],
   shutdownBackup: ['Taking a backup', 'Please do not turn off the computer.'],
-  saved: ['All saved', 'Flo will close in a moment.'],
+  saved: ['All saved', 'FoodNex will close in a moment.'],
 };
 
 const TABLES: Record<string, StatusTable> = {

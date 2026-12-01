@@ -10533,7 +10533,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'repair_qr_guest_customer_ids_and_phones',
     up: () => {
       const nullIdCustomers = db
-        .prepare('SELECT rowid, phone FROM customers WHERE id IS NULL OR TRIM(id) = ""')
+        .prepare("SELECT rowid, phone FROM customers WHERE id IS NULL OR TRIM(id) = ''")
         .all() as Array<{ rowid: number; phone: string | null }>;
       for (const row of nullIdCustomers) {
         const newId = `cust-${crypto.randomUUID()}`;
