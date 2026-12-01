@@ -44,6 +44,7 @@ interface QrProduct {
   description: string | null;
   price: number;
   image_url: string | null;
+  dietary_tags?: string[] | string | null;
   track_inventory: number;
   stock_quantity: number;
   variants: QrVariant[];
@@ -132,6 +133,7 @@ function QrOrderContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [customizingProduct, setCustomizingProduct] = useState<QrProduct | null>(null);
@@ -221,18 +223,49 @@ function QrOrderContent() {
     return () => window.clearInterval(interval);
   }, [token, hasMenuLoaded, storeQuery]);
 
+  const getProductDiet = useCallback(
+    (p: QrProduct): 'veg' | 'nonveg' | null => {
+      let tags: string[] = [];
+      if (Array.isArray(p.dietary_tags)) {
+        tags = p.dietary_tags.map((t) => String(t).toLowerCase());
+      } else if (typeof p.dietary_tags === 'string' && p.dietary_tags.trim()) {
+        try {
+          const parsed = JSON.parse(p.dietary_tags);
+          if (Array.isArray(parsed)) tags = parsed.map((t) => String(t).toLowerCase());
+        } catch {
+          tags = [p.dietary_tags.toLowerCase()];
+        }
+      }
+      if (tags.some((t) => t.includes('non_veg') || t.includes('non-veg'))) return 'nonveg';
+      if (tags.some((t) => t === 'veg' || t === 'vegetarian')) return 'veg';
+      const catName = (
+        menu?.categories.find((c) => c.id === p.category_id)?.name || ''
+      ).toLowerCase();
+      if (catName.includes('non-veg') || catName.includes('non veg') || catName.includes('chicken') || catName.includes('mutton') || catName.includes('fish')) {
+        return 'nonveg';
+      }
+      if (catName.includes('vegetarian') || catName.includes('veg')) return 'veg';
+      return null;
+    },
+    [menu],
+  );
+
   const filteredProducts = useMemo(() => {
     if (!menu) return [];
     const q = searchQuery.trim().toLowerCase();
     return menu.products.filter((p) => {
       if (selectedCategory !== 'all' && p.category_id !== selectedCategory) return false;
+      if (dietFilter !== 'all') {
+        const d = getProductDiet(p);
+        if (d !== dietFilter) return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
         Boolean(p.description && p.description.toLowerCase().includes(q))
       );
     });
-  }, [menu, selectedCategory, searchQuery]);
+  }, [menu, selectedCategory, dietFilter, searchQuery, getProductDiet]);
 
   const currencySymbol = menu?.store.currency_symbol || '₹';
 
@@ -393,19 +426,31 @@ function QrOrderContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-28 text-slate-900">
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#0f172a] via-[#111D4A] to-[#1e3a8a] px-4 py-3.5 text-white shadow-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h1 className="truncate text-lg sm:text-xl font-extrabold tracking-tight text-white">
-              {menu.store.business_name}
-            </h1>
+    <div className="min-h-screen bg-slate-100/70 pb-28 text-slate-900">
+      <header className="bg-[#111D4A] px-4 pt-4 pb-5 text-white rounded-b-2xl shadow-md">
+        <div className="mx-auto flex max-w-3xl items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+              <h1 className="truncate text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-none">
+                {menu.store.business_name}
+              </h1>
+              <span className="rounded-full bg-[#2563EB] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                Live
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  menu.table.location_type === 'room'
+                    ? 'bg-blue-100 text-blue-900'
+                    : 'bg-amber-100 text-amber-900'
+                }`}
+              >
                 {menu.table.location_type === 'room'
                   ? `Room ${menu.table.number} · Room Service`
                   : `Table ${menu.table.number} · Dine-In`}
               </span>
+              <span className="text-xs text-slate-300">Powered by FoodNex</span>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -413,27 +458,27 @@ function QrOrderContent() {
               <button
                 type="button"
                 onClick={() => setHistoryOpen((o) => !o)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
                   historyOpen
                     ? 'border-white bg-white text-[#111D4A]'
-                    : 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+                    : 'border-[#23326B] bg-[#0B1437] text-white hover:bg-[#2563EB]'
                 }`}
               >
-                <Clock size={14} /> History ({menu.order_history.length})
+                <Clock size={13} /> History ({menu.order_history.length})
               </button>
             )}
             <button
               type="button"
               onClick={() => void loadMenu()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#23326B] bg-[#0B1437] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2563EB] transition-colors"
             >
-              <RefreshCw size={14} /> Refresh
+              <RefreshCw size={13} /> Refresh
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 p-4">
+      <main className="mx-auto max-w-3xl space-y-4 p-4">
         {/* Live Table Order Status + UPI Pay */}
         {menu.active_order && (
           <section className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
@@ -614,44 +659,46 @@ function QrOrderContent() {
           </section>
         )}
 
-        {/* Search & Highlighted Category Filter */}
-        <section className="sticky top-[68px] z-20 -mx-4 space-y-3 border-b border-slate-200/80 bg-slate-50/95 px-4 py-3 backdrop-blur-md">
+        {/* Sticky Search, Big Category Pills & Dietary Filter Dock */}
+        <section className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-slate-200 bg-white px-4 pt-3.5 pb-3 shadow-sm">
           <div className="relative">
-            <Search className="pointer-events-none absolute start-3.5 top-3.5 size-4 text-slate-400" />
+            <Search className="pointer-events-none absolute start-3.5 top-3 size-4 text-[#2563EB]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search dishes, noodles, coffee, desserts..."
-              className="w-full rounded-2xl border-2 border-slate-200 bg-white py-2.5 ps-10 pe-9 text-sm sm:text-base font-medium shadow-sm outline-none transition-colors focus:border-[#111D4A]"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 ps-10 pe-9 text-sm font-medium text-[#111D4A] placeholder:text-slate-400 outline-none transition-colors focus:border-[#2563EB] focus:bg-white"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute end-3 top-2.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-200"
+                className="absolute end-3 top-2.5 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-300"
                 aria-label="Clear search"
               >
                 ×
               </button>
             )}
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+
+          {/* Big Blinkit/Zepto Category Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all shadow-sm ${
+              className={`shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
                 selectedCategory === 'all'
-                  ? 'bg-[#111D4A] text-white ring-2 ring-[#111D4A]/20'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300'
+                  ? 'bg-[#2563EB] text-white shadow-md'
+                  : 'bg-[#EFF6FF] border border-slate-200 text-[#111D4A] hover:border-[#2563EB]'
               }`}
             >
               <span>All Menu</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
                   selectedCategory === 'all'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-100 text-slate-600'
+                    ? 'bg-white text-[#2563EB]'
+                    : 'bg-white text-[#111D4A] border border-slate-200'
                 }`}
               >
                 {menu.products.length}
@@ -665,16 +712,18 @@ function QrOrderContent() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all shadow-sm ${
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
                     active
-                      ? 'bg-[#111D4A] text-white ring-2 ring-[#111D4A]/20'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300'
+                      ? 'bg-[#2563EB] text-white shadow-md'
+                      : 'bg-[#EFF6FF] border border-slate-200 text-[#111D4A] hover:border-[#2563EB]'
                   }`}
                 >
                   <span>{cat.name}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
+                      active
+                        ? 'bg-white text-[#2563EB]'
+                        : 'bg-white text-[#111D4A] border border-slate-200'
                     }`}
                   >
                     {count}
@@ -683,9 +732,56 @@ function QrOrderContent() {
               );
             })}
           </div>
+
+          {/* Dietary Filter Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setDietFilter('all')}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                dietFilter === 'all'
+                  ? 'bg-[#111D4A] text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              All Dishes
+            </button>
+            <button
+              type="button"
+              onClick={() => setDietFilter('veg')}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                dietFilter === 'veg'
+                  ? 'border-emerald-700 bg-emerald-700 text-white'
+                  : 'border-emerald-600/50 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+              }`}
+            >
+              <span
+                className={`h-2.5 w-2.5 rounded-full ${
+                  dietFilter === 'veg' ? 'bg-white' : 'bg-emerald-600'
+                }`}
+              />
+              <span>Pure Veg</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDietFilter('nonveg')}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                dietFilter === 'nonveg'
+                  ? 'border-red-700 bg-red-700 text-white'
+                  : 'border-red-600/50 bg-red-50 text-red-900 hover:bg-red-100'
+              }`}
+            >
+              <span
+                className={`h-2.5 w-2.5 rounded-full ${
+                  dietFilter === 'nonveg' ? 'bg-white' : 'bg-red-600'
+                }`}
+              />
+              <span>Non-Veg</span>
+            </button>
+          </div>
         </section>
 
-        {/* Product Grid */}
+        {/* Blinkit / Zepto Dish Cards */}
         <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 pb-24">
           {filteredProducts.map((product) => {
             const outOfStock =
@@ -695,65 +791,91 @@ function QrOrderContent() {
             const primaryCartItem = matchingCartItems[0] || null;
             const categoryName =
               menu.categories.find((c) => c.id === product.category_id)?.name || '';
+            const diet = getProductDiet(product);
             return (
-              <div
+              <article
                 key={product.id}
-                className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-4 sm:p-5 shadow-sm transition-all hover:shadow-md ${
+                className={`flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm transition-all ${
                   qtyInCart > 0
-                    ? 'border-emerald-500 ring-2 ring-emerald-500/15'
-                    : 'border-slate-200/90'
+                    ? 'border-2 border-emerald-600'
+                    : 'border border-slate-200 hover:border-blue-300'
                 }`}
               >
-                <div className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      {categoryName && (
-                        <span className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                          {categoryName}
-                        </span>
-                      )}
-                      <h3 className="text-base sm:text-lg font-bold leading-snug text-slate-900">
-                        {product.name}
-                      </h3>
-                    </div>
-                    <span className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-base font-extrabold text-emerald-700">
-                      {currencySymbol}
-                      {Number(product.price).toFixed(2)}
-                    </span>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {diet && (
+                      <span
+                        className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border ${
+                          diet === 'veg' ? 'border-emerald-600' : 'border-red-600'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            diet === 'veg' ? 'bg-emerald-600' : 'bg-red-600'
+                          }`}
+                        />
+                      </span>
+                    )}
+                    {categoryName && (
+                      <span className="rounded-[5px] bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#1E3A8A]">
+                        {categoryName}
+                      </span>
+                    )}
                   </div>
+                  <h2 className="text-base font-bold leading-snug text-[#111D4A]">
+                    {product.name}
+                  </h2>
+                  <p className="text-lg font-extrabold text-[#111D4A] tabular-nums">
+                    {currencySymbol}
+                    {Number(product.price).toFixed(2)}
+                  </p>
                   {product.description && (
-                    <p className="text-xs sm:text-sm text-slate-500 line-clamp-2">
-                      {product.description}
-                    </p>
+                    <p className="text-xs text-slate-500 line-clamp-2">{product.description}</p>
                   )}
+                  {qtyInCart > 0 ? (
+                    <p className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                      <CheckCircle2 size={13} /> Added to cart
+                    </p>
+                  ) : product.variants.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => addProductQuickOrCustom(product)}
+                      className="text-left text-[11px] font-bold text-[#2563EB] hover:underline"
+                    >
+                      {product.variants.length} sizes available
+                    </button>
+                  ) : null}
                 </div>
-                <div className="mt-4 flex items-center justify-between pt-2 border-t border-slate-100">
-                  <span className="text-xs font-semibold text-emerald-700">
-                    {qtyInCart > 0
-                      ? '✓ Added to cart'
-                      : product.variants.length > 0
-                        ? `${product.variants.length} sizes available`
-                        : ''}
-                  </span>
+
+                <div className="shrink-0 flex flex-col items-center">
+                  {product.image_url && (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      className="mb-2 h-20 w-20 rounded-xl border border-slate-200 object-cover"
+                    />
+                  )}
                   {outOfStock ? (
-                    <span className="rounded-xl bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-slate-400">
+                    <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-400">
                       Out of stock
                     </span>
                   ) : qtyInCart > 0 && primaryCartItem && product.variants.length === 0 && product.addon_groups.length === 0 ? (
-                    <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-white shadow-sm">
+                    <div className="inline-flex items-center overflow-hidden rounded-lg bg-emerald-600 text-white shadow-md">
                       <button
                         type="button"
                         onClick={() => updateCartQty(primaryCartItem.key, -1)}
-                        className="rounded-md p-1 hover:bg-emerald-700"
+                        className="px-2.5 py-1.5 text-sm font-bold hover:bg-emerald-700"
                         aria-label="Decrease quantity"
                       >
                         <Minus size={14} />
                       </button>
-                      <span className="min-w-5 text-center text-sm font-extrabold">{qtyInCart}</span>
+                      <span className="px-2 font-mono text-xs font-bold tabular-nums">
+                        {qtyInCart}
+                      </span>
                       <button
                         type="button"
                         onClick={() => updateCartQty(primaryCartItem.key, 1)}
-                        className="rounded-md p-1 hover:bg-emerald-700"
+                        className="px-2.5 py-1.5 text-sm font-bold hover:bg-emerald-700"
                         aria-label="Increase quantity"
                       >
                         <Plus size={14} />
@@ -763,17 +885,17 @@ function QrOrderContent() {
                     <button
                       type="button"
                       onClick={() => addProductQuickOrCustom(product)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold shadow-sm transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-lg px-4 py-2 text-xs font-bold shadow-md transition-colors whitespace-nowrap ${
                         qtyInCart > 0
                           ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          : 'bg-[#111D4A] text-white hover:bg-[#1e3a8a]'
+                          : 'bg-[#111D4A] text-white hover:bg-[#2563EB]'
                       }`}
                     >
-                      <Plus size={15} /> {qtyInCart > 0 ? `Added (${qtyInCart})` : 'ADD'}
+                      <Plus size={14} /> {qtyInCart > 0 ? `Added (${qtyInCart})` : 'ADD'}
                     </button>
                   )}
                 </div>
-              </div>
+              </article>
             );
           })}
           {filteredProducts.length === 0 && (
