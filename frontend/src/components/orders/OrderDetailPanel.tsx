@@ -38,6 +38,7 @@ import {
   ClipboardList,
   Bike,
   Pencil,
+  ChefHat,
   Tag,
   CheckCircle2,
 } from 'lucide-react';
@@ -99,6 +100,7 @@ export interface OrderDetailPanelProps {
   generatingBillId: number | null;
   printingBillId: number | null;
   printingSlipOrderId?: number | null;
+  printingKotOrderId?: number | null;
   sendingWaOrderId: number | null;
   cancellingOrderId: number | null;
   convertingOrderId: number | null;
@@ -117,6 +119,7 @@ export interface OrderDetailPanelProps {
   onPrint: (billId: number) => void;
   onPrintOrder?: (order: Order) => void;
   onPrintDeliverySlip?: (order: Order) => void;
+  onPrintKot?: (order: Order) => void;
   onSendWhatsApp: (order: Order) => void;
   onLinkCustomer: (orderId: number) => void;
   onCancelLinkCustomer?: () => void;
@@ -160,6 +163,7 @@ function OrderDetailContent({
   generatingBillId,
   printingBillId,
   printingSlipOrderId,
+  printingKotOrderId,
   sendingWaOrderId,
   cancellingOrderId,
   convertingOrderId,
@@ -177,6 +181,7 @@ function OrderDetailContent({
   onPrint,
   onPrintOrder,
   onPrintDeliverySlip,
+  onPrintKot,
   onSendWhatsApp,
   onLinkCustomer,
   onCancelLinkCustomer,
@@ -983,6 +988,21 @@ function OrderDetailContent({
                 {printCount > 0 ? tCommon('reprint') : tCommon('print')}
               </Button>
             )}
+            {onPrintKot && (
+              <Button
+                variant="outline"
+                onClick={() => onPrintKot(order)}
+                disabled={printingKotOrderId === order.id}
+                className="flex-1 h-10 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40 font-semibold text-xs"
+              >
+                {printingKotOrderId === order.id ? (
+                  <Loader2 size={15} className="animate-spin me-1.5" />
+                ) : (
+                  <ChefHat size={15} className="me-1.5" />
+                )}
+                Print KOT
+              </Button>
+            )}
             {canSendWhatsAppReceipt ? (
               <Button
                 variant="outline"
@@ -1068,6 +1088,21 @@ function OrderDetailContent({
               >
                 <Plus size={15} className="me-1.5" />
                 {tOrders('addItem')}
+              </Button>
+            )}
+            {onPrintKot && (
+              <Button
+                variant="outline"
+                onClick={() => onPrintKot(order)}
+                disabled={printingKotOrderId === order.id}
+                className="flex-1 h-10 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40 font-semibold text-xs"
+              >
+                {printingKotOrderId === order.id ? (
+                  <Loader2 size={15} className="animate-spin me-1.5" />
+                ) : (
+                  <ChefHat size={15} className="me-1.5" />
+                )}
+                Print KOT
               </Button>
             )}
             {canRefund && hasEligibleRefund && (

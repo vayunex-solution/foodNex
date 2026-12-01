@@ -316,6 +316,7 @@ export default function OrdersPage() {
   const [generatingBill, setGeneratingBill] = useState<number | null>(null);
   const [printingBillId, setPrintingBillId] = useState<number | null>(null);
   const [printingSlipOrderId, setPrintingSlipOrderId] = useState<number | null>(null);
+  const [printingKotOrderId, setPrintingKotOrderId] = useState<number | null>(null);
   const [sendingWaOrderId, setSendingWaOrderId] = useState<number | null>(null);
   const [confirmPrintBillId, setConfirmPrintBillId] = useState<number | null>(null);
 
@@ -1639,6 +1640,26 @@ export default function OrdersPage() {
     }
   };
 
+  const handlePrintKot = async (order: Order) => {
+    setPrintingKotOrderId(order.id);
+    try {
+      const warnings = await printKot(order);
+      showPrintWarningsToast(warnings);
+      toast.success(`KOT printed (#${order.order_number})`);
+    } catch (err) {
+      const detail = extractPrinterErrorMessage(err);
+      toast.error(
+        formatReceiptErrorToast(
+          detail,
+          tOrders('printReceiptFailed'),
+          extractPrintErrorToastOptions(err),
+        ),
+      );
+    } finally {
+      setPrintingKotOrderId(null);
+    }
+  };
+
   const handleDownloadPrintPreview = async (billId: number) => {
     setPreviewingBillId(billId);
     try {
@@ -2472,6 +2493,7 @@ export default function OrdersPage() {
               generatingBillId={generatingBill}
               printingBillId={printingBillId}
               printingSlipOrderId={printingSlipOrderId}
+              printingKotOrderId={printingKotOrderId}
               sendingWaOrderId={sendingWaOrderId}
               cancellingOrderId={cancellingOrderId}
               convertingOrderId={convertingOrderId}
@@ -2506,6 +2528,7 @@ export default function OrdersPage() {
                 tenantCan(currentTenant, 'bills.generate') ? handlePrintOrder : undefined
               }
               onPrintDeliverySlip={handlePrintDeliverySlip}
+              onPrintKot={handlePrintKot}
               onSendWhatsApp={handleSendViaFlo}
               onLinkCustomer={(orderId) => {
                 setLinkCustomerOrderId(orderId);
