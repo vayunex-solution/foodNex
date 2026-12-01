@@ -10559,21 +10559,50 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
             AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.id = bills.customer_id);
         `);
       }
-      // Normalize legacy 10-digit QR guest phones to E.164
+      // Normalize legacy 10-digit QR guest phones to E.164 (merging if target E.164 already exists)
       const country =
         (db.prepare("SELECT value FROM settings WHERE key = 'country'").get() as { value?: string } | undefined)
           ?.value || 'IN';
       const qrRows = db
-        .prepare("SELECT id, phone FROM customers WHERE qr_guest_source = 'qr_menu' AND phone IS NOT NULL")
-        .all() as Array<{ id: string; phone: string }>;
+        .prepare(
+          "SELECT id, name, email, phone, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE qr_guest_source = 'qr_menu' AND phone IS NOT NULL",
+        )
+        .all() as Array<{
+        id: string;
+        name: string;
+        email: string | null;
+        phone: string;
+        whatsapp_opt_in: number;
+      }>;
       for (const r of qrRows) {
         if (r.phone.startsWith('+')) continue;
         const digits = r.phone.replace(/\D/g, '');
         if (country === 'IN' && digits.length === 10) {
-          db.prepare("UPDATE customers SET phone = ?, country_code = COALESCE(country_code, 'IN') WHERE id = ?").run(
-            `+91${digits}`,
-            r.id,
-          );
+          const e164 = `+91${digits}`;
+          const dup = db
+            .prepare('SELECT id, name, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE (phone = ? OR phone_digits = ?) AND id != ? LIMIT 1')
+            .get(e164, e164.replace(/\D/g, ''), r.id) as
+            | { id: string; name: string; email: string | null; whatsapp_opt_in: number }
+            | undefined;
+          if (dup) {
+            const mergedName =
+              dup.name && dup.name !== 'Walk-in Customer' ? dup.name : r.name;
+            const mergedEmail = dup.email || r.email;
+            const mergedOptIn = Math.max(dup.whatsapp_opt_in || 0, r.whatsapp_opt_in || 0);
+            db.prepare(
+              "UPDATE customers SET name = ?, email = ?, whatsapp_opt_in = ?, qr_guest_source = COALESCE(qr_guest_source, 'qr_menu'), updated_at = datetime('now') WHERE id = ?",
+            ).run(mergedName, mergedEmail, mergedOptIn, dup.id);
+            db.prepare('UPDATE orders SET customer_id = ? WHERE customer_id = ?').run(dup.id, r.id);
+            if (getTables(db).includes('bills')) {
+              db.prepare('UPDATE bills SET customer_id = ? WHERE customer_id = ?').run(dup.id, r.id);
+            }
+            db.prepare('DELETE FROM customers WHERE id = ?').run(r.id);
+          } else {
+            db.prepare("UPDATE customers SET phone = ?, country_code = COALESCE(country_code, 'IN') WHERE id = ?").run(
+              e164,
+              r.id,
+            );
+          }
         }
       }
     },

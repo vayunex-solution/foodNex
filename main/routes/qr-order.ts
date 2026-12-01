@@ -154,12 +154,13 @@ export function upsertQrGuest(
   let existing:
     | { id: string; name: string; phone: string | null; email: string | null; whatsapp_opt_in: number }
     | undefined;
+  const cleanDigits = cleanPhone.replace(/\D/g, '');
   if (cleanPhone) {
     existing = db
       .prepare(
-        'SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE id IS NOT NULL AND (phone = ? OR phone = ?) LIMIT 1',
+        'SELECT id, name, phone, email, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in FROM customers WHERE id IS NOT NULL AND (phone = ? OR phone = ? OR (phone_digits IS NOT NULL AND phone_digits = ?)) LIMIT 1',
       )
-      .get(cleanPhone, rawPhone) as typeof existing;
+      .get(cleanPhone, rawPhone, cleanDigits) as typeof existing;
   }
   if (!existing && cleanEmail) {
     existing = db
