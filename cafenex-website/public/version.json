@@ -4,9 +4,9 @@
   "download_url": "https://foodnex.vayunexsolution.com/download/",
   "installer_url": "https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe",
   "changelog": [
-    "FoodNex Rebrand & New App Icons across Desktop, Web & QR Menu",
-    "Rooms QR Ordering + Category-wise Room Menu Markup (+₹)",
-    "AI Menu Import (PDF / Photo → ChatGPT JSON) in Products",
-    "Direct WhatsApp Bill + Save All Table & Room QRs as PDF"
+    "QR Menu Google Sign-In + WhatsApp Number Checkout & Order History",
+    "New Marketing & Guest Audience Section (WhatsApp Campaigns, Email Copy & CSV Export)",
+    "WhatsApp Panel QR Guests & Opt-Ins Tab + Blinkit-Style QR Menu UI",
+    "Rooms QR Ordering, AI Menu JSON Import & Direct WhatsApp Bills"
   ]
 }

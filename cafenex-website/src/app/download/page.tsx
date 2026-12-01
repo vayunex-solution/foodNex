@@ -55,7 +55,11 @@ export default function DownloadPage() {
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-slate-700 pt-1">
             <li className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>FoodNex Rebrand &amp; New App Icons across Desktop, Web &amp; QR Menu</span>
+              <span>QR Menu Google Sign-In + WhatsApp Number Checkout &amp; History</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>New Marketing &amp; Guest Audience Section (WhatsApp + Email + CSV)</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
