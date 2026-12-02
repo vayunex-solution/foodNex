@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { asyncHandler } from '../middleware/async-handler';
@@ -9,6 +10,48 @@ import * as QRCode from 'qrcode';
 import { parsePhoneE164 } from '../lib/phone';
 
 const router = Router();
+const INBOX_UNLOCK_TTL_MS = 90_000;
+const inboxUnlockTokens = new Map<string, number>();
+
+function hashInboxPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyInboxPassword(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, hex] = parts;
+  if (!salt || !hex) return false;
+  const expected = Buffer.from(hex, 'hex');
+  const actual = scryptSync(password, salt, 32);
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
+}
+
+function issueInboxUnlockToken(): string {
+  const nowMs = Date.now();
+  for (const [k, exp] of inboxUnlockTokens) {
+    if (exp <= nowMs) inboxUnlockTokens.delete(k);
+  }
+  const token = randomBytes(24).toString('hex');
+  inboxUnlockTokens.set(token, nowMs + INBOX_UNLOCK_TTL_MS);
+  return token;
+}
+
+function isValidInboxUnlockToken(req: Request): boolean {
+  const raw = req.headers['x-whatsapp-inbox-token'];
+  const token = typeof raw === 'string' ? raw.trim() : '';
+  if (!token) return false;
+  const exp = inboxUnlockTokens.get(token);
+  if (!exp || exp <= Date.now()) {
+    inboxUnlockTokens.delete(token);
+    return false;
+  }
+  inboxUnlockTokens.set(token, Date.now() + INBOX_UNLOCK_TTL_MS);
+  return true;
+}
 
 function parsePaginationParam(value: unknown, fallback: number, max?: number): number | null {
   if (value === undefined) return fallback;
@@ -449,7 +492,57 @@ router.get('/messages', requirePermission('whatsapp.use'), (req: Request, res: R
   });
 });
 
+router.get('/inbox-lock/status', requirePermission('whatsapp.use'), (_req: Request, res: Response) => {
+  const hash = getSettingValue('whatsapp_inbox_lock_hash');
+  res.json({ configured: Boolean(hash && hash.trim()) });
+});
+
+router.post('/inbox-lock/set', requirePermission('whatsapp.manage'), (req: Request, res: Response) => {
+  const body = (req.body || {}) as { password?: string; currentPassword?: string };
+  const nextPassword = typeof body.password === 'string' ? body.password.trim() : '';
+  if (nextPassword.length < 4) {
+    return res.status(400).json({ error: 'Inbox password must be at least 4 characters' });
+  }
+  const existingHash = (getSettingValue('whatsapp_inbox_lock_hash') || '').trim();
+  if (existingHash) {
+    const current = typeof body.currentPassword === 'string' ? body.currentPassword.trim() : '';
+    if (!current || !verifyInboxPassword(current, existingHash)) {
+      return res.status(401).json({ error: 'Current inbox password is incorrect' });
+    }
+  }
+  upsertSettings({ whatsapp_inbox_lock_hash: hashInboxPassword(nextPassword) });
+  inboxUnlockTokens.clear();
+  const unlockToken = issueInboxUnlockToken();
+  res.json({ ok: true, configured: true, unlockToken });
+});
+
+router.post('/inbox-lock/verify', requirePermission('whatsapp.use'), (req: Request, res: Response) => {
+  const body = (req.body || {}) as { password?: string };
+  const password = typeof body.password === 'string' ? body.password.trim() : '';
+  const existingHash = (getSettingValue('whatsapp_inbox_lock_hash') || '').trim();
+  if (!existingHash) {
+    return res.status(400).json({ error: 'Inbox password is not set yet' });
+  }
+  if (!password || !verifyInboxPassword(password, existingHash)) {
+    return res.status(401).json({ error: 'Incorrect Inbox password' });
+  }
+  const unlockToken = issueInboxUnlockToken();
+  res.json({ ok: true, unlockToken });
+});
+
+router.post('/inbox-lock/lock', requirePermission('whatsapp.use'), (req: Request, res: Response) => {
+  const raw = req.headers['x-whatsapp-inbox-token'];
+  if (typeof raw === 'string' && raw.trim()) {
+    inboxUnlockTokens.delete(raw.trim());
+  }
+  res.json({ ok: true });
+});
+
 router.get('/inbox', requirePermission('whatsapp.manage'), (req: Request, res: Response) => {
+  const existingHash = (getSettingValue('whatsapp_inbox_lock_hash') || '').trim();
+  if (existingHash && !isValidInboxUnlockToken(req)) {
+    return res.status(423).json({ error: 'Inbox is locked', locked: true });
+  }
   const limitValue = parsePaginationParam(req.query.limit, 50, 200);
   const offset = parsePaginationParam(req.query.offset, 0);
   if (limitValue === null || limitValue < 1) {

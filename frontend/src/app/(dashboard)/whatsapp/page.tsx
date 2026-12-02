@@ -33,6 +33,8 @@ import {
   Radio,
   RotateCcw,
   Users,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -393,15 +395,61 @@ export default function WhatsAppPage() {
     }
   }, []);
 
-  const refreshInbox = useCallback(async () => {
+  const [inboxLockConfigured, setInboxLockConfigured] = useState<boolean | null>(null);
+  const [inboxUnlockToken, setInboxUnlockToken] = useState<string | null>(null);
+  const [inboxLockSecondsLeft, setInboxLockSecondsLeft] = useState<number>(0);
+  const [inboxPasswordInput, setInboxPasswordInput] = useState('');
+  const [inboxNewPassword, setInboxNewPassword] = useState('');
+  const [inboxConfirmPassword, setInboxConfirmPassword] = useState('');
+  const [inboxCurrentPassword, setInboxCurrentPassword] = useState('');
+  const [inboxChangeMode, setInboxChangeMode] = useState(false);
+  const [inboxLockBusy, setInboxLockBusy] = useState(false);
+  const [inboxLockError, setInboxLockError] = useState<string | null>(null);
+
+  const lockInboxNow = useCallback((tokenToRevoke?: string | null) => {
+    if (tokenToRevoke) {
+      void api
+        .post('/whatsapp/inbox-lock/lock', {}, { headers: { 'x-whatsapp-inbox-token': tokenToRevoke } })
+        .catch(() => {});
+    }
+    setInboxUnlockToken(null);
+    setInboxLockSecondsLeft(0);
+    setInboxPasswordInput('');
+    setInbox([]);
+  }, []);
+
+  const refreshInboxLockStatus = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const { data } = await api.get('/whatsapp/inbox', { params: { limit: 100 } });
-      setInbox(data.messages ?? []);
+      const { data } = await api.get('/whatsapp/inbox-lock/status');
+      setInboxLockConfigured(Boolean(data?.configured));
     } catch {
       /* ignore */
     }
   }, [isAdmin]);
+
+  const refreshInbox = useCallback(
+    async (overrideToken?: string | null) => {
+      if (!isAdmin) return;
+      const token = overrideToken ?? inboxUnlockToken;
+      if (!token) return;
+      try {
+        const { data } = await api.get('/whatsapp/inbox', {
+          params: { limit: 100 },
+          headers: { 'x-whatsapp-inbox-token': token },
+        });
+        setInbox(data.messages ?? []);
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 423) {
+          setInboxUnlockToken(null);
+          setInboxLockSecondsLeft(0);
+          setInbox([]);
+        }
+      }
+    },
+    [isAdmin, inboxUnlockToken],
+  );
 
   const refreshBlocklist = useCallback(async () => {
     if (!isAdmin) return;
@@ -506,6 +554,107 @@ export default function WhatsAppPage() {
       setQrGuestsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (effectiveTab !== 'inbox') {
+      const t = window.setTimeout(() => {
+        if (inboxUnlockToken) lockInboxNow(inboxUnlockToken);
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+    const t = window.setTimeout(() => {
+      void refreshInboxLockStatus();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [effectiveTab, inboxUnlockToken, lockInboxNow, refreshInboxLockStatus]);
+
+  useEffect(() => {
+    if (!inboxUnlockToken) return;
+    const interval = window.setInterval(() => {
+      setInboxLockSecondsLeft((prev) => {
+        if (prev <= 1) {
+          lockInboxNow(inboxUnlockToken);
+          toast('Inbox auto-locked for privacy');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    const onVisibility = () => {
+      if (document.hidden) lockInboxNow(inboxUnlockToken);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [inboxUnlockToken, lockInboxNow]);
+
+  const handleUnlockInbox = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inboxPasswordInput.trim()) {
+      setInboxLockError('Please enter your Inbox password');
+      return;
+    }
+    setInboxLockBusy(true);
+    setInboxLockError(null);
+    try {
+      const { data } = await api.post('/whatsapp/inbox-lock/verify', {
+        password: inboxPasswordInput.trim(),
+      });
+      if (data?.unlockToken) {
+        setInboxUnlockToken(data.unlockToken);
+        setInboxLockSecondsLeft(60);
+        setInboxPasswordInput('');
+        await refreshInbox(data.unlockToken);
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Incorrect password';
+      setInboxLockError(msg);
+    } finally {
+      setInboxLockBusy(false);
+    }
+  };
+
+  const handleSetInboxPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inboxNewPassword.trim().length < 4) {
+      setInboxLockError('Password must be at least 4 characters');
+      return;
+    }
+    if (inboxNewPassword.trim() !== inboxConfirmPassword.trim()) {
+      setInboxLockError('Passwords do not match');
+      return;
+    }
+    setInboxLockBusy(true);
+    setInboxLockError(null);
+    try {
+      const { data } = await api.post('/whatsapp/inbox-lock/set', {
+        password: inboxNewPassword.trim(),
+        ...(inboxLockConfigured ? { currentPassword: inboxCurrentPassword.trim() } : {}),
+      });
+      setInboxLockConfigured(true);
+      setInboxChangeMode(false);
+      setInboxNewPassword('');
+      setInboxConfirmPassword('');
+      setInboxCurrentPassword('');
+      toast.success('Inbox password saved');
+      if (data?.unlockToken) {
+        setInboxUnlockToken(data.unlockToken);
+        setInboxLockSecondsLeft(60);
+        await refreshInbox(data.unlockToken);
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Could not save Inbox password';
+      setInboxLockError(msg);
+    } finally {
+      setInboxLockBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (effectiveTab !== 'qr-guests') return;
@@ -1349,13 +1498,149 @@ export default function WhatsAppPage() {
 
           {isAdmin && (
             <TabsContent value="inbox" className="space-y-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{tInbox('title')}</CardTitle>
-                  <CardDescription>{tInbox('description')}</CardDescription>
+              <Card
+                onMouseMove={() => {
+                  if (inboxUnlockToken) setInboxLockSecondsLeft(60);
+                }}
+                onKeyDown={() => {
+                  if (inboxUnlockToken) setInboxLockSecondsLeft(60);
+                }}
+              >
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      {inboxUnlockToken ? (
+                        <Unlock className="size-4 text-emerald-600" />
+                      ) : (
+                        <Lock className="size-4 text-amber-600" />
+                      )}
+                      {tInbox('title')}
+                    </CardTitle>
+                    <CardDescription>{tInbox('description')}</CardDescription>
+                  </div>
+                  {inboxUnlockToken && (
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="font-mono text-xs">
+                        Auto-locks in {inboxLockSecondsLeft}s
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setInboxChangeMode((v) => !v);
+                          setInboxLockError(null);
+                        }}
+                      >
+                        <KeyRound className="size-3.5 mr-1" /> Change Password
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => lockInboxNow(inboxUnlockToken)}
+                      >
+                        <Lock className="size-3.5 mr-1" /> Lock Now
+                      </Button>
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
-                  {inbox.length === 0 ? (
+                  {inboxLockConfigured === false || inboxChangeMode ? (
+                    <form
+                      onSubmit={handleSetInboxPassword}
+                      className="mx-auto max-w-sm space-y-3 py-6"
+                    >
+                      <div className="text-center space-y-1">
+                        <Lock className="mx-auto size-8 text-primary" />
+                        <h3 className="text-base font-semibold">
+                          {inboxLockConfigured
+                            ? 'Change Inbox Password'
+                            : 'Set Password to Protect Inbox'}
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          Inbox will ask for this password every time and auto-lock after 60s of inactivity.
+                        </p>
+                      </div>
+                      {inboxLockConfigured && (
+                        <Input
+                          type="password"
+                          required
+                          value={inboxCurrentPassword}
+                          onChange={(e) => setInboxCurrentPassword(e.target.value)}
+                          placeholder="Current Inbox Password"
+                        />
+                      )}
+                      <Input
+                        type="password"
+                        required
+                        minLength={4}
+                        value={inboxNewPassword}
+                        onChange={(e) => setInboxNewPassword(e.target.value)}
+                        placeholder="New Inbox Password (min 4 chars)"
+                      />
+                      <Input
+                        type="password"
+                        required
+                        minLength={4}
+                        value={inboxConfirmPassword}
+                        onChange={(e) => setInboxConfirmPassword(e.target.value)}
+                        placeholder="Confirm New Password"
+                      />
+                      {inboxLockError && (
+                        <p className="text-xs font-medium text-destructive">{inboxLockError}</p>
+                      )}
+                      <div className="flex gap-2">
+                        {inboxChangeMode && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={() => {
+                              setInboxChangeMode(false);
+                              setInboxLockError(null);
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                        <Button type="submit" className="flex-1" disabled={inboxLockBusy}>
+                          {inboxLockBusy && <Loader2 className="size-4 animate-spin mr-1" />}
+                          Save &amp; Unlock
+                        </Button>
+                      </div>
+                    </form>
+                  ) : !inboxUnlockToken ? (
+                    <form
+                      onSubmit={handleUnlockInbox}
+                      className="mx-auto max-w-sm space-y-3 py-8 text-center"
+                    >
+                      <Lock className="mx-auto size-9 text-amber-600" />
+                      <div>
+                        <h3 className="text-base font-semibold">WhatsApp Inbox is Locked</h3>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Enter your Inbox password to view incoming messages. Auto-locks after 60 seconds.
+                        </p>
+                      </div>
+                      <Input
+                        type="password"
+                        required
+                        autoFocus
+                        value={inboxPasswordInput}
+                        onChange={(e) => setInboxPasswordInput(e.target.value)}
+                        placeholder="Enter Inbox password"
+                      />
+                      {inboxLockError && (
+                        <p className="text-xs font-medium text-destructive">{inboxLockError}</p>
+                      )}
+                      <Button type="submit" className="w-full" disabled={inboxLockBusy}>
+                        {inboxLockBusy ? (
+                          <Loader2 className="size-4 animate-spin mr-1" />
+                        ) : (
+                          <Unlock className="size-4 mr-1" />
+                        )}
+                        Unlock Inbox
+                      </Button>
+                    </form>
+                  ) : inbox.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-10 text-center text-sm text-muted-foreground">
                       <Inbox className="size-8 mb-2 opacity-40" />
                       <p className="font-medium text-foreground">{tInbox('empty')}</p>
