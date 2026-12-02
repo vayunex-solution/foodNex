@@ -119,6 +119,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     days_remaining: number | null;
     machine_id?: string;
     license_key?: string;
+    features?: Record<string, boolean> | null;
   } | null>(null);
   const [licenseInput, setLicenseInput] = useState('');
   const [activatingLicense, setActivatingLicense] = useState(false);
@@ -404,6 +405,36 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           <p className="text-center text-[11px] text-slate-400">
             Need a license? Contact Vayunex Solution (foodnex.vayunexsolution.com)
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  const isFeatureLocked = (() => {
+    const f = licenseState?.features;
+    if (!f) return false;
+    if (pathname.startsWith('/whatsapp') && f.whatsapp === false) return true;
+    if (pathname.startsWith('/marketing') && f.marketing === false) return true;
+    if (pathname.startsWith('/inventory') && f.inventory === false) return true;
+    if (pathname.startsWith('/kds') && f.kds === false) return true;
+    return false;
+  })();
+
+  if (isFeatureLocked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-lg space-y-3">
+          <h2 className="text-lg font-bold text-slate-900">Module Locked in Current Plan</h2>
+          <p className="text-xs text-slate-600">
+            Your current plan (<strong>{String(licenseState?.license_plan || 'starter').toUpperCase()}</strong>) does not include this module. Upgrade via Vayunex Super Admin to unlock it.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.replace(getLandingPage(currentTenant))}
+            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Back to POS
+          </button>
         </div>
       </div>
     );

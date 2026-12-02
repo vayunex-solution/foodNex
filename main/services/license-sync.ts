@@ -68,6 +68,16 @@ export function getCachedLicenseState() {
     }
   }
 
+  let parsedFeatures: Record<string, boolean> | null = null;
+  const rawFeatures = getSettingValue('license_features') || '';
+  if (rawFeatures) {
+    try {
+      parsedFeatures = JSON.parse(rawFeatures) as Record<string, boolean>;
+    } catch {
+      parsedFeatures = null;
+    }
+  }
+
   return {
     license_server_url: serverUrl,
     license_key: licenseKey,
@@ -76,6 +86,7 @@ export function getCachedLicenseState() {
     license_expires_at: expiresAt,
     days_remaining: daysRemaining,
     machine_id: getMachineId(),
+    features: parsedFeatures,
     license_last_checked_at: getSettingValue('license_last_checked_at') || '',
   };
 }
@@ -132,12 +143,14 @@ export async function startSevenDayTrialIfUnconfigured(input: {
         plan?: string;
         status?: string;
         expires_at?: string;
+        features?: Record<string, boolean>;
       };
     };
     if (data?.cafe?.license_key) {
       upsertSetting('license_key', data.cafe.license_key);
       if (data.cafe.plan) upsertSetting('license_plan', data.cafe.plan);
       if (data.cafe.status) upsertSetting('license_status', data.cafe.status);
+      if (data.cafe.features) upsertSetting('license_features', JSON.stringify(data.cafe.features));
       if (data.cafe.expires_at) {
         upsertSetting('license_expires_at', data.cafe.expires_at);
         upsertSetting('trial_expires_at', data.cafe.expires_at);
@@ -215,6 +228,7 @@ export async function verifyAndSyncLicense(overrides?: {
       valid?: boolean;
       status?: string;
       plan?: string;
+      features?: Record<string, boolean>;
       expires_at?: string;
       store_id?: string;
       sync_secret?: string;
@@ -224,6 +238,7 @@ export async function verifyAndSyncLicense(overrides?: {
     const status = data.status || (res.ok ? 'active' : 'invalid');
     upsertSetting('license_status', status);
     if (data.plan) upsertSetting('license_plan', data.plan);
+    if (data.features) upsertSetting('license_features', JSON.stringify(data.features));
     if (data.expires_at) upsertSetting('license_expires_at', data.expires_at);
     upsertSetting('license_last_checked_at', now());
 

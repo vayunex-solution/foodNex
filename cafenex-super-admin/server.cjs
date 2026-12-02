@@ -972,6 +972,7 @@ app.post('/api/public/trial/start', async (req, res) => {
         plan: record.plan,
         status: record.status,
         expires_at: record.expires_at,
+        features: trialPlan.features || {},
       },
     });
   } catch (err) {

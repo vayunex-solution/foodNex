@@ -223,6 +223,17 @@ export default function AppSidebar() {
   };
   const tSettings = useTranslations('settings');
   const { mode: themeMode, cycle: cycleThemeMode } = useThemeModeToggle();
+  const [licenseFeatures, setLicenseFeatures] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    api
+      .get('/license/status')
+      .then((res) => {
+        if (res.data?.features && typeof res.data.features === 'object') {
+          setLicenseFeatures(res.data.features);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const themeModeIcon = themeMode === 'light' ? Sun : themeMode === 'dark' ? Moon : Monitor;
   const themeModeLabel =
     themeMode === 'light'
@@ -239,6 +250,12 @@ export default function AppSidebar() {
     if (item.href === '/settings?tab=kds' && !kdsEnabled) return false;
     // WhatsApp integration not enabled on this tenant → hide the nav entry.
     if (item.href === '/whatsapp' && !whatsappEnabled) return false;
+    if (licenseFeatures) {
+      if (item.href === '/whatsapp' && licenseFeatures.whatsapp === false) return false;
+      if (item.href === '/marketing' && licenseFeatures.marketing === false) return false;
+      if (item.href === '/inventory' && licenseFeatures.inventory === false) return false;
+      if (item.href === '/kds' && licenseFeatures.kds === false) return false;
+    }
     const permitted =
       item.href === '/staff'
         ? tenantCan(currentTenant, 'staff.view') || tenantCan(currentTenant, 'authorization.manage')
