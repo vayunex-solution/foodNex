@@ -1,57 +1,55 @@
 1:"$Sreact.fragment"
-3:"/_next/static/chunks/0d643q1j1_qzx.js"
-4:I[67198,["$3"],"default"]
-5:I[40735,["$3"],"default"]
-c:"/_next/static/chunks/1o5wuag_eq_74.js"
-d:I[60286,["$3","$c"],"Navbar"]
+3:I[7121,[],""]
+4:I[4581,[],""]
+b:"static/chunks/647-efa7a1145dc755b6.js"
+c:"static/chunks/90-a30105024e23580c.js"
+d:"static/chunks/app/privacy-policy/page-0f3e596c944a2af1.js"
+e:I[8372,["647","$b","90","$c","902","$d"],"Navbar"]
 13:"ViewportBoundary"
-14:I[8618,["$3"],"$13"]
+14:I[484,[],"$13"]
 15:"MetadataBoundary"
-16:I[8618,["$3"],"$15"]
+16:I[484,[],"$15"]
 17:"$Sreact.suspense"
-:HL["/_next/static/chunks/0gr2fg6aowq_i.css","style"]
-2:T66d,{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://foodnex.vayunexsolution.com/#organization","name":"Vayunex Solution Private Limited","url":"https://www.vayunexsolution.com","email":"contact@vayunexsolution.com","logo":"https://foodnex.vayunexsolution.com/icon-512.png","address":{"@type":"PostalAddress","addressLocality":"Chandigarh / Mohali","addressCountry":"IN"}},{"@type":"WebSite","@id":"https://foodnex.vayunexsolution.com/#website","url":"https://foodnex.vayunexsolution.com","name":"FoodNex POS by Vayunex Solution","publisher":{"@id":"https://foodnex.vayunexsolution.com/#organization"}},{"@type":"SoftwareApplication","name":"FoodNex POS","applicationCategory":"BusinessApplication","operatingSystem":"Windows 10, Windows 11 (64-bit)","softwareVersion":"3.14.12","description":"Offline-first restaurant, cafe, and hotel room-service POS with ESC/POS thermal printing, dynamic UPI QR, 4G/5G Cloud QR ordering, AI menu import, KDS, and direct WhatsApp billing.","author":{"@id":"https://foodnex.vayunexsolution.com/#organization"},"downloadUrl":"https://foodnex.vayunexsolution.com/download/","featureList":["Offline-first SQLite billing engine","ESC/POS 58mm & 80mm thermal printing and KOT","4G/5G Cloud QR Table & Hotel Room Ordering with category markup","AI Menu Import from PDF or Photos via ChatGPT JSON","Dynamic UPI QR payment generation","Real-time WebSocket KDS and counter voice alerts","Direct WhatsApp bill delivery","Inventory and staff attendance tracking"],"offers":{"@type":"Offer","price":"0","priceCurrency":"INR","description":"Free trial installer available for Windows 10/11"}}]}7:X
-a:X
-a:C
-b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","div",null,{"className":"min-h-screen flex flex-col","children":[["$","$Ld",null,{}],["$","main",null,{"className":"flex-1 mx-auto max-w-3xl w-full px-4 py-14 sm:px-6 space-y-6","children":[["$","h1",null,{"className":"text-3xl font-bold text-[#111D4A]","children":"Privacy Policy"}],["$","p",null,{"className":"text-sm text-slate-500","children":"Vayunex Solution Private Limited · Effective Date: 2025"}],"$Le"]}],"$Lf"]}],["$L10"],"$L11"]}],"p":"$@12","v":null,"s":"$7"}}]]
-8:[["children",{"s":"privacy-policy","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}]}]]}],"p":"$@9","v":"$a","s":"$7"},"c":"$Qb"}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/0gr2fg6aowq_i.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/0d643q1j1_qzx.js","async":true}]],["$","html",null,{"lang":"en","children":["$","body",null,{"className":"bqZV6q_className bg-white text-slate-900 antialiased","children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"$2"}}],["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@6","v":null,"s":"$7"},"c":"$Q8"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$17",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Privacy Policy | FoodNex by Vayunex Solution"}],["$","meta","1",{"name":"description","content":"Privacy Policy for FoodNex POS by Vayunex Solution Private Limited."}],["$","link","2",{"rel":"author","href":"https://www.vayunexsolution.com"}],"$L18","$L19","$L1a","$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24","$L25","$L26","$L27","$L28","$L29","$L2a","$L2b","$L2c","$L2d"]}]}],null]}],"$L2e"]}],"p":"$@2f","v":null,"s":"$7"}},"a":"$@30","u":"$@31","b":"cbjOBbzvrOo9Ck57zNe4k"}
-32:I[98630,["$3","$c"],"Footer"]
-33:I[8618,["$3"],"OutletBoundary"]
-35:I[37792,["$3"],"IconMark"]
-e:["$","div",null,{"className":"space-y-4 text-sm text-slate-700 leading-relaxed","children":[["$","p",null,{"children":"FoodNex POS is an offline-first software product developed by Vayunex Solution Private Limited. Your restaurant bills, menu items, staff records, and customer CRM numbers are stored locally on your own Windows computer in an SQLite database."}],["$","p",null,{"children":"Optional cloud features—such as Live Cloud QR Table Ordering or Google Drive Backups—are enabled only when explicitly configured by the store owner."}],["$","p",null,{"children":["For privacy inquiries under India's DPDP Act 2023 or IT Act 2000, contact"," ",["$","a",null,{"href":"mailto:contact@vayunexsolution.com","className":"text-[#111D4A] underline","children":"contact@vayunexsolution.com"}],"."]}]]}]
-f:["$","$L32",null,{}]
-10:["$","script","script-0",{"src":"/_next/static/chunks/1o5wuag_eq_74.js","async":true}]
-11:["$","$L33",null,{"children":["$","$17",null,{"name":"Next.MetadataOutlet","children":"$@34"}]}]
-18:["$","meta","3",{"name":"author","content":"Vayunex Solution Private Limited"}]
-19:["$","meta","4",{"name":"keywords","content":"FoodNex,FoodNex POS,restaurant POS software India,cafe billing software Windows,hotel room service QR ordering,offline restaurant billing software,QR code menu ordering system 4G 5G,thermal receipt printer POS software,UPI dynamic QR POS,WhatsApp bill software for restaurant,AI menu import POS,Vayunex Solution"}]
-1a:["$","meta","5",{"name":"creator","content":"Vayunex Solution Private Limited"}]
-1b:["$","meta","6",{"name":"publisher","content":"Vayunex Solution Private Limited"}]
-1c:["$","link","7",{"rel":"canonical","href":"https://foodnex.vayunexsolution.com/privacy-policy/"}]
-1d:["$","meta","8",{"property":"og:title","content":"FoodNex — Smart Restaurant & Cafe Operating System | By Vayunex Solution"}]
-1e:["$","meta","9",{"property":"og:description","content":"Offline-first Windows POS with Thermal Printing, Dynamic UPI QR, 4G/5G Table & Room QR Ordering, AI Menu Import, KDS & Direct WhatsApp Billing."}]
-1f:["$","meta","10",{"property":"og:url","content":"https://foodnex.vayunexsolution.com/"}]
-20:["$","meta","11",{"property":"og:site_name","content":"FoodNex POS"}]
-21:["$","meta","12",{"property":"og:locale","content":"en_IN"}]
-22:["$","meta","13",{"property":"og:image","content":"https://foodnex.vayunexsolution.com/icon-512.png"}]
-23:["$","meta","14",{"property":"og:image:width","content":"512"}]
-24:["$","meta","15",{"property":"og:image:height","content":"512"}]
-25:["$","meta","16",{"property":"og:image:alt","content":"FoodNex POS Logo"}]
-26:["$","meta","17",{"property":"og:type","content":"website"}]
-27:["$","meta","18",{"name":"twitter:card","content":"summary_large_image"}]
-28:["$","meta","19",{"name":"twitter:title","content":"FoodNex POS — By Vayunex Solution"}]
-29:["$","meta","20",{"name":"twitter:description","content":"Offline-first Restaurant POS for Windows with Thermal Printing, UPI QR, Live Cloud QR Table & Room Ordering & WhatsApp Billing."}]
-2a:["$","meta","21",{"name":"twitter:image","content":"https://foodnex.vayunexsolution.com/icon-512.png"}]
-2b:["$","link","22",{"rel":"icon","href":"/favicon.ico"}]
-2c:["$","link","23",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}]
-2d:["$","$L35","24",{}]
-2e:["$","meta",null,{"name":"next-size-adjust","content":""}]
-7:300
-34:null
-31:true
-7:C
-30:0
-9:"$undefined"
-6:"$undefined"
-2f:"$undefined"
+:HL["/_next/static/css/34b67318d5d940f1.css","style"]
+2:T66d,{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://foodnex.vayunexsolution.com/#organization","name":"Vayunex Solution Private Limited","url":"https://www.vayunexsolution.com","email":"contact@vayunexsolution.com","logo":"https://foodnex.vayunexsolution.com/icon-512.png","address":{"@type":"PostalAddress","addressLocality":"Chandigarh / Mohali","addressCountry":"IN"}},{"@type":"WebSite","@id":"https://foodnex.vayunexsolution.com/#website","url":"https://foodnex.vayunexsolution.com","name":"FoodNex POS by Vayunex Solution","publisher":{"@id":"https://foodnex.vayunexsolution.com/#organization"}},{"@type":"SoftwareApplication","name":"FoodNex POS","applicationCategory":"BusinessApplication","operatingSystem":"Windows 10, Windows 11 (64-bit)","softwareVersion":"3.14.12","description":"Offline-first restaurant, cafe, and hotel room-service POS with ESC/POS thermal printing, dynamic UPI QR, 4G/5G Cloud QR ordering, AI menu import, KDS, and direct WhatsApp billing.","author":{"@id":"https://foodnex.vayunexsolution.com/#organization"},"downloadUrl":"https://foodnex.vayunexsolution.com/download/","featureList":["Offline-first SQLite billing engine","ESC/POS 58mm & 80mm thermal printing and KOT","4G/5G Cloud QR Table & Hotel Room Ordering with category markup","AI Menu Import from PDF or Photos via ChatGPT JSON","Dynamic UPI QR payment generation","Real-time WebSocket KDS and counter voice alerts","Direct WhatsApp bill delivery","Inventory and staff attendance tracking"],"offers":{"@type":"Offer","price":"0","priceCurrency":"INR","description":"Free trial installer available for Windows 10/11"}}]}6:X
+9:X
+9:C
+a:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","div",null,{"className":"min-h-screen flex flex-col","children":[["$","$Le",null,{}],["$","main",null,{"className":"flex-1 mx-auto max-w-3xl w-full px-4 py-14 sm:px-6 space-y-6","children":[["$","h1",null,{"className":"text-3xl font-bold text-[#111D4A]","children":"Privacy Policy"}],["$","p",null,{"className":"text-sm text-slate-500","children":"Vayunex Solution Private Limited · Effective Date: 2025"}],"$Lf"]}],"$L10"]}],null,"$L11"]}],"p":"$@12","v":null,"s":"$6"}}]]
+7:[["children",{"s":"privacy-policy","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}]}]]}],"p":"$@8","v":"$9","s":"$6"},"c":"$Qa"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/34b67318d5d940f1.css","precedence":"next"}]],["$","html",null,{"lang":"en","children":["$","body",null,{"className":"__className_64a611 bg-white text-slate-900 antialiased","children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"$2"}}],["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@5","v":null,"s":"$6"},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$17",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Privacy Policy | FoodNex by Vayunex Solution"}],["$","meta","1",{"name":"description","content":"Privacy Policy for FoodNex POS by Vayunex Solution Private Limited."}],["$","link","2",{"rel":"author","href":"https://www.vayunexsolution.com"}],["$","meta","3",{"name":"author","content":"Vayunex Solution Private Limited"}],"$L18","$L19","$L1a","$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24","$L25","$L26","$L27","$L28","$L29","$L2a","$L2b","$L2c"]}]}],null]}],null]}],"p":"$@2d","v":null,"s":"$6"}},"a":"$@2e","u":"$@2f","b":"VUYLHTPT5SxpxLVM0m8ou"}
+30:I[2539,["647","$b","90","$c","902","$d"],"Footer"]
+31:I[484,[],"OutletBoundary"]
+33:I[6869,[],"IconMark"]
+f:["$","div",null,{"className":"space-y-4 text-sm text-slate-700 leading-relaxed","children":[["$","p",null,{"children":"FoodNex POS is an offline-first software product developed by Vayunex Solution Private Limited. Your restaurant bills, menu items, staff records, and customer CRM numbers are stored locally on your own Windows computer in an SQLite database."}],["$","p",null,{"children":"Optional cloud features—such as Live Cloud QR Table Ordering or Google Drive Backups—are enabled only when explicitly configured by the store owner."}],["$","p",null,{"children":["For privacy inquiries under India's DPDP Act 2023 or IT Act 2000, contact"," ",["$","a",null,{"href":"mailto:contact@vayunexsolution.com","className":"text-[#111D4A] underline","children":"contact@vayunexsolution.com"}],"."]}]]}]
+10:["$","$L30",null,{}]
+11:["$","$L31",null,{"children":["$","$17",null,{"name":"Next.MetadataOutlet","children":"$@32"}]}]
+18:["$","meta","4",{"name":"keywords","content":"FoodNex,FoodNex POS,restaurant POS software India,cafe billing software Windows,hotel room service QR ordering,offline restaurant billing software,QR code menu ordering system 4G 5G,thermal receipt printer POS software,UPI dynamic QR POS,WhatsApp bill software for restaurant,AI menu import POS,Vayunex Solution"}]
+19:["$","meta","5",{"name":"creator","content":"Vayunex Solution Private Limited"}]
+1a:["$","meta","6",{"name":"publisher","content":"Vayunex Solution Private Limited"}]
+1b:["$","link","7",{"rel":"canonical","href":"https://foodnex.vayunexsolution.com/privacy-policy/"}]
+1c:["$","meta","8",{"property":"og:title","content":"FoodNex — Smart Restaurant & Cafe Operating System | By Vayunex Solution"}]
+1d:["$","meta","9",{"property":"og:description","content":"Offline-first Windows POS with Thermal Printing, Dynamic UPI QR, 4G/5G Table & Room QR Ordering, AI Menu Import, KDS & Direct WhatsApp Billing."}]
+1e:["$","meta","10",{"property":"og:url","content":"https://foodnex.vayunexsolution.com/"}]
+1f:["$","meta","11",{"property":"og:site_name","content":"FoodNex POS"}]
+20:["$","meta","12",{"property":"og:locale","content":"en_IN"}]
+21:["$","meta","13",{"property":"og:image","content":"https://foodnex.vayunexsolution.com/icon-512.png"}]
+22:["$","meta","14",{"property":"og:image:width","content":"512"}]
+23:["$","meta","15",{"property":"og:image:height","content":"512"}]
+24:["$","meta","16",{"property":"og:image:alt","content":"FoodNex POS Logo"}]
+25:["$","meta","17",{"property":"og:type","content":"website"}]
+26:["$","meta","18",{"name":"twitter:card","content":"summary_large_image"}]
+27:["$","meta","19",{"name":"twitter:title","content":"FoodNex POS — By Vayunex Solution"}]
+28:["$","meta","20",{"name":"twitter:description","content":"Offline-first Restaurant POS for Windows with Thermal Printing, UPI QR, Live Cloud QR Table & Room Ordering & WhatsApp Billing."}]
+29:["$","meta","21",{"name":"twitter:image","content":"https://foodnex.vayunexsolution.com/icon-512.png"}]
+2a:["$","link","22",{"rel":"icon","href":"/favicon.ico"}]
+2b:["$","link","23",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}]
+2c:["$","$L33","24",{}]
+6:300
+32:null
+2f:true
+6:C
+2e:0
+8:"$undefined"
+5:"$undefined"
+2d:"$undefined"
 12:"$undefined"
