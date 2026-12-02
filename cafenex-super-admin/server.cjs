@@ -190,6 +190,7 @@ async function initStorage() {
             tickets: [],
             broadcasts: [],
             audit_logs: [],
+            download_logs: [],
           },
           null,
           2,
@@ -200,7 +201,7 @@ async function initStorage() {
       const db = readLocalDb();
       let dirty = false;
       if (!Array.isArray(db.plans) || db.plans.length === 0) { db.plans = DEFAULT_PLANS; dirty = true; }
-      for (const k of ['cafes', 'leads', 'invoices', 'tickets', 'broadcasts', 'audit_logs']) {
+      for (const k of ['cafes', 'leads', 'invoices', 'tickets', 'broadcasts', 'audit_logs', 'download_logs']) {
         if (!Array.isArray(db[k])) { db[k] = []; dirty = true; }
       }
       if (dirty) writeLocalDb(db);
@@ -803,6 +804,182 @@ app.post('/api/public/support-ticket', async (req, res) => {
   }
 });
 
+app.post('/api/public/download-track', async (req, res) => {
+  try {
+    const {
+      name,
+      email = '',
+      phone,
+      business_name = '',
+      city = '',
+      google_verified = false,
+    } = req.body || {};
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 120) : '';
+    const cleanPhone = typeof phone === 'string' ? phone.trim().slice(0, 40) : '';
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase().slice(0, 190) : '';
+    const cleanBiz = typeof business_name === 'string' ? business_name.trim().slice(0, 190) : '';
+    const cleanCity = typeof city === 'string' ? city.trim().slice(0, 100) : '';
+    if (!cleanName || !cleanPhone) {
+      return res.status(400).json({ error: 'Name and WhatsApp/Phone number are required to download' });
+    }
+
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ipAddress = fwd || req.socket?.remoteAddress || '';
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 255);
+
+    const dlRecord = {
+      id: `dl_${crypto.randomBytes(6).toString('hex')}`,
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      business_name: cleanBiz,
+      city: cleanCity,
+      ip_address: ipAddress,
+      user_agent: userAgent,
+      google_verified: google_verified ? 1 : 0,
+      created_at: new Date().toISOString(),
+    };
+
+    const lead = {
+      id: `lead_${crypto.randomBytes(6).toString('hex')}`,
+      name: cleanName,
+      business_name: cleanBiz || `${cleanName} (EXE Download)`,
+      phone: cleanPhone,
+      city: cleanCity,
+      outlet_type: 'EXE Download',
+      message: `Downloaded Windows .EXE | Email: ${cleanEmail || '-'} | IP: ${ipAddress || '-'}`,
+      stage: 'new',
+      assigned_to: '',
+      notes: `Google Verified: ${google_verified ? 'Yes' : 'No'} | IP: ${ipAddress}`,
+      converted_cafe_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    if (useMySQL) {
+      await mysqlPool.query(
+        `INSERT INTO download_logs (id, name, email, phone, business_name, city, ip_address, user_agent, google_verified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [dlRecord.id, dlRecord.name, dlRecord.email, dlRecord.phone, dlRecord.business_name, dlRecord.city, dlRecord.ip_address, dlRecord.user_agent, dlRecord.google_verified],
+      );
+      await mysqlPool.query(
+        `INSERT INTO demo_leads (id, name, business_name, phone, city, outlet_type, message, stage, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
+        [lead.id, lead.name, lead.business_name, lead.phone, lead.city, lead.outlet_type, lead.message, lead.notes],
+      );
+    } else {
+      const db = readLocalDb();
+      db.download_logs.unshift(dlRecord);
+      db.leads.unshift(lead);
+      writeLocalDb(db);
+    }
+
+    const notifyTo = process.env.DEMO_NOTIFY_EMAIL || 'yashkr4748@gmail.com';
+    const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
+    void sendMailWithFallback({
+      from: fromEmail,
+      to: notifyTo,
+      subject: `FoodNex .EXE Downloaded: ${cleanBiz || cleanName} (${cleanPhone})`,
+      html: `<div style="font-family:Arial,sans-serif;padding:20px;border:1px solid #dbeafe;border-radius:10px;"><h3 style="color:#111D4A;margin-top:0;">New FoodNex .EXE Download</h3><p><strong>Name:</strong> ${cleanName}<br/><strong>Email:</strong> ${cleanEmail || '-'}<br/><strong>Phone:</strong> ${cleanPhone}<br/><strong>Cafe:</strong> ${cleanBiz || '-'}<br/><strong>City:</strong> ${cleanCity || '-'}<br/><strong>IP:</strong> ${ipAddress || '-'}</p></div>`,
+    }).catch(() => {});
+
+    res.status(201).json({
+      ok: true,
+      id: dlRecord.id,
+      download_url: 'https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe',
+    });
+  } catch (err) {
+    console.error('[SuperAdmin] download-track error:', err);
+    res.status(500).json({ error: 'Failed to record download' });
+  }
+});
+
+app.post('/api/public/trial/start', async (req, res) => {
+  try {
+    const {
+      cafe_name,
+      owner_name = 'Owner',
+      phone = '',
+      email = '',
+      city = '',
+      machine_id,
+      app_version = null,
+    } = req.body || {};
+    const cleanMachine = typeof machine_id === 'string' ? machine_id.trim().slice(0, 128) : '';
+    if (!cafe_name || !cleanMachine) {
+      return res.status(400).json({ error: 'cafe_name and machine_id are required' });
+    }
+
+    const cafes = await listCafes();
+    const existingByMachine = cafes.find((c) => c.machine_id && c.machine_id === cleanMachine);
+    if (existingByMachine) {
+      const expired = new Date(existingByMachine.expires_at).getTime() < Date.now();
+      return res.json({
+        ok: true,
+        reused: true,
+        cafe: {
+          license_key: existingByMachine.license_key,
+          store_id: existingByMachine.store_id,
+          sync_secret: existingByMachine.sync_secret,
+          plan: existingByMachine.plan,
+          status: expired ? 'expired' : existingByMachine.status,
+          expires_at: existingByMachine.expires_at,
+        },
+      });
+    }
+
+    const plans = await listPlans();
+    const trialPlan = plans.find((p) => p.code === 'trial') || DEFAULT_PLANS[0];
+    const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const record = {
+      id: `cafe-${crypto.randomUUID().slice(0, 8)}`,
+      cafe_name: String(cafe_name).trim().slice(0, 190),
+      brand_name: '',
+      owner_name: String(owner_name || 'Owner').trim().slice(0, 120),
+      phone: String(phone || '').trim().slice(0, 40) || 'Not Provided',
+      email: String(email || '').trim().slice(0, 190),
+      city: String(city || '').trim().slice(0, 100),
+      gstin: '',
+      plan: 'trial',
+      status: 'active',
+      license_key: generateLicenseKey(),
+      store_id: generateStoreId(cafe_name),
+      sync_secret: crypto.randomBytes(12).toString('hex'),
+      machine_id: cleanMachine,
+      max_terminals: 1,
+      monthly_price: 0,
+      features_json: JSON.stringify(trialPlan.features || {}),
+      suspend_reason: null,
+      expires_at: expiresAt,
+      app_version: app_version ? String(app_version).slice(0, 32) : null,
+      orders_today: 0,
+      sales_today: 0,
+      last_seen_at: new Date().toISOString(),
+      notes: 'Auto-started 7-day trial on POS setup',
+      created_at: new Date().toISOString(),
+    };
+    await createCafe(record);
+    await updateCafe(record.id, { machine_id: cleanMachine, last_seen_at: new Date().toISOString() });
+    await logAudit({ email: 'pos-setup', role: 'system' }, 'trial.auto_start', 'cafe', record.id, { cafe_name: record.cafe_name, machine_id: cleanMachine });
+
+    res.status(201).json({
+      ok: true,
+      reused: false,
+      cafe: {
+        license_key: record.license_key,
+        store_id: record.store_id,
+        sync_secret: record.sync_secret,
+        plan: record.plan,
+        status: record.status,
+        expires_at: record.expires_at,
+      },
+    });
+  } catch (err) {
+    console.error('[SuperAdmin] trial/start error:', err);
+    res.status(500).json({ error: 'Failed to start 7-day trial' });
+  }
+});
+
 // ── Admin Auth & Overview ─────────────────────────────────────────────────────
 
 app.post('/api/admin/login', async (req, res) => {
@@ -1315,6 +1492,14 @@ app.get('/api/admin/audit-logs', requireAdmin, async (_req, res) => {
     return res.json({ logs: rows });
   }
   res.json({ logs: readLocalDb().audit_logs || [] });
+});
+
+app.get('/api/admin/downloads', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM download_logs ORDER BY created_at DESC LIMIT 300');
+    return res.json({ downloads: rows });
+  }
+  res.json({ downloads: readLocalDb().download_logs || [] });
 });
 
 app.get('/', (_req, res) => {

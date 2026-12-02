@@ -18,6 +18,7 @@ import {
 import { getJWTSecret } from '../security/jwt-secret';
 import { seedSetupProfile } from '../setup/seed-data';
 import { authorizeMasterPin, isMasterPinAvailable, setMasterPin } from '../services/master-pin';
+import { startSevenDayTrialIfUnconfigured } from '../services/license-sync';
 import {
   authRateLimit,
   loginAuthRateLimit,
@@ -1909,6 +1910,11 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       setup_profile: normalizedSetupProfile,
       service_model: normalizedServiceModel,
       business_type,
+    });
+    void startSevenDayTrialIfUnconfigured({
+      cafe_name: getSettingValue('business_name') || undefined,
+      owner_name: displayName,
+      email,
     });
 
     const iat = nextTokenIatSeconds();

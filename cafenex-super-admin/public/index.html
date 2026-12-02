@@ -137,6 +137,7 @@
         <button class="nav-btn" data-tab="cafes" onclick="switchTab('cafes')">Cafes &amp; Licenses <span class="nav-pill" id="pillCafes">0</span></button>
         <button class="nav-btn" data-tab="plans" onclick="switchTab('plans')">Plans &amp; Features</button>
         <button class="nav-btn" data-tab="leads" onclick="switchTab('leads')">Demo Leads CRM <span class="nav-pill" id="pillLeads">0</span></button>
+        <button class="nav-btn" data-tab="downloads" onclick="switchTab('downloads')">Download Tracker</button>
         <button class="nav-btn" data-tab="invoices" onclick="switchTab('invoices')">B2B Billing &amp; GST</button>
         <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">Support Desk <span class="nav-pill" id="pillTickets">0</span></button>
         <button class="nav-btn" data-tab="broadcasts" onclick="switchTab('broadcasts')">Broadcasts &amp; Updates</button>
@@ -251,6 +252,19 @@
                 </tr>
               </thead>
               <tbody id="leadRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4B. DOWNLOAD TRACKER -->
+        <section id="tab-downloads" class="hidden">
+          <div class="card" style="overflow-x:auto;">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Website .EXE Download Logs (IP, Email, Phone &amp; Device)</h3>
+            <table>
+              <thead>
+                <tr><th>Name &amp; Cafe</th><th>Email (Google)</th><th>Phone / WhatsApp</th><th>City</th><th>IP Address</th><th>Browser / OS</th><th>Date</th></tr>
+              </thead>
+              <tbody id="downloadRows"></tbody>
             </table>
           </div>
         </section>
@@ -378,6 +392,7 @@
       cafes: 'Cafes & Licenses',
       plans: 'Plans & Feature Flags',
       leads: 'Demo Leads CRM',
+      downloads: 'Download Tracker (IP & Email)',
       invoices: 'B2B Billing & GST Invoices',
       tickets: 'Support Desk',
       broadcasts: 'Broadcasts & Version Rollout',
@@ -435,6 +450,7 @@
       else if (currentTab === 'cafes') loadCafes();
       else if (currentTab === 'plans') loadPlans();
       else if (currentTab === 'leads') loadLeads();
+      else if (currentTab === 'downloads') loadDownloads();
       else if (currentTab === 'invoices') loadInvoices();
       else if (currentTab === 'tickets') loadTickets();
       else if (currentTab === 'broadcasts') loadBroadcasts();
@@ -595,6 +611,21 @@
 
     async function updateLeadStage(id, stage) {
       await api('/api/admin/leads/' + id, { method: 'PATCH', body: JSON.stringify({ stage }) });
+    }
+    async function loadDownloads() {
+      const res = await api('/api/admin/downloads');
+      const { downloads } = await res.json();
+      document.getElementById('downloadRows').innerHTML = downloads.length === 0
+        ? '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No tracked downloads yet.</td></tr>'
+        : downloads.map(d => '<tr>' +
+          '<td><strong>' + d.name + '</strong>' + (d.business_name ? '<br><span style="font-size:12px;color:var(--muted);">' + d.business_name + '</span>' : '') + '</td>' +
+          '<td>' + (d.email || '-') + (d.google_verified ? ' <span class="badge b-green">Google</span>' : '') + '</td>' +
+          '<td>' + d.phone + '</td>' +
+          '<td>' + (d.city || '-') + '</td>' +
+          '<td><code>' + (d.ip_address || '-') + '</code></td>' +
+          '<td style="font-size:11px;color:var(--muted);max-width:200px;word-break:break-word;">' + (d.user_agent || '-') + '</td>' +
+          '<td style="font-size:11.5px;">' + String(d.created_at).slice(0,16).replace('T',' ') + '</td>' +
+        '</tr>').join('');
     }
     async function provisionTrial(id) {
       const res = await api('/api/admin/leads/' + id + '/provision-trial', { method: 'POST', body: '{}' });

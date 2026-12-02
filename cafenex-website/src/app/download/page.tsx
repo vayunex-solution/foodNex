@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { CheckCircle2, Download, ShieldAlert, Monitor } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Monitor } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { DownloadGate } from '@/components/DownloadGate';
 
 export const metadata: Metadata = {
   title: 'Download FoodNex POS for Windows (.exe)',
@@ -29,20 +30,9 @@ export default function DownloadPage() {
             printer engine, UPI Dynamic QR, KDS, Staff Attendance &amp; Cloud QR Sync.
           </p>
 
-          <div className="pt-2 flex flex-wrap items-center gap-4">
-            <a
-              href="/downloads/foodnex-3.14.12-win-x64.exe"
-              download
-              className="inline-flex items-center gap-2.5 rounded-xl bg-white px-6 py-4 text-base font-bold text-[#111D4A] shadow-lg hover:bg-blue-50 transition-colors"
-            >
-              <Download className="h-5 w-5" />
-              Download foodnex-3.14.12-win-x64.exe (~130 MB)
-            </a>
+          <div className="pt-2">
+            <DownloadGate />
           </div>
-          <p className="text-xs text-blue-200/80">
-            Note: Upload your built <code>foodnex-3.14.12-win-x64.exe</code> into{' '}
-            <code>public_html/downloads/</code> on cPanel for instant direct download.
-          </p>
         </div>
 
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 space-y-3">
