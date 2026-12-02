@@ -224,15 +224,37 @@ export default function AppSidebar() {
   const tSettings = useTranslations('settings');
   const { mode: themeMode, cycle: cycleThemeMode } = useThemeModeToggle();
   const [licenseFeatures, setLicenseFeatures] = useState<Record<string, boolean> | null>(null);
+  const [licensePlanInfo, setLicensePlanInfo] = useState<{
+    plan: string;
+    status: string;
+    days_remaining?: number | null;
+  } | null>(null);
   useEffect(() => {
-    api
-      .get('/license/status')
-      .then((res) => {
-        if (res.data?.features && typeof res.data.features === 'object') {
-          setLicenseFeatures(res.data.features);
-        }
-      })
-      .catch(() => {});
+    let cancelled = false;
+    const syncLicense = () => {
+      api
+        .get('/license/status')
+        .then((res) => {
+          if (cancelled || !res.data) return;
+          if (res.data.features && typeof res.data.features === 'object') {
+            setLicenseFeatures(res.data.features);
+          }
+          if (res.data.license_plan) {
+            setLicensePlanInfo({
+              plan: String(res.data.license_plan).toLowerCase(),
+              status: String(res.data.license_status || 'active').toLowerCase(),
+              days_remaining: res.data.days_remaining ?? null,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    syncLicense();
+    const timer = window.setInterval(syncLicense, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
   const themeModeIcon = themeMode === 'light' ? Sun : themeMode === 'dark' ? Moon : Monitor;
   const themeModeLabel =
@@ -327,9 +349,29 @@ export default function AppSidebar() {
                   className="size-8 shrink-0 rounded-md object-contain"
                 />
                 <div className="flex flex-col gap-0.5 min-w-0 leading-none">
-                  <span className="font-semibold truncate">
-                    {currentTenant?.business_name || 'FoodNex'}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold truncate">
+                      {currentTenant?.business_name || 'FoodNex'}
+                    </span>
+                    {licensePlanInfo && (
+                      <span
+                        data-testid="sidebar-plan-badge"
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                          licensePlanInfo.plan === 'trial'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : licensePlanInfo.plan === 'enterprise'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : licensePlanInfo.plan === 'pro'
+                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {licensePlanInfo.plan === 'trial' && licensePlanInfo.days_remaining != null
+                          ? `Trial · ${licensePlanInfo.days_remaining}d`
+                          : licensePlanInfo.plan}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[10px] text-muted-foreground truncate">
                     FoodNex · Vayunex Solution
                   </span>

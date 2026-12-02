@@ -382,7 +382,7 @@
     "test:printer-text-size": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/printer-text-size.test.ts && node tests/run-electron-node-test.cjs tests/migration-printer-text-size.test.ts"
   },
   "author": {
-    "name": "Vayunex Solution Private Limited",
+    "name": "Vayunex Solution",
     "email": "contact@vayunexsolution.com"
   },
   "homepage": "https://www.vayunexsolution.com",
@@ -469,6 +469,7 @@
   "build": {
     "appId": "com.flo.desktop",
     "productName": "FoodNex",
+    "copyright": "Copyright © 2026 Vayunex Solution",
     "icon": "assets/icon-512.png",
     "afterPack": "scripts/afterPack.js",
     "asar": true,
@@ -522,7 +523,7 @@
     "appx": {
       "applicationId": "FoodNex",
       "backgroundColor": "#1e1e2e",
-      "publisherDisplayName": "Vayunex Solution Private Limited",
+      "publisherDisplayName": "Vayunex Solution",
       "identityName": "CodifyAppsPrivateLimited.FoodNex",
       "publisher": "CN=34AFD24D-EC88-44B8-B309-08BB8A6BB5F7",
       "displayName": "FoodNex",
