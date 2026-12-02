@@ -36,7 +36,7 @@ const app = express();
 const PORT = Number.parseInt(process.env.PORT || '3020', 10);
 const JWT_SECRET = process.env.JWT_SECRET || 'vayunex-cafenex-super-admin-secret-change-me';
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'yashkr4748@gmail.com').toLowerCase();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Vayunex@2026';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'yash00725';
 const DATA_FILE = path.resolve(process.env.SUPER_ADMIN_DATA || path.join(__dirname, 'data', 'db.json'));
 
 app.use(express.json({ limit: '2mb' }));
@@ -151,10 +151,16 @@ async function initStorage() {
     await ensureMysqlColumn('cafe_licenses', 'suspend_reason', 'VARCHAR(255) DEFAULT NULL');
 
     const [rows] = await mysqlPool.query('SELECT id FROM super_admins WHERE email = ?', [ADMIN_EMAIL]);
+    const adminHash = bcrypt.hashSync(ADMIN_PASSWORD, 10);
     if (rows.length === 0) {
       await mysqlPool.query(
         'INSERT INTO super_admins (email, password_hash, name, role, is_active) VALUES (?, ?, ?, ?, 1)',
-        [ADMIN_EMAIL, bcrypt.hashSync(ADMIN_PASSWORD, 10), 'Vayunex Super Admin', 'founder'],
+        [ADMIN_EMAIL, adminHash, 'Vayunex Super Admin', 'founder'],
+      );
+    } else {
+      await mysqlPool.query(
+        'UPDATE super_admins SET password_hash = ?, is_active = 1 WHERE email = ?',
+        [adminHash, ADMIN_EMAIL],
       );
     }
     for (const p of DEFAULT_PLANS) {
@@ -200,6 +206,11 @@ async function initStorage() {
     } else {
       const db = readLocalDb();
       let dirty = false;
+      const founderIdx = Array.isArray(db.admins) ? db.admins.findIndex((a) => a.email === ADMIN_EMAIL) : -1;
+      if (founderIdx !== -1 && !bcrypt.compareSync(ADMIN_PASSWORD, db.admins[founderIdx].password_hash)) {
+        db.admins[founderIdx].password_hash = bcrypt.hashSync(ADMIN_PASSWORD, 10);
+        dirty = true;
+      }
       if (!Array.isArray(db.plans) || db.plans.length === 0) { db.plans = DEFAULT_PLANS; dirty = true; }
       for (const k of ['cafes', 'leads', 'invoices', 'tickets', 'broadcasts', 'audit_logs', 'download_logs']) {
         if (!Array.isArray(db[k])) { db[k] = []; dirty = true; }
