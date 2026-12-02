@@ -295,14 +295,19 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || isPublicPath || isSetupPath || isStandalonePath) return;
     let cancelled = false;
-    api
-      .get('/license/status')
-      .then((res) => {
-        if (!cancelled && res.data) setLicenseState(res.data);
-      })
-      .catch(() => {});
+    const checkLicense = () => {
+      api
+        .get('/license/status')
+        .then((res) => {
+          if (!cancelled && res.data) setLicenseState(res.data);
+        })
+        .catch(() => {});
+    };
+    checkLicense();
+    const timer = window.setInterval(checkLicense, 30_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [user, pathname, isPublicPath, isSetupPath, isStandalonePath]);
 
@@ -357,12 +362,13 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const isLicenseBlocked =
     licenseState?.license_status === 'expired' ||
     licenseState?.license_status === 'suspended' ||
-    licenseState?.license_status === 'device_mismatch';
+    licenseState?.license_status === 'device_mismatch' ||
+    licenseState?.license_status === 'invalid';
 
   if (isLicenseBlocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/95 backdrop-blur-sm p-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
           <div className="space-y-1 text-center">
             <h1 className="text-xl font-bold text-slate-900">
               {licenseState?.license_status === 'suspended'
@@ -442,21 +448,21 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {licenseState?.license_plan === 'trial' && licenseState?.license_status === 'active' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-900">
-          <span>
-            <strong>FoodNex 7-Day Free Trial:</strong>{' '}
-            {licenseState.days_remaining ?? 7} day(s) remaining
-          </span>
-          <button
-            type="button"
-            onClick={() => setActivateOpen(true)}
-            className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
-          >
-            Activate License Key
-          </button>
-        </div>
-      )}
+      {licenseState?.license_plan === 'trial' &&
+        (licenseState?.license_status === 'active' || licenseState?.license_status === 'trial') && (
+          <div className="fixed bottom-10 right-4 z-40 flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50/95 px-3.5 py-1.5 text-xs text-amber-950 shadow-lg backdrop-blur-xs">
+            <span>
+              <strong>Trial:</strong> {licenseState.days_remaining ?? 7}d left
+            </span>
+            <button
+              type="button"
+              onClick={() => setActivateOpen(true)}
+              className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+            >
+              Activate Key
+            </button>
+          </div>
+        )}
       {activateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
