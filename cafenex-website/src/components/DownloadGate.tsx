@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Download, Loader2, Lock } from 'lucide-react';
 
 const GOOGLE_CLIENT_ID =
-  '565079561662-54e962cufjo8q7qvubq309i67450td8k.apps.googleusercontent.com';
+  '565079561662-u85da929gd0m2c9qodp8932q72d2r5o4.apps.googleusercontent.com';
 const TRACK_ENDPOINT = 'https://foodnex-adminx.vayunexsolution.com/api/public/download-track';
 const EXE_PATH = '/downloads/foodnex-3.14.12-win-x64.exe';
 
