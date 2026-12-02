@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="/favicon.ico" />
+  <title>FoodNex Enterprise Super Admin | Vayunex Solution</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #111D4A;
+      --blue: #2563EB;
+      --blue-hover: #1D4ED8;
+      --bg: #F8FAFC;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --green: #15803D;
+      --green-bg: #DCFCE7;
+      --red: #B91C1C;
+      --red-bg: #FEE2E2;
+      --amber: #B45309;
+      --amber-bg: #FEF3C7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+
+    /* Login */
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 55%, #DBEAFE 100%); }
+    .login-card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px; box-shadow: 0 20px 50px rgba(17,29,74,.08); }
+    .login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    .login-brand img { width: 42px; height: 42px; border-radius: 10px; }
+
+    /* App Shell */
+    .shell { display: flex; min-height: 100vh; }
+    .sidebar { width: 250px; background: var(--navy); color: #fff; display: flex; flex-direction: column; flex-shrink: 0; position: sticky; top: 0; height: 100vh; }
+    .sb-head { padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,.1); display: flex; align-items: center; gap: 10px; }
+    .sb-head img { width: 34px; height: 34px; border-radius: 8px; background: #fff; padding: 2px; }
+    .sb-nav { padding: 12px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .nav-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; border: 0; background: transparent; color: #CBD5E1; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: .15s; }
+    .nav-btn:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .nav-btn.active { background: var(--blue); color: #fff; }
+    .nav-pill { background: rgba(255,255,255,.18); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 99px; }
+    .sb-foot { padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; color: #94A3B8; }
+
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .content { padding: 24px; max-width: 1380px; width: 100%; margin: 0 auto; }
+
+    /* UI Primitives */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 800; color: var(--navy); margin-top: 4px; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+
+    input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid #CBD5E1; border-radius: 9px; font-family: inherit; font-size: 13.5px; background: #fff; color: var(--text); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+
+    .btn { padding: 8px 14px; border-radius: 9px; border: 1px solid transparent; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: .15s; white-space: nowrap; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover { background: var(--blue-hover); }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-outline { background: #fff; border-color: #CBD5E1; color: var(--text); }
+    .btn-outline:hover { background: #F1F5F9; }
+    .btn-green { background: var(--green-bg); color: var(--green); }
+    .btn-red { background: var(--red-bg); color: var(--red); }
+    .btn-amber { background: var(--amber-bg); color: var(--amber); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; background: #F8FAFC; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+    .b-green { background: var(--green-bg); color: var(--green); }
+    .b-red { background: var(--red-bg); color: var(--red); }
+    .b-amber { background: var(--amber-bg); color: var(--amber); }
+    .b-blue { background: #DBEAFE; color: #1E40AF; }
+    .b-gray { background: #F1F5F9; color: #475569; }
+    code { background: #F1F5F9; padding: 2px 6px; border-radius: 6px; font-size: 12px; color: var(--navy); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-on { background: #16A34A; box-shadow: 0 0 0 3px #DCFCE7; }
+    .dot-off { background: #94A3B8; }
+
+    @media (max-width: 860px) {
+      .shell { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .sb-nav { flex-direction: row; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="loginBox" class="login-wrap">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/logo.png" alt="FoodNex" />
+        <div>
+          <div style="font-size:18px;font-weight:800;color:var(--navy);">FoodNex Super Admin</div>
+          <div style="font-size:12px;color:var(--muted);">Vayunex Solution · Enterprise SaaS Console</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:700;color:var(--muted);">Admin Email</label>
+          <input id="loginEmail" type="email" value="yashkr4748@gmail.com" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;color:var(--muted);">Password</label>
+          <input id="loginPass" type="password" placeholder="Enter password" onkeydown="if(event.key==='Enter')login()" />
+        </div>
+        <button class="btn btn-primary" style="justify-content:center;padding:11px;" onclick="login()">Sign In to Console</button>
+        <div id="loginErr" style="color:var(--red);font-size:12.5px;font-weight:600;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN ENTERPRISE SHELL -->
+  <div id="appBox" class="shell hidden">
+    <aside class="sidebar">
+      <div class="sb-head">
+        <img src="/logo.png" alt="FoodNex" />
+        <div>
+          <div style="font-weight:800;font-size:15px;">FoodNex Admin</div>
+          <div style="font-size:11px;color:#93C5FD;">Enterprise SaaS v2.0</div>
+        </div>
+      </div>
+      <nav class="sb-nav" id="navMenu">
+        <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Overview &amp; MRR</button>
+        <button class="nav-btn" data-tab="cafes" onclick="switchTab('cafes')">Cafes &amp; Licenses <span class="nav-pill" id="pillCafes">0</span></button>
+        <button class="nav-btn" data-tab="plans" onclick="switchTab('plans')">Plans &amp; Features</button>
+        <button class="nav-btn" data-tab="leads" onclick="switchTab('leads')">Demo Leads CRM <span class="nav-pill" id="pillLeads">0</span></button>
+        <button class="nav-btn" data-tab="invoices" onclick="switchTab('invoices')">B2B Billing &amp; GST</button>
+        <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">Support Desk <span class="nav-pill" id="pillTickets">0</span></button>
+        <button class="nav-btn" data-tab="broadcasts" onclick="switchTab('broadcasts')">Broadcasts &amp; Updates</button>
+        <button class="nav-btn" data-tab="team" onclick="switchTab('team')">Team &amp; Audit Logs</button>
+      </nav>
+      <div class="sb-foot">
+        <div id="adminBadge" style="font-weight:700;color:#fff;margin-bottom:6px;">Founder</div>
+        <button class="btn btn-outline btn-sm" style="width:100%;justify-content:center;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div>
+          <div id="pageTitle" style="font-size:18px;font-weight:800;color:var(--navy);">Overview &amp; MRR</div>
+          <div style="font-size:12px;color:var(--muted);">foodnex-adminx.vayunexsolution.com · Real-time Multi-Tenant Control</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-outline btn-sm" onclick="refreshCurrentTab()">Refresh</button>
+          <button class="btn btn-primary btn-sm" onclick="switchTab('cafes');document.getElementById('cName').focus()">+ New Cafe License</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 1. OVERVIEW -->
+        <section id="tab-overview">
+          <div class="kpis" id="overviewKpis"></div>
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Expiring Within 7 Days</h3>
+              <div id="expiringList" style="font-size:13px;color:var(--muted);">Loading...</div>
+            </div>
+            <div class="card">
+              <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Latest Demo Leads</h3>
+              <div id="recentLeadsList" style="font-size:13px;color:var(--muted);">Loading...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. CAFES & LICENSES -->
+        <section id="tab-cafes" class="hidden">
+          <div class="card">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Issue New Cafe / Hotel License</h3>
+            <div class="form-grid">
+              <input id="cName" placeholder="Cafe / Hotel Name *" />
+              <input id="cBrand" placeholder="Brand / Chain (optional)" />
+              <input id="cOwner" placeholder="Owner Name *" />
+              <input id="cPhone" placeholder="Phone / WhatsApp *" />
+              <input id="cEmail" placeholder="Owner Email" />
+              <input id="cCity" placeholder="City" />
+              <select id="cPlan">
+                <option value="trial">Trial (14d Free)</option>
+                <option value="starter">Starter (₹499/mo)</option>
+                <option value="pro" selected>Pro + QR + WA (₹999/mo)</option>
+                <option value="enterprise">Enterprise Hotel (₹1999/mo)</option>
+              </select>
+              <input id="cDays" type="number" value="365" placeholder="Valid Days" />
+            </div>
+            <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-primary" onclick="addCafe()">Generate License Key &amp; Store ID</button>
+              <span id="addMsg" style="font-size:13px;font-weight:700;color:var(--green);"></span>
+            </div>
+          </div>
+
+          <div class="card" style="overflow-x:auto;">
+            <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="cafeSearch" placeholder="Search cafe, owner, phone, key..." style="width:260px;" oninput="renderCafes()" />
+                <select id="cafeStatusFilter" style="width:140px;" onchange="renderCafes()">
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="expired">Expired</option>
+                </select>
+              </div>
+              <span id="cafeCountText" style="font-size:12px;color:var(--muted);font-weight:600;"></span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Outlet &amp; Owner</th>
+                  <th>License &amp; Store ID</th>
+                  <th>Hardware / Version</th>
+                  <th>Plan</th>
+                  <th>Status &amp; Expiry</th>
+                  <th>Today</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="cafeRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 3. PLANS & FEATURE FLAGS -->
+        <section id="tab-plans" class="hidden">
+          <div class="grid-2" id="plansGrid"></div>
+        </section>
+
+        <!-- 4. DEMO LEADS CRM -->
+        <section id="tab-leads" class="hidden">
+          <div class="card" style="overflow-x:auto;">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Demo Booking &amp; Sales Pipeline</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Lead &amp; Outlet</th>
+                  <th>Phone &amp; City</th>
+                  <th>Message</th>
+                  <th>Stage</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="leadRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 5. B2B BILLING & GST INVOICES -->
+        <section id="tab-invoices" class="hidden">
+          <div class="card">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Record B2B Subscription Payment &amp; Auto-Renew</h3>
+            <div class="form-grid">
+              <select id="invCafe"></select>
+              <input id="invAmount" type="number" placeholder="Base Amount (₹)" value="999" />
+              <input id="invGst" type="number" placeholder="GST %" value="18" />
+              <input id="invDays" type="number" placeholder="Extend Days" value="30" />
+              <select id="invMethod">
+                <option value="upi">UPI / QR</option>
+                <option value="bank_transfer">NEFT / IMPS</option>
+                <option value="razorpay">Razorpay</option>
+                <option value="cash">Cash</option>
+              </select>
+              <input id="invNotes" placeholder="UTR / Ref No." />
+            </div>
+            <div style="margin-top:12px;">
+              <button class="btn btn-primary" onclick="createInvoice()">Record Payment &amp; Generate GST Invoice</button>
+            </div>
+          </div>
+          <div class="card" style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr><th>Invoice #</th><th>Cafe</th><th>Plan / Period</th><th>Base</th><th>GST</th><th>Total</th><th>Method</th><th>Date</th></tr>
+              </thead>
+              <tbody id="invoiceRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 6. SUPPORT DESK -->
+        <section id="tab-tickets" class="hidden">
+          <div class="card" style="overflow-x:auto;">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">POS Support Tickets</h3>
+            <table>
+              <thead>
+                <tr><th>Ticket</th><th>Cafe / Version</th><th>Issue</th><th>Priority</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody id="ticketRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 7. BROADCASTS & UPDATES -->
+        <section id="tab-broadcasts" class="hidden">
+          <div class="card">
+            <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Push In-App Announcement / Version Update Alert</h3>
+            <div class="form-grid">
+              <input id="bTitle" placeholder="Announcement Title *" />
+              <select id="bPlan">
+                <option value="all">All Cafes</option>
+                <option value="trial">Trial Only</option>
+                <option value="pro">Pro Only</option>
+                <option value="enterprise">Enterprise Only</option>
+              </select>
+              <select id="bSeverity">
+                <option value="info">Info</option>
+                <option value="update">New .EXE Update</option>
+                <option value="warning">Maintenance / Warning</option>
+              </select>
+              <input id="bVersion" placeholder="Latest Version (e.g. 3.14.13)" />
+            </div>
+            <textarea id="bMsg" rows="2" placeholder="Message shown inside POS..." style="margin-top:10px;"></textarea>
+            <div style="margin-top:10px;display:flex;gap:14px;align-items:center;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input id="bForce" type="checkbox" style="width:auto;" /> Force Update</label>
+              <button class="btn btn-primary" onclick="createBroadcast()">Publish Broadcast</button>
+            </div>
+          </div>
+          <div class="card" style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Title &amp; Message</th><th>Target</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="broadcastRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 8. TEAM & AUDIT LOGS -->
+        <section id="tab-team" class="hidden">
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Add Super Admin Team Member (RBAC)</h3>
+              <div class="form-grid">
+                <input id="tName" placeholder="Full Name" />
+                <input id="tEmail" type="email" placeholder="Email *" />
+                <input id="tPass" type="password" placeholder="Password (min 6) *" />
+                <select id="tRole">
+                  <option value="sales">Sales (Leads &amp; Trials)</option>
+                  <option value="support">Support (Tickets &amp; Device Reset)</option>
+                  <option value="finance">Finance (Billing &amp; Plans)</option>
+                  <option value="founder">Founder (Full Access)</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" style="margin-top:12px;" onclick="addTeamMember()">Add Team Member</button>
+              <table style="margin-top:14px;">
+                <thead><tr><th>Name &amp; Email</th><th>Role</th></tr></thead>
+                <tbody id="teamRows"></tbody>
+              </table>
+            </div>
+            <div class="card" style="overflow-x:auto;">
+              <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Immutable Audit Trail</h3>
+              <table>
+                <thead><tr><th>Actor</th><th>Action</th><th>Details</th><th>Time</th></tr></thead>
+                <tbody id="auditRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem('cnx_sa_token') || '';
+    let adminInfo = JSON.parse(localStorage.getItem('cnx_sa_admin') || 'null');
+    let currentTab = 'overview';
+    let cachedCafes = [];
+
+    const TITLES = {
+      overview: 'Overview & MRR',
+      cafes: 'Cafes & Licenses',
+      plans: 'Plans & Feature Flags',
+      leads: 'Demo Leads CRM',
+      invoices: 'B2B Billing & GST Invoices',
+      tickets: 'Support Desk',
+      broadcasts: 'Broadcasts & Version Rollout',
+      team: 'Team RBAC & Audit Logs',
+    };
+
+    function showApp(yes) {
+      document.getElementById('loginBox').classList.toggle('hidden', yes);
+      document.getElementById('appBox').classList.toggle('hidden', !yes);
+      if (yes && adminInfo) {
+        document.getElementById('adminBadge').textContent = (adminInfo.name || 'Admin') + ' (' + (adminInfo.role || 'founder').toUpperCase() + ')';
+      }
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) }
+      });
+      if (res.status === 401 && url !== '/api/admin/login') { logout(); throw new Error('Session expired'); }
+      return res;
+    }
+
+    async function login() {
+      const email = document.getElementById('loginEmail').value;
+      const password = document.getElementById('loginPass').value;
+      const res = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      const data = await res.json();
+      if (!res.ok) { document.getElementById('loginErr').textContent = data.error || 'Login failed'; return; }
+      token = data.token;
+      adminInfo = data.admin;
+      localStorage.setItem('cnx_sa_token', token);
+      localStorage.setItem('cnx_sa_admin', JSON.stringify(adminInfo));
+      showApp(true);
+      switchTab('overview');
+    }
+
+    function logout() {
+      token = '';
+      localStorage.removeItem('cnx_sa_token');
+      localStorage.removeItem('cnx_sa_admin');
+      showApp(false);
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('pageTitle').textContent = TITLES[tab] || 'Dashboard';
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      Object.keys(TITLES).forEach(k => document.getElementById('tab-' + k).classList.toggle('hidden', k !== tab));
+      refreshCurrentTab();
+    }
+
+    function refreshCurrentTab() {
+      if (currentTab === 'overview') loadOverview();
+      else if (currentTab === 'cafes') loadCafes();
+      else if (currentTab === 'plans') loadPlans();
+      else if (currentTab === 'leads') loadLeads();
+      else if (currentTab === 'invoices') loadInvoices();
+      else if (currentTab === 'tickets') loadTickets();
+      else if (currentTab === 'broadcasts') loadBroadcasts();
+      else if (currentTab === 'team') loadTeamAndAudit();
+    }
+
+    async function loadOverview() {
+      const res = await api('/api/admin/overview');
+      const { overview: o, expiring_soon, recent_leads } = await res.json();
+      document.getElementById('pillCafes').textContent = o.total_cafes;
+      document.getElementById('pillLeads').textContent = o.open_leads;
+      document.getElementById('pillTickets').textContent = o.open_tickets;
+
+      document.getElementById('overviewKpis').innerHTML = [
+        ['Monthly MRR', '₹' + Number(o.mrr).toLocaleString('en-IN'), 'ARR: ₹' + Number(o.arr).toLocaleString('en-IN')],
+        ['Active Cafes', o.active_cafes + ' / ' + o.total_cafes, o.trial_cafes + ' on 14d trial'],
+        ['Online Now (15m)', o.online_now, 'Live heartbeat active'],
+        ['Expiring in 7d', o.expiring_soon_count, o.expired_cafes + ' expired'],
+        ['Sales Today (Fleet)', '₹' + Number(o.sales_today).toLocaleString('en-IN'), o.orders_today + ' orders across cafes'],
+        ['B2B Collected', '₹' + Number(o.total_billed).toLocaleString('en-IN'), 'GST Invoices Paid'],
+      ].map(([l, v, sub]) => '<div class="kpi"><div class="kpi-label">' + l + '</div><div class="kpi-val">' + v + '</div><div class="kpi-sub">' + sub + '</div></div>').join('');
+
+      document.getElementById('expiringList').innerHTML = expiring_soon.length === 0
+        ? 'No licenses expiring in the next 7 days.'
+        : expiring_soon.map(c => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);"><div><strong>' + c.cafe_name + '</strong><br><span style="font-size:12px;">' + c.phone + ' · Exp: ' + String(c.expires_at).slice(0,10) + '</span></div><button class="btn btn-amber btn-sm" onclick="renew(\'' + c.id + '\', 30)">+30d</button></div>').join('');
+
+      document.getElementById('recentLeadsList').innerHTML = recent_leads.length === 0
+        ? 'No demo requests yet.'
+        : recent_leads.map(l => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);"><div><strong>' + l.business_name + '</strong> (' + l.name + ')<br><span style="font-size:12px;">' + l.phone + ' · ' + (l.city || '-') + '</span></div><span class="badge b-blue">' + l.stage + '</span></div>').join('');
+    }
+
+    async function loadCafes() {
+      const res = await api('/api/admin/cafes');
+      const data = await res.json();
+      cachedCafes = data.cafes || [];
+      document.getElementById('pillCafes').textContent = cachedCafes.length;
+      renderCafes();
+    }
+
+    function renderCafes() {
+      const q = (document.getElementById('cafeSearch').value || '').trim().toLowerCase();
+      const st = document.getElementById('cafeStatusFilter').value;
+      const list = cachedCafes.filter(c => {
+        if (st !== 'all' && c.status !== st) return false;
+        if (!q) return true;
+        return [c.cafe_name, c.owner_name, c.phone, c.license_key, c.store_id, c.brand_name].some(v => String(v || '').toLowerCase().includes(q));
+      });
+      document.getElementById('cafeCountText').textContent = 'Showing ' + list.length + ' of ' + cachedCafes.length;
+      const nowMs = Date.now();
+      document.getElementById('cafeRows').innerHTML = list.map(c => {
+        const badgeClass = c.status === 'active' ? 'b-green' : c.status === 'suspended' ? 'b-red' : 'b-amber';
+        const isOnline = c.last_seen_at && (nowMs - new Date(c.last_seen_at).getTime()) <= 15 * 60000;
+        return '<tr>' +
+          '<td><strong>' + c.cafe_name + '</strong>' + (c.brand_name ? ' <span class="badge b-gray">' + c.brand_name + '</span>' : '') + '<br><span style="color:var(--muted);font-size:12px;">' + c.owner_name + ' · ' + c.phone + (c.city ? ' · ' + c.city : '') + '</span></td>' +
+          '<td><code>' + c.license_key + '</code><br><code style="margin-top:3px;display:inline-block;">' + c.store_id + '</code></td>' +
+          '<td><span class="dot ' + (isOnline ? 'dot-on' : 'dot-off') + '"></span> ' + (c.app_version || 'No ping') + '<br><span style="font-size:11px;color:var(--muted);">' + (c.machine_id ? 'Bound: ' + String(c.machine_id).slice(0,12) + '…' : 'Unbound PC') + '</span></td>' +
+          '<td><span class="badge b-blue">' + String(c.plan).toUpperCase() + '</span></td>' +
+          '<td><span class="badge ' + badgeClass + '">' + c.status.toUpperCase() + '</span><br><span style="font-size:11.5px;color:var(--muted);">Exp: ' + String(c.expires_at).slice(0,10) + '</span></td>' +
+          '<td>' + (c.orders_today || 0) + ' ord<br>₹' + Number(c.sales_today || 0).toFixed(0) + '</td>' +
+          '<td style="display:flex;gap:5px;flex-wrap:wrap;">' +
+            (c.status !== 'active'
+              ? '<button class="btn btn-green btn-sm" onclick="setStatus(\'' + c.id + '\', \'active\')">Activate</button>'
+              : '<button class="btn btn-red btn-sm" onclick="setStatus(\'' + c.id + '\', \'suspended\')">Suspend</button>') +
+            '<button class="btn btn-amber btn-sm" onclick="renew(\'' + c.id + '\', 30)">+30d</button>' +
+            (c.machine_id ? '<button class="btn btn-outline btn-sm" onclick="resetDevice(\'' + c.id + '\')">Reset PC</button>' : '') +
+          '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    async function addCafe() {
+      const body = {
+        cafe_name: document.getElementById('cName').value,
+        brand_name: document.getElementById('cBrand').value,
+        owner_name: document.getElementById('cOwner').value,
+        phone: document.getElementById('cPhone').value,
+        email: document.getElementById('cEmail').value,
+        city: document.getElementById('cCity').value,
+        plan: document.getElementById('cPlan').value,
+        valid_days: document.getElementById('cDays').value,
+      };
+      const res = await api('/api/admin/cafes', { method: 'POST', body: JSON.stringify(body) });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || 'Error'); return; }
+      document.getElementById('addMsg').textContent = 'Created! Key: ' + data.cafe.license_key + ' | Store: ' + data.cafe.store_id;
+      ['cName','cBrand','cOwner','cPhone','cEmail','cCity'].forEach(id => document.getElementById(id).value = '');
+      loadCafes();
+    }
+
+    async function setStatus(id, status) {
+      let suspend_reason = '';
+      if (status === 'suspended') suspend_reason = prompt('Reason for suspension (optional):') || '';
+      await api('/api/admin/cafes/' + id, { method: 'PATCH', body: JSON.stringify({ status, suspend_reason }) });
+      refreshCurrentTab();
+    }
+    async function renew(id, renew_days) {
+      await api('/api/admin/cafes/' + id, { method: 'PATCH', body: JSON.stringify({ renew_days }) });
+      refreshCurrentTab();
+    }
+    async function resetDevice(id) {
+      if (!confirm('Clear hardware PC lock for this cafe so they can activate on a new PC?')) return;
+      await api('/api/admin/cafes/' + id + '/reset-device', { method: 'POST', body: '{}' });
+      loadCafes();
+    }
+
+    async function loadPlans() {
+      const res = await api('/api/admin/plans');
+      const { plans } = await res.json();
+      const featKeys = ['qr_ordering', 'rooms', 'whatsapp', 'marketing', 'ai_menu', 'kds', 'inventory'];
+      document.getElementById('plansGrid').innerHTML = plans.map(p => {
+        const f = p.features || {};
+        return '<div class="card">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="font-size:16px;color:var(--navy);">' + p.name + '</strong><span class="badge b-blue">' + p.code.toUpperCase() + '</span></div>' +
+          '<div class="form-grid" style="margin-bottom:12px;">' +
+            '<div><label style="font-size:11px;color:var(--muted);">Monthly (₹)</label><input id="pm-' + p.id + '" type="number" value="' + p.monthly_price + '" /></div>' +
+            '<div><label style="font-size:11px;color:var(--muted);">Max Terminals</label><input id="pt-' + p.id + '" type="number" value="' + p.max_terminals + '" /></div>' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">' +
+            featKeys.map(k => '<label style="display:flex;align-items:center;gap:5px;font-size:12.5px;"><input type="checkbox" style="width:auto;" id="pf-' + p.id + '-' + k + '" ' + (f[k] ? 'checked' : '') + ' /> ' + k + '</label>').join('') +
+          '</div>' +
+          '<button class="btn btn-primary btn-sm" onclick="savePlan(\'' + p.id + '\')">Save Plan</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function savePlan(id) {
+      const featKeys = ['qr_ordering', 'rooms', 'whatsapp', 'marketing', 'ai_menu', 'kds', 'inventory'];
+      const features = {};
+      featKeys.forEach(k => { features[k] = document.getElementById('pf-' + id + '-' + k).checked; });
+      await api('/api/admin/plans/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          monthly_price: Number(document.getElementById('pm-' + id).value),
+          max_terminals: Number(document.getElementById('pt-' + id).value),
+          features,
+        }),
+      });
+      alert('Plan updated!');
+    }
+
+    async function loadLeads() {
+      const res = await api('/api/admin/leads');
+      const { leads } = await res.json();
+      document.getElementById('leadRows').innerHTML = leads.length === 0
+        ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No demo leads yet.</td></tr>'
+        : leads.map(l => '<tr>' +
+          '<td><strong>' + l.business_name + '</strong><br><span style="font-size:12px;color:var(--muted);">' + l.name + ' · ' + l.outlet_type + '</span></td>' +
+          '<td>' + l.phone + '<br><span style="font-size:12px;color:var(--muted);">' + (l.city || '-') + '</span></td>' +
+          '<td style="max-width:260px;font-size:12.5px;">' + (l.message || '—') + '</td>' +
+          '<td><select onchange="updateLeadStage(\'' + l.id + '\', this.value)" style="width:145px;">' +
+            ['new','demo_scheduled','trial_active','converted','lost'].map(s => '<option value="' + s + '" ' + (l.stage === s ? 'selected' : '') + '>' + s + '</option>').join('') +
+          '</select></td>' +
+          '<td>' +
+            (l.converted_cafe_id ? '<span class="badge b-green">Trial Provisioned</span>' : '<button class="btn btn-primary btn-sm" onclick="provisionTrial(\'' + l.id + '\')">1-Click 14d Trial</button>') +
+          '</td>' +
+        '</tr>').join('');
+    }
+
+    async function updateLeadStage(id, stage) {
+      await api('/api/admin/leads/' + id, { method: 'PATCH', body: JSON.stringify({ stage }) });
+    }
+    async function provisionTrial(id) {
+      const res = await api('/api/admin/leads/' + id + '/provision-trial', { method: 'POST', body: '{}' });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || 'Error'); return; }
+      alert('14-Day Trial Created!\nLicense Key: ' + data.cafe.license_key + '\nStore ID: ' + data.cafe.store_id);
+      loadLeads();
+    }
+
+    async function loadInvoices() {
+      const [cRes, iRes] = await Promise.all([api('/api/admin/cafes'), api('/api/admin/invoices')]);
+      const { cafes } = await cRes.json();
+      const { invoices } = await iRes.json();
+      document.getElementById('invCafe').innerHTML = cafes.map(c => '<option value="' + c.id + '">' + c.cafe_name + ' (' + c.plan + ')</option>').join('');
+      document.getElementById('invoiceRows').innerHTML = invoices.length === 0
+        ? '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No invoices recorded yet.</td></tr>'
+        : invoices.map(i => '<tr><td><code>' + i.invoice_number + '</code></td><td><strong>' + i.cafe_name + '</strong></td><td>' + String(i.plan).toUpperCase() + ' (' + i.period_days + 'd)</td><td>₹' + Number(i.amount).toFixed(2) + '</td><td>₹' + Number(i.gst_amount).toFixed(2) + '</td><td><strong>₹' + Number(i.total_amount).toFixed(2) + '</strong></td><td>' + i.payment_method + '</td><td>' + String(i.created_at).slice(0,10) + '</td></tr>').join('');
+    }
+
+    async function createInvoice() {
+      const body = {
+        cafe_id: document.getElementById('invCafe').value,
+        amount: Number(document.getElementById('invAmount').value),
+        gst_percent: Number(document.getElementById('invGst').value),
+        period_days: Number(document.getElementById('invDays').value),
+        payment_method: document.getElementById('invMethod').value,
+        notes: document.getElementById('invNotes').value,
+        auto_renew: true,
+      };
+      const res = await api('/api/admin/invoices', { method: 'POST', body: JSON.stringify(body) });
+      if (res.ok) { document.getElementById('invNotes').value = ''; loadInvoices(); }
+    }
+
+    async function loadTickets() {
+      const res = await api('/api/admin/tickets');
+      const { tickets } = await res.json();
+      document.getElementById('ticketRows').innerHTML = tickets.length === 0
+        ? '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">No support tickets yet.</td></tr>'
+        : tickets.map(t => '<tr>' +
+          '<td><code>' + t.id + '</code></td>' +
+          '<td><strong>' + t.cafe_name + '</strong><br><span style="font-size:11px;color:var(--muted);">' + (t.app_version || '-') + '</span></td>' +
+          '<td><strong>' + t.subject + '</strong><br><span style="font-size:12px;color:var(--muted);">' + t.message + '</span></td>' +
+          '<td><span class="badge b-amber">' + t.priority + '</span></td>' +
+          '<td><span class="badge ' + (t.status === 'resolved' ? 'b-green' : 'b-red') + '">' + t.status + '</span></td>' +
+          '<td>' + (t.status !== 'resolved' ? '<button class="btn btn-green btn-sm" onclick="resolveTicket(\'' + t.id + '\')">Reply &amp; Resolve</button>' : 'Closed') + '</td>' +
+        '</tr>').join('');
+    }
+
+    async function resolveTicket(id) {
+      const admin_reply = prompt('Reply note for cafe:') || 'Resolved by Vayunex Support';
+      await api('/api/admin/tickets/' + id, { method: 'PATCH', body: JSON.stringify({ status: 'resolved', admin_reply }) });
+      loadTickets();
+    }
+
+    async function loadBroadcasts() {
+      const res = await api('/api/admin/broadcasts');
+      const { broadcasts } = await res.json();
+      document.getElementById('broadcastRows').innerHTML = broadcasts.length === 0
+        ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No broadcasts yet.</td></tr>'
+        : broadcasts.map(b => '<tr><td><strong>' + b.title + '</strong><br><span style="font-size:12px;color:var(--muted);">' + b.message + '</span></td><td>' + b.target_plan + '</td><td>' + (b.latest_version || '-') + (b.force_update ? ' (Force)' : '') + '</td><td><span class="badge ' + (b.is_active ? 'b-green' : 'b-gray') + '">' + (b.is_active ? 'ACTIVE' : 'OFF') + '</span></td><td><button class="btn btn-outline btn-sm" onclick="toggleBroadcast(\'' + b.id + '\',' + (b.is_active ? 0 : 1) + ')">' + (b.is_active ? 'Disable' : 'Enable') + '</button></td></tr>').join('');
+    }
+
+    async function createBroadcast() {
+      const body = {
+        title: document.getElementById('bTitle').value,
+        target_plan: document.getElementById('bPlan').value,
+        severity: document.getElementById('bSeverity').value,
+        latest_version: document.getElementById('bVersion').value,
+        message: document.getElementById('bMsg').value,
+        force_update: document.getElementById('bForce').checked,
+      };
+      const res = await api('/api/admin/broadcasts', { method: 'POST', body: JSON.stringify(body) });
+      if (res.ok) { ['bTitle','bVersion','bMsg'].forEach(id => document.getElementById(id).value = ''); loadBroadcasts(); }
+    }
+    async function toggleBroadcast(id, is_active) {
+      await api('/api/admin/broadcasts/' + id, { method: 'PATCH', body: JSON.stringify({ is_active }) });
+      loadBroadcasts();
+    }
+
+    async function loadTeamAndAudit() {
+      const [tRes, aRes] = await Promise.all([api('/api/admin/team'), api('/api/admin/audit-logs')]);
+      if (tRes.ok) {
+        const { team } = await tRes.json();
+        document.getElementById('teamRows').innerHTML = team.map(m => '<tr><td><strong>' + m.name + '</strong><br><span style="font-size:12px;color:var(--muted);">' + m.email + '</span></td><td><span class="badge b-blue">' + String(m.role).toUpperCase() + '</span></td></tr>').join('');
+      } else {
+        document.getElementById('teamRows').innerHTML = '<tr><td colspan="2" style="color:var(--muted);">Founder role required to manage team.</td></tr>';
+      }
+      const { logs } = await aRes.json();
+      document.getElementById('auditRows').innerHTML = logs.slice(0, 40).map(l => '<tr><td style="font-size:12px;">' + l.admin_email + '</td><td><code>' + l.action + '</code></td><td style="font-size:11.5px;max-width:240px;word-break:break-word;">' + (l.details || '-') + '</td><td style="font-size:11px;color:var(--muted);">' + String(l.created_at).slice(0,16).replace('T',' ') + '</td></tr>').join('');
+    }
+
+    async function addTeamMember() {
+      const res = await api('/api/admin/team', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: document.getElementById('tName').value,
+          email: document.getElementById('tEmail').value,
+          password: document.getElementById('tPass').value,
+          role: document.getElementById('tRole').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || 'Error'); return; }
+      ['tName','tEmail','tPass'].forEach(id => document.getElementById(id).value = '');
+      loadTeamAndAudit();
+    }
+
+    if (token) { showApp(true); switchTab('overview'); }
+  </script>
+</body>
+</html>

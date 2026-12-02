@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * FoodNex Super Admin Panel & License Server
+ * FoodNex Enterprise Super Admin Panel & License Server
  * Supports MySQL (cPanel) when MYSQL_HOST is configured, or local JSON storage for dev/testing.
  * Startup file in cPanel: server.cjs
  */
@@ -39,7 +39,7 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'yashkr4748@gmail.com').toLowerC
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Vayunex@2026';
 const DATA_FILE = path.resolve(process.env.SUPER_ADMIN_DATA || path.join(__dirname, 'data', 'db.json'));
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use('/api/public', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -49,10 +49,77 @@ app.use('/api/public', (req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
+const DEFAULT_PLANS = [
+  {
+    id: 'plan-trial',
+    code: 'trial',
+    name: '14-Day Free Trial',
+    monthly_price: 0,
+    yearly_price: 0,
+    max_terminals: 1,
+    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    is_active: 1,
+  },
+  {
+    id: 'plan-starter',
+    code: 'starter',
+    name: 'Starter POS',
+    monthly_price: 499,
+    yearly_price: 4999,
+    max_terminals: 1,
+    features: { qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
+    is_active: 1,
+  },
+  {
+    id: 'plan-pro',
+    code: 'pro',
+    name: 'Pro Cafe + QR + WhatsApp',
+    monthly_price: 999,
+    yearly_price: 9999,
+    max_terminals: 2,
+    features: { qr_ordering: true, rooms: false, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    is_active: 1,
+  },
+  {
+    id: 'plan-enterprise',
+    code: 'enterprise',
+    name: 'Enterprise Hotel & Chain',
+    monthly_price: 1999,
+    yearly_price: 19999,
+    max_terminals: 5,
+    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    is_active: 1,
+  },
+];
+
 // ── Storage Abstraction (MySQL on cPanel, JSON fallback locally) ───────────────
 
 let mysqlPool = null;
 const useMySQL = Boolean(process.env.MYSQL_HOST && process.env.MYSQL_DATABASE);
+
+function toMysqlDt(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function safeParseJson(str, fallback) {
+  if (!str) return fallback;
+  if (typeof str === 'object') return str;
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
+async function ensureMysqlColumn(table, column, def) {
+  const [cols] = await mysqlPool.query(`SHOW COLUMNS FROM \`${table}\` LIKE ?`, [column]);
+  if (cols.length === 0) {
+    await mysqlPool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${def}`);
+  }
+}
 
 async function initStorage() {
   if (useMySQL) {
@@ -70,11 +137,31 @@ async function initStorage() {
     for (const stmt of schemaSql.split(';').map((s) => s.trim()).filter(Boolean)) {
       await mysqlPool.query(stmt);
     }
+    // Additive upgrades for pre-existing tables
+    await ensureMysqlColumn('super_admins', 'role', "ENUM('founder','sales','support','finance') NOT NULL DEFAULT 'founder'");
+    await ensureMysqlColumn('super_admins', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
+    await ensureMysqlColumn('super_admins', 'last_login_at', 'DATETIME DEFAULT NULL');
+    await ensureMysqlColumn('cafe_licenses', 'brand_name', "VARCHAR(120) DEFAULT ''");
+    await ensureMysqlColumn('cafe_licenses', 'email', "VARCHAR(190) DEFAULT ''");
+    await ensureMysqlColumn('cafe_licenses', 'gstin', "VARCHAR(32) DEFAULT ''");
+    await ensureMysqlColumn('cafe_licenses', 'machine_id', 'VARCHAR(128) DEFAULT NULL');
+    await ensureMysqlColumn('cafe_licenses', 'max_terminals', 'INT NOT NULL DEFAULT 1');
+    await ensureMysqlColumn('cafe_licenses', 'monthly_price', 'DECIMAL(10,2) NOT NULL DEFAULT 999.00');
+    await ensureMysqlColumn('cafe_licenses', 'features_json', 'TEXT DEFAULT NULL');
+    await ensureMysqlColumn('cafe_licenses', 'suspend_reason', 'VARCHAR(255) DEFAULT NULL');
+
     const [rows] = await mysqlPool.query('SELECT id FROM super_admins WHERE email = ?', [ADMIN_EMAIL]);
     if (rows.length === 0) {
       await mysqlPool.query(
-        'INSERT INTO super_admins (email, password_hash, name) VALUES (?, ?, ?)',
-        [ADMIN_EMAIL, bcrypt.hashSync(ADMIN_PASSWORD, 10), 'Vayunex Super Admin'],
+        'INSERT INTO super_admins (email, password_hash, name, role, is_active) VALUES (?, ?, ?, ?, 1)',
+        [ADMIN_EMAIL, bcrypt.hashSync(ADMIN_PASSWORD, 10), 'Vayunex Super Admin', 'founder'],
+      );
+    }
+    for (const p of DEFAULT_PLANS) {
+      await mysqlPool.query(
+        `INSERT IGNORE INTO saas_plans (id, code, name, monthly_price, yearly_price, max_terminals, features_json, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [p.id, p.code, p.name, p.monthly_price, p.yearly_price, p.max_terminals, JSON.stringify(p.features), p.is_active],
       );
     }
     console.log('[SuperAdmin] Connected to MySQL:', process.env.MYSQL_DATABASE);
@@ -91,15 +178,32 @@ async function initStorage() {
                 email: ADMIN_EMAIL,
                 password_hash: bcrypt.hashSync(ADMIN_PASSWORD, 10),
                 name: 'Vayunex Super Admin',
+                role: 'founder',
+                is_active: 1,
+                created_at: new Date().toISOString(),
               },
             ],
+            plans: DEFAULT_PLANS,
             cafes: [],
+            leads: [],
+            invoices: [],
+            tickets: [],
+            broadcasts: [],
+            audit_logs: [],
           },
           null,
           2,
         ),
         'utf8',
       );
+    } else {
+      const db = readLocalDb();
+      let dirty = false;
+      if (!Array.isArray(db.plans) || db.plans.length === 0) { db.plans = DEFAULT_PLANS; dirty = true; }
+      for (const k of ['cafes', 'leads', 'invoices', 'tickets', 'broadcasts', 'audit_logs']) {
+        if (!Array.isArray(db[k])) { db[k] = []; dirty = true; }
+      }
+      if (dirty) writeLocalDb(db);
     }
     console.log('[SuperAdmin] Using local JSON storage:', DATA_FILE);
   }
@@ -113,6 +217,32 @@ function writeLocalDb(db) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2), 'utf8');
 }
 
+async function logAudit(admin, action, targetType, targetId, details) {
+  const entry = {
+    id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+    admin_email: admin?.email || 'system',
+    admin_role: admin?.role || 'founder',
+    action,
+    target_type: targetType,
+    target_id: targetId ? String(targetId) : null,
+    details: details ? (typeof details === 'string' ? details : JSON.stringify(details)) : null,
+    created_at: new Date().toISOString(),
+  };
+  try {
+    if (useMySQL) {
+      await mysqlPool.query(
+        'INSERT INTO admin_audit_logs (id, admin_email, admin_role, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [entry.id, entry.admin_email, entry.admin_role, entry.action, entry.target_type, entry.target_id, entry.details],
+      );
+    } else {
+      const db = readLocalDb();
+      db.audit_logs.unshift(entry);
+      db.audit_logs = db.audit_logs.slice(0, 500);
+      writeLocalDb(db);
+    }
+  } catch {}
+}
+
 async function findAdminByEmail(email) {
   const normalized = String(email || '').trim().toLowerCase();
   if (useMySQL) {
@@ -123,6 +253,14 @@ async function findAdminByEmail(email) {
   return db.admins.find((a) => a.email === normalized) || null;
 }
 
+async function listPlans() {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM saas_plans ORDER BY monthly_price ASC');
+    return rows.map((r) => ({ ...r, features: safeParseJson(r.features_json, {}) }));
+  }
+  return readLocalDb().plans || DEFAULT_PLANS;
+}
+
 async function listCafes() {
   if (useMySQL) {
     const [rows] = await mysqlPool.query('SELECT * FROM cafe_licenses ORDER BY created_at DESC');
@@ -130,6 +268,14 @@ async function listCafes() {
   }
   const db = readLocalDb();
   return [...db.cafes].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+
+async function findCafeById(id) {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM cafe_licenses WHERE id = ? LIMIT 1', [id]);
+    return rows[0] || null;
+  }
+  return readLocalDb().cafes.find((c) => c.id === id) || null;
 }
 
 async function findCafeByKey(licenseKey) {
@@ -146,20 +292,26 @@ async function createCafe(record) {
   if (useMySQL) {
     await mysqlPool.query(
       `INSERT INTO cafe_licenses
-       (id, cafe_name, owner_name, phone, city, plan, status, license_key, store_id, sync_secret, expires_at, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, cafe_name, brand_name, owner_name, phone, email, city, gstin, plan, status, license_key, store_id, sync_secret, max_terminals, monthly_price, features_json, expires_at, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         record.id,
         record.cafe_name,
+        record.brand_name || '',
         record.owner_name,
         record.phone,
-        record.city,
+        record.email || '',
+        record.city || '',
+        record.gstin || '',
         record.plan,
         record.status,
         record.license_key,
         record.store_id,
         record.sync_secret,
-        record.expires_at.slice(0, 19).replace('T', ' '),
+        record.max_terminals || 1,
+        record.monthly_price || 999,
+        record.features_json || null,
+        toMysqlDt(record.expires_at),
         record.notes || null,
       ],
     );
@@ -175,10 +327,10 @@ async function updateCafe(id, patch) {
   if (useMySQL) {
     const keys = Object.keys(patch);
     if (keys.length === 0) return null;
-    const sets = keys.map((k) => `${k} = ?`).join(', ');
+    const sets = keys.map((k) => `\`${k}\` = ?`).join(', ');
     const vals = keys.map((k) =>
       (k === 'expires_at' || k === 'last_seen_at') && typeof patch[k] === 'string'
-        ? patch[k].slice(0, 19).replace('T', ' ')
+        ? toMysqlDt(patch[k])
         : patch[k],
     );
     await mysqlPool.query(`UPDATE cafe_licenses SET ${sets} WHERE id = ?`, [...vals, id]);
@@ -231,6 +383,14 @@ function requireAdmin(req, res, next) {
   }
 }
 
+function requireRole(...roles) {
+  return (req, res, next) => {
+    const role = req.admin?.role || 'founder';
+    if (role === 'founder' || roles.includes(role)) return next();
+    return res.status(403).json({ error: `Role '${role}' does not have permission for this action` });
+  };
+}
+
 // ── Public Health & POS License Verification Endpoint ─────────────────────────
 
 app.get('/api/health', (_req, res) => {
@@ -239,13 +399,23 @@ app.get('/api/health', (_req, res) => {
 
 app.post('/api/license/verify', async (req, res) => {
   try {
-    const { license_key, app_version, orders_today, sales_today } = req.body || {};
+    const { license_key, machine_id, app_version, orders_today, sales_today } = req.body || {};
     if (!license_key || typeof license_key !== 'string') {
       return res.status(400).json({ valid: false, status: 'invalid', message: 'License key is required' });
     }
     const cafe = await findCafeByKey(license_key);
     if (!cafe) {
       return res.status(404).json({ valid: false, status: 'invalid', message: 'License key not found' });
+    }
+
+    const cleanMachine = typeof machine_id === 'string' ? machine_id.trim().slice(0, 128) : '';
+    if (cleanMachine && cafe.machine_id && cafe.machine_id !== cleanMachine) {
+      return res.status(403).json({
+        valid: false,
+        status: 'device_mismatch',
+        cafe_name: cafe.cafe_name,
+        message: 'This license key is already bound to another PC. Ask Vayunex Support to reset Device ID.',
+      });
     }
 
     const nowDate = new Date();
@@ -256,12 +426,29 @@ app.post('/api/license/verify', async (req, res) => {
       await updateCafe(cafe.id, { status: 'expired' });
     }
 
-    await updateCafe(cafe.id, {
+    const telemetryPatch = {
       last_seen_at: nowDate.toISOString(),
+      ...(cleanMachine && !cafe.machine_id ? { machine_id: cleanMachine } : {}),
       ...(app_version ? { app_version: String(app_version).slice(0, 32) } : {}),
       ...(Number.isFinite(Number(orders_today)) ? { orders_today: Number(orders_today) } : {}),
       ...(Number.isFinite(Number(sales_today)) ? { sales_today: Number(sales_today) } : {}),
-    });
+    };
+    await updateCafe(cafe.id, telemetryPatch);
+
+    const plans = await listPlans();
+    const planObj = plans.find((p) => p.code === cafe.plan) || plans[0];
+    const features = safeParseJson(cafe.features_json, null) || planObj?.features || {};
+
+    let broadcasts = [];
+    if (useMySQL) {
+      const [bRows] = await mysqlPool.query(
+        'SELECT * FROM broadcast_announcements WHERE is_active = 1 ORDER BY created_at DESC LIMIT 5',
+      );
+      broadcasts = bRows;
+    } else {
+      broadcasts = (readLocalDb().broadcasts || []).filter((b) => b.is_active);
+    }
+    const activeNotice = broadcasts.find((b) => b.target_plan === 'all' || b.target_plan === cafe.plan) || null;
 
     const valid = effectiveStatus === 'active';
     res.json({
@@ -269,13 +456,25 @@ app.post('/api/license/verify', async (req, res) => {
       status: effectiveStatus,
       cafe_name: cafe.cafe_name,
       plan: cafe.plan,
+      features,
       expires_at: cafe.expires_at,
       store_id: cafe.store_id,
       sync_secret: cafe.sync_secret,
+      machine_bound: Boolean(cafe.machine_id || cleanMachine),
+      announcement: activeNotice
+        ? {
+            id: activeNotice.id,
+            title: activeNotice.title,
+            message: activeNotice.message,
+            severity: activeNotice.severity,
+            latest_version: activeNotice.latest_version,
+            force_update: Boolean(activeNotice.force_update),
+          }
+        : null,
       message: valid
         ? 'License active'
         : effectiveStatus === 'suspended'
-          ? 'License suspended by Vayunex Solution. Please contact support.'
+          ? cafe.suspend_reason || 'License suspended by Vayunex Solution. Please contact support.'
           : 'License expired. Please renew your FoodNex subscription.',
     });
   } catch (err) {
@@ -342,15 +541,10 @@ async function sendMailWithFallback(mailOptions) {
     await primary.sendMail(mailOptions);
     return { sent: true };
   } catch (err) {
-    // On cPanel shared hosting, local loopback SMTP often succeeds if external hostname is blocked
     const fallback = createSmtpTransporter('127.0.0.1', 587, false);
     if (fallback) {
-      try {
-        await fallback.sendMail(mailOptions);
-        return { sent: true, via: '127.0.0.1:587' };
-      } catch (err2) {
-        throw err2;
-      }
+      await fallback.sendMail(mailOptions);
+      return { sent: true, via: '127.0.0.1:587' };
     }
     throw err;
   }
@@ -365,9 +559,7 @@ app.post('/api/pos/register', (req, res) => {
 
     const accounts = readPosAccounts();
     let existing = posHash ? accounts.find((a) => a.pos_hash === posHash) : null;
-    if (!existing && email) {
-      existing = accounts.find((a) => a.email === email);
-    }
+    if (!existing && email) existing = accounts.find((a) => a.email === email);
     if (existing) {
       existing.store_name = storeName || existing.store_name;
       if (email && email !== existing.email) {
@@ -376,12 +568,7 @@ app.post('/api/pos/register', (req, res) => {
       }
       existing.updated_at = new Date().toISOString();
       writePosAccounts(accounts);
-      return res.json({
-        ok: true,
-        api_key: existing.api_key,
-        pos_id: existing.pos_id,
-        store_id: existing.store_id,
-      });
+      return res.json({ ok: true, api_key: existing.api_key, pos_id: existing.pos_id, store_id: existing.store_id });
     }
 
     const account = {
@@ -401,12 +588,7 @@ app.post('/api/pos/register', (req, res) => {
     };
     accounts.push(account);
     writePosAccounts(accounts);
-    res.json({
-      ok: true,
-      api_key: account.api_key,
-      pos_id: account.pos_id,
-      store_id: account.store_id,
-    });
+    res.json({ ok: true, api_key: account.api_key, pos_id: account.pos_id, store_id: account.store_id });
   } catch (err) {
     console.error('[SuperAdmin] /api/pos/register error:', err);
     res.status(500).json({ error: 'Registration failed' });
@@ -416,16 +598,10 @@ app.post('/api/pos/register', (req, res) => {
 app.post('/api/pos/email/verification', async (req, res) => {
   try {
     const account = getPosAccountFromReq(req);
-    if (!account) {
-      return res.status(401).json({ error: 'Invalid POS API key' });
-    }
-    if (!account.email) {
-      return res.status(400).json({ error: 'No contact email registered for this store' });
-    }
+    if (!account) return res.status(401).json({ error: 'Invalid POS API key' });
+    if (!account.email) return res.status(400).json({ error: 'No contact email registered for this store' });
     const transporter = createSmtpTransporter();
-    if (!transporter) {
-      return res.status(503).json({ error: 'SMTP is not configured on FoodNex Cloud server' });
-    }
+    if (!transporter) return res.status(503).json({ error: 'SMTP is not configured on FoodNex Cloud server' });
 
     const accounts = readPosAccounts();
     const target = accounts.find((a) => a.api_key === account.api_key);
@@ -452,23 +628,16 @@ app.post('/api/pos/email/verification', async (req, res) => {
         <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
           <h2 style="color:#111D4A;margin-top:0;">FoodNex POS Email Verification</h2>
           <p>Hello <strong>${account.store_name}</strong>,</p>
-          <p>Click the button below to verify your contact email address for FoodNex Cloud services, security notices, and password recovery:</p>
+          <p>Click the button below to verify your contact email address for FoodNex Cloud services:</p>
           <p style="margin:24px 0;">
-            <a href="${verifyUrl}" style="background:#111D4A;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;">
-              Verify Email Address
-            </a>
+            <a href="${verifyUrl}" style="background:#111D4A;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;">Verify Email Address</a>
           </p>
           <p style="font-size:12px;color:#64748b;">Or copy this link: ${verifyUrl}</p>
-          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
-          <p style="font-size:11px;color:#94a3b8;">FoodNex Smart Restaurant OS · Vayunex Solution</p>
         </div>
       `,
     });
 
-    res.json({
-      verified: Boolean(target?.verified),
-      verification_sent_at: sentAt,
-    });
+    res.json({ verified: Boolean(target?.verified), verification_sent_at: sentAt });
   } catch (err) {
     console.error('[SuperAdmin] verification email error:', err);
     res.status(502).json({ error: err && err.message ? err.message : 'Failed to send verification email' });
@@ -480,20 +649,12 @@ app.get('/api/pos/email/verify', (req, res) => {
   const accounts = readPosAccounts();
   const target = token ? accounts.find((a) => a.verify_token === token) : null;
   if (!target) {
-    return res
-      .status(400)
-      .send('<h2>Invalid or expired verification link.</h2><p>Please request a new verification email from FoodNex Settings.</p>');
+    return res.status(400).send('<h2>Invalid or expired verification link.</h2>');
   }
   target.verified = true;
   target.updated_at = new Date().toISOString();
   writePosAccounts(accounts);
-  res.send(`
-    <div style="font-family:Arial,sans-serif;max-width:480px;margin:60px auto;text-align:center;padding:32px;border:1px solid #d1fae5;background:#ecfdf5;border-radius:16px;">
-      <h2 style="color:#065f46;margin-top:0;">Email Verified!</h2>
-      <p style="color:#047857;">Your contact email <strong>${target.email}</strong> for <strong>${target.store_name}</strong> is now verified.</p>
-      <p style="font-size:13px;color:#065f46;">You can close this tab and return to FoodNex POS.</p>
-    </div>
-  `);
+  res.send(`<div style="font-family:Arial,sans-serif;max-width:480px;margin:60px auto;text-align:center;padding:32px;border:1px solid #d1fae5;background:#ecfdf5;border-radius:16px;"><h2 style="color:#065f46;">Email Verified!</h2><p>${target.email} is now verified.</p></div>`);
 });
 
 app.get('/api/pos/email/preferences', (req, res) => {
@@ -528,14 +689,13 @@ app.put('/api/pos/email/preferences', (req, res) => {
   });
 });
 
-// ── Public Website Demo Booking Endpoint ──────────────────────────────────────
+// ── Public Demo Booking & Support Ticket Endpoints ────────────────────────────
 
 const DEMO_LEADS_FILE = path.resolve(path.dirname(DATA_FILE), 'demo-leads.json');
 
 app.post('/api/public/demo-request', async (req, res) => {
   try {
-    const { name, business_name, phone, city = '', outlet_type = 'Restaurant', message = '' } =
-      req.body || {};
+    const { name, business_name, phone, city = '', outlet_type = 'Restaurant', message = '' } = req.body || {};
     const cleanName = typeof name === 'string' ? name.trim() : '';
     const cleanBiz = typeof business_name === 'string' ? business_name.trim() : '';
     const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
@@ -551,20 +711,32 @@ app.post('/api/public/demo-request', async (req, res) => {
       city: String(city || '').trim(),
       outlet_type: String(outlet_type || 'Restaurant').trim(),
       message: String(message || '').trim(),
+      stage: 'new',
+      assigned_to: '',
+      notes: '',
+      converted_cafe_id: null,
       created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     };
 
+    if (useMySQL) {
+      await mysqlPool.query(
+        `INSERT INTO demo_leads (id, name, business_name, phone, city, outlet_type, message, stage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'new')`,
+        [lead.id, lead.name, lead.business_name, lead.phone, lead.city, lead.outlet_type, lead.message],
+      );
+    } else {
+      const db = readLocalDb();
+      db.leads.unshift(lead);
+      writeLocalDb(db);
+    }
     try {
       fs.mkdirSync(path.dirname(DEMO_LEADS_FILE), { recursive: true });
-      const existing = fs.existsSync(DEMO_LEADS_FILE)
-        ? JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf8'))
-        : [];
+      const existing = fs.existsSync(DEMO_LEADS_FILE) ? JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf8')) : [];
       const list = Array.isArray(existing) ? existing : [];
       list.unshift(lead);
       fs.writeFileSync(DEMO_LEADS_FILE, JSON.stringify(list, null, 2), 'utf8');
-    } catch {
-      // Non-fatal if file write fails
-    }
+    } catch {}
 
     const notifyTo = process.env.DEMO_NOTIFY_EMAIL || 'yashkr4748@gmail.com';
     const fromEmail = process.env.FROM_EMAIL || `VayuNex Solution <${process.env.SMTP_USER}>`;
@@ -577,25 +749,12 @@ app.post('/api/public/demo-request', async (req, res) => {
         html: `
           <div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;border:1px solid #dbeafe;border-radius:12px;">
             <h2 style="color:#111D4A;margin-top:0;">New FoodNex POS Demo Request</h2>
-            <table style="width:100%;border-collapse:collapse;font-size:14px;">
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>Contact Name:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanName}</td></tr>
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>Restaurant / Cafe:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanBiz}</td></tr>
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>Phone / WhatsApp:</strong></td><td style="padding:8px 0;color:#0f172a;">${cleanPhone}</td></tr>
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>City:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.city || '-'}</td></tr>
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>Outlet Type:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.outlet_type}</td></tr>
-              <tr><td style="padding:8px 0;color:#64748b;"><strong>Notes:</strong></td><td style="padding:8px 0;color:#0f172a;">${lead.message || '-'}</td></tr>
-            </table>
-            <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0;" />
-            <p style="font-size:12px;color:#64748b;">Submitted from foodnex.vayunexsolution.com</p>
+            <p><strong>Name:</strong> ${cleanName}<br/><strong>Outlet:</strong> ${cleanBiz}<br/><strong>Phone:</strong> ${cleanPhone}<br/><strong>City:</strong> ${lead.city || '-'}<br/><strong>Type:</strong> ${lead.outlet_type}<br/><strong>Notes:</strong> ${lead.message || '-'}</p>
           </div>
         `,
       });
     } catch (mailErr) {
       console.error('[SuperAdmin] demo-request mail error:', mailErr);
-      return res.status(502).json({
-        error: `Saved lead, but SMTP email failed: ${mailErr && mailErr.message ? mailErr.message : 'unknown error'}`,
-        id: lead.id,
-      });
     }
 
     res.status(201).json({ ok: true, id: lead.id, email_sent: emailStatus.sent });
@@ -605,24 +764,125 @@ app.post('/api/public/demo-request', async (req, res) => {
   }
 });
 
-// ── Admin Auth & Management Endpoints ─────────────────────────────────────────
+app.post('/api/public/support-ticket', async (req, res) => {
+  try {
+    const { license_key, cafe_name, subject, message, priority = 'medium', app_version = null } = req.body || {};
+    if (!cafe_name || !subject || !message) {
+      return res.status(400).json({ error: 'cafe_name, subject, and message are required' });
+    }
+    const cafe = license_key ? await findCafeByKey(license_key) : null;
+    const ticket = {
+      id: `tkt_${crypto.randomBytes(5).toString('hex')}`,
+      cafe_id: cafe?.id || null,
+      license_key: license_key ? String(license_key).trim() : null,
+      cafe_name: String(cafe_name).trim().slice(0, 190),
+      subject: String(subject).trim().slice(0, 255),
+      message: String(message).trim(),
+      priority: ['low', 'medium', 'high', 'urgent'].includes(priority) ? priority : 'medium',
+      status: 'open',
+      app_version: app_version ? String(app_version).slice(0, 32) : null,
+      admin_reply: '',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (useMySQL) {
+      await mysqlPool.query(
+        `INSERT INTO support_tickets (id, cafe_id, license_key, cafe_name, subject, message, priority, status, app_version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+        [ticket.id, ticket.cafe_id, ticket.license_key, ticket.cafe_name, ticket.subject, ticket.message, ticket.priority, ticket.app_version],
+      );
+    } else {
+      const db = readLocalDb();
+      db.tickets.unshift(ticket);
+      writeLocalDb(db);
+    }
+    res.status(201).json({ ok: true, ticket });
+  } catch (err) {
+    console.error('[SuperAdmin] support-ticket error:', err);
+    res.status(500).json({ error: 'Failed to submit support ticket' });
+  }
+});
+
+// ── Admin Auth & Overview ─────────────────────────────────────────────────────
 
 app.post('/api/admin/login', async (req, res) => {
   try {
     const { email, password } = req.body || {};
     const admin = await findAdminByEmail(email);
-    if (!admin || !bcrypt.compareSync(String(password || ''), admin.password_hash)) {
+    if (!admin || Number(admin.is_active ?? 1) === 0 || !bcrypt.compareSync(String(password || ''), admin.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
-    const token = jwt.sign({ id: admin.id, email: admin.email, name: admin.name }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
-    res.json({ token, admin: { email: admin.email, name: admin.name } });
+    const role = admin.role || 'founder';
+    const token = jwt.sign({ id: admin.id, email: admin.email, name: admin.name, role }, JWT_SECRET, { expiresIn: '7d' });
+    if (useMySQL) {
+      await mysqlPool.query('UPDATE super_admins SET last_login_at = NOW() WHERE id = ?', [admin.id]).catch(() => {});
+    }
+    await logAudit({ email: admin.email, role }, 'admin.login', 'admin', admin.id, 'Logged into Super Admin');
+    res.json({ token, admin: { email: admin.email, name: admin.name, role } });
   } catch (err) {
     console.error('[SuperAdmin] login error:', err);
     res.status(500).json({ error: 'Login failed' });
   }
 });
+
+app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+  const cafes = await listCafes();
+  const plans = await listPlans();
+  const planPriceMap = new Map(plans.map((p) => [p.code, Number(p.monthly_price || 0)]));
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 86_400_000;
+  const fifteenMinsMs = 15 * 60_000;
+
+  let leads = [];
+  let tickets = [];
+  let invoices = [];
+  if (useMySQL) {
+    const [lRows] = await mysqlPool.query('SELECT * FROM demo_leads ORDER BY created_at DESC LIMIT 100');
+    const [tRows] = await mysqlPool.query('SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100');
+    const [iRows] = await mysqlPool.query('SELECT * FROM b2b_invoices ORDER BY created_at DESC LIMIT 100');
+    leads = lRows;
+    tickets = tRows;
+    invoices = iRows;
+  } else {
+    const db = readLocalDb();
+    leads = db.leads || [];
+    tickets = db.tickets || [];
+    invoices = db.invoices || [];
+  }
+
+  const activePaid = cafes.filter((c) => c.status === 'active' && c.plan !== 'trial');
+  const mrr = activePaid.reduce((sum, c) => sum + Number(c.monthly_price ?? planPriceMap.get(c.plan) ?? 0), 0);
+  const expiringSoon = cafes.filter((c) => {
+    if (c.status !== 'active') return false;
+    const exp = new Date(c.expires_at).getTime();
+    return exp > nowMs && exp - nowMs <= sevenDaysMs;
+  });
+  const onlineNow = cafes.filter((c) => c.last_seen_at && nowMs - new Date(c.last_seen_at).getTime() <= fifteenMinsMs);
+
+  res.json({
+    overview: {
+      total_cafes: cafes.length,
+      active_cafes: cafes.filter((c) => c.status === 'active').length,
+      trial_cafes: cafes.filter((c) => c.status === 'active' && c.plan === 'trial').length,
+      suspended_cafes: cafes.filter((c) => c.status === 'suspended').length,
+      expired_cafes: cafes.filter((c) => c.status === 'expired').length,
+      mrr,
+      arr: mrr * 12,
+      total_billed: invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.total_amount || 0), 0),
+      orders_today: cafes.reduce((acc, c) => acc + Number(c.orders_today || 0), 0),
+      sales_today: cafes.reduce((acc, c) => acc + Number(c.sales_today || 0), 0),
+      online_now: onlineNow.length,
+      expiring_soon_count: expiringSoon.length,
+      open_leads: leads.filter((l) => l.stage === 'new' || l.stage === 'demo_scheduled').length,
+      open_tickets: tickets.filter((t) => t.status !== 'resolved').length,
+    },
+    expiring_soon: expiringSoon.slice(0, 10),
+    recent_leads: leads.slice(0, 6),
+    open_tickets_list: tickets.filter((t) => t.status !== 'resolved').slice(0, 6),
+  });
+});
+
+// ── Cafes, Hardware Reset & Multi-Outlet Management ───────────────────────────
 
 app.get('/api/admin/cafes', requireAdmin, async (_req, res) => {
   const cafes = await listCafes();
@@ -637,25 +897,46 @@ app.get('/api/admin/cafes', requireAdmin, async (_req, res) => {
   res.json({ cafes, stats });
 });
 
-app.post('/api/admin/cafes', requireAdmin, async (req, res) => {
+app.post('/api/admin/cafes', requireAdmin, requireRole('founder', 'sales', 'finance'), async (req, res) => {
   try {
-    const { cafe_name, owner_name, phone, city = '', plan = 'pro', valid_days = 365, notes = '' } = req.body || {};
+    const {
+      cafe_name,
+      brand_name = '',
+      owner_name,
+      phone,
+      email = '',
+      city = '',
+      gstin = '',
+      plan = 'pro',
+      valid_days = 365,
+      notes = '',
+    } = req.body || {};
     if (!cafe_name || !owner_name || !phone) {
       return res.status(400).json({ error: 'Cafe name, owner name, and phone are required' });
     }
+    const plans = await listPlans();
+    const chosenPlan = plans.find((p) => p.code === plan) || plans.find((p) => p.code === 'pro') || DEFAULT_PLANS[2];
     const days = Math.max(1, Number.parseInt(String(valid_days), 10) || 365);
     const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
     const record = {
       id: `cafe-${crypto.randomUUID().slice(0, 8)}`,
       cafe_name: String(cafe_name).trim(),
+      brand_name: String(brand_name || '').trim(),
       owner_name: String(owner_name).trim(),
       phone: String(phone).trim(),
+      email: String(email || '').trim(),
       city: String(city).trim(),
-      plan: ['trial', 'pro', 'enterprise'].includes(plan) ? plan : 'pro',
+      gstin: String(gstin || '').trim(),
+      plan: chosenPlan.code,
       status: 'active',
       license_key: generateLicenseKey(),
       store_id: generateStoreId(cafe_name),
       sync_secret: crypto.randomBytes(12).toString('hex'),
+      machine_id: null,
+      max_terminals: chosenPlan.max_terminals || 1,
+      monthly_price: Number(chosenPlan.monthly_price || 0),
+      features_json: JSON.stringify(chosenPlan.features || {}),
+      suspend_reason: null,
       expires_at: expiresAt,
       app_version: null,
       orders_today: 0,
@@ -665,6 +946,7 @@ app.post('/api/admin/cafes', requireAdmin, async (req, res) => {
       created_at: new Date().toISOString(),
     };
     await createCafe(record);
+    await logAudit(req.admin, 'cafe.create', 'cafe', record.id, { cafe_name: record.cafe_name, plan: record.plan, days });
     res.status(201).json({ cafe: record });
   } catch (err) {
     console.error('[SuperAdmin] create cafe error:', err);
@@ -672,20 +954,37 @@ app.post('/api/admin/cafes', requireAdmin, async (req, res) => {
   }
 });
 
-app.patch('/api/admin/cafes/:id', requireAdmin, async (req, res) => {
+app.patch('/api/admin/cafes/:id', requireAdmin, requireRole('founder', 'sales', 'support', 'finance'), async (req, res) => {
   try {
-    const { status, renew_days, plan, notes } = req.body || {};
+    const { status, renew_days, plan, notes, suspend_reason, brand_name, monthly_price } = req.body || {};
     const patch = {};
     if (status && ['active', 'suspended', 'expired'].includes(status)) patch.status = status;
-    if (plan && ['trial', 'pro', 'enterprise'].includes(plan)) patch.plan = plan;
+    if (typeof suspend_reason === 'string') patch.suspend_reason = suspend_reason.trim().slice(0, 255);
+    if (typeof brand_name === 'string') patch.brand_name = brand_name.trim().slice(0, 120);
+    if (monthly_price !== undefined && Number.isFinite(Number(monthly_price))) patch.monthly_price = Number(monthly_price);
+    if (plan) {
+      const plans = await listPlans();
+      const p = plans.find((x) => x.code === plan);
+      if (p) {
+        patch.plan = p.code;
+        patch.max_terminals = p.max_terminals;
+        patch.monthly_price = Number(p.monthly_price);
+        patch.features_json = JSON.stringify(p.features || {});
+      }
+    }
     if (typeof notes === 'string') patch.notes = notes;
     if (renew_days) {
+      const existing = await findCafeById(req.params.id);
+      const baseMs = existing && new Date(existing.expires_at).getTime() > Date.now()
+        ? new Date(existing.expires_at).getTime()
+        : Date.now();
       const days = Math.max(1, Number.parseInt(String(renew_days), 10) || 30);
-      patch.expires_at = new Date(Date.now() + days * 86_400_000).toISOString();
+      patch.expires_at = new Date(baseMs + days * 86_400_000).toISOString();
       patch.status = 'active';
     }
     const updated = await updateCafe(req.params.id, patch);
     if (!updated) return res.status(404).json({ error: 'Cafe not found' });
+    await logAudit(req.admin, 'cafe.update', 'cafe', req.params.id, patch);
     res.json({ cafe: updated });
   } catch (err) {
     console.error('[SuperAdmin] update cafe error:', err);
@@ -693,219 +992,339 @@ app.patch('/api/admin/cafes/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/api/admin/cafes/:id', requireAdmin, async (req, res) => {
+app.post('/api/admin/cafes/:id/reset-device', requireAdmin, requireRole('founder', 'support'), async (req, res) => {
+  const updated = await updateCafe(req.params.id, { machine_id: null });
+  if (!updated) return res.status(404).json({ error: 'Cafe not found' });
+  await logAudit(req.admin, 'cafe.reset_device', 'cafe', req.params.id, 'Cleared bound hardware machine_id');
+  res.json({ ok: true, cafe: updated });
+});
+
+app.delete('/api/admin/cafes/:id', requireAdmin, requireRole('founder'), async (req, res) => {
   await deleteCafe(req.params.id);
+  await logAudit(req.admin, 'cafe.delete', 'cafe', req.params.id, 'Deleted cafe license');
   res.json({ ok: true });
 });
 
-// ── Embedded Super Admin Dashboard UI ─────────────────────────────────────────
+// ── SaaS Plans & Feature Gating ───────────────────────────────────────────────
 
-const DASHBOARD_HTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <link rel="icon" href="/favicon.ico" />
-  <title>FoodNex Super Admin | Vayunex Solution</title>
-  <style>
-    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0b1120; color: #e2e8f0; }
-    .topbar { background: #111d4a; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; }
-    .brand { font-weight: 700; font-size: 18px; color: #fff; }
-    .brand span { font-size: 12px; color: #93c5fd; font-weight: 500; margin-left: 8px; }
-    .wrap { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
-    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 20px; margin-bottom: 20px; }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .kpi { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 16px; }
-    .kpi-label { font-size: 12px; color: #94a3b8; }
-    .kpi-val { font-size: 26px; font-weight: 800; margin-top: 6px; color: #fff; }
-    input, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 14px; }
-    button { cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; font-size: 13px; }
-    .btn-primary { background: #2563eb; color: #fff; }
-    .btn-green { background: #059669; color: #fff; }
-    .btn-amber { background: #d97706; color: #fff; }
-    .btn-red { background: #dc2626; color: #fff; }
-    .btn-ghost { background: #1e293b; color: #cbd5e1; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #1f2937; }
-    th { color: #94a3b8; font-weight: 600; font-size: 12px; text-transform: uppercase; }
-    .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
-    .b-active { background: #064e3b; color: #6ee7b7; }
-    .b-suspended { background: #7f1d1d; color: #fca5a5; }
-    .b-expired { background: #78350f; color: #fcd34d; }
-    code { background: #0f172a; padding: 2px 6px; border-radius: 5px; font-size: 12px; color: #93c5fd; }
-    .hidden { display: none !important; }
-  </style>
-</head>
-<body>
-  <div class="topbar">
-    <div class="brand" style="display:flex;align-items:center;gap:10px;">
-      <img src="/logo.png" alt="FoodNex" style="height:34px;width:34px;border-radius:8px;" />
-      <div>FoodNex Super Admin <span>by Vayunex Solution</span></div>
-    </div>
-    <button id="logoutBtn" class="btn-ghost hidden" onclick="logout()">Logout</button>
-  </div>
+app.get('/api/admin/plans', requireAdmin, async (_req, res) => {
+  res.json({ plans: await listPlans() });
+});
 
-  <div class="wrap">
-    <div id="loginBox" class="card" style="max-width:420px;margin:60px auto;">
-      <img src="/brand-logo.png" alt="FoodNex" style="height:48px;width:auto;background:#fff;padding:6px 12px;border-radius:10px;margin-bottom:14px;" />
-      <h2 style="margin-top:0">Super Admin Login</h2>
-      <p style="font-size:13px;color:#94a3b8">Manage FoodNex client licenses, store IDs &amp; subscriptions.</p>
-      <div style="display:grid;gap:12px;">
-        <input id="loginEmail" type="email" value="yashkr4748@gmail.com" placeholder="Admin Email" />
-        <input id="loginPass" type="password" placeholder="Password" />
-        <button class="btn-primary" onclick="login()">Sign In</button>
-        <div id="loginErr" style="color:#f87171;font-size:13px"></div>
-      </div>
-    </div>
+app.patch('/api/admin/plans/:id', requireAdmin, requireRole('founder', 'finance'), async (req, res) => {
+  const { name, monthly_price, yearly_price, max_terminals, features } = req.body || {};
+  if (useMySQL) {
+    const sets = [];
+    const vals = [];
+    if (name) { sets.push('name = ?'); vals.push(String(name).trim()); }
+    if (monthly_price !== undefined) { sets.push('monthly_price = ?'); vals.push(Number(monthly_price)); }
+    if (yearly_price !== undefined) { sets.push('yearly_price = ?'); vals.push(Number(yearly_price)); }
+    if (max_terminals !== undefined) { sets.push('max_terminals = ?'); vals.push(Number(max_terminals)); }
+    if (features && typeof features === 'object') { sets.push('features_json = ?'); vals.push(JSON.stringify(features)); }
+    if (sets.length > 0) {
+      await mysqlPool.query(`UPDATE saas_plans SET ${sets.join(', ')} WHERE id = ?`, [...vals, req.params.id]);
+    }
+  } else {
+    const db = readLocalDb();
+    const idx = db.plans.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Plan not found' });
+    db.plans[idx] = {
+      ...db.plans[idx],
+      ...(name ? { name: String(name).trim() } : {}),
+      ...(monthly_price !== undefined ? { monthly_price: Number(monthly_price) } : {}),
+      ...(yearly_price !== undefined ? { yearly_price: Number(yearly_price) } : {}),
+      ...(max_terminals !== undefined ? { max_terminals: Number(max_terminals) } : {}),
+      ...(features ? { features } : {}),
+    };
+    writeLocalDb(db);
+  }
+  await logAudit(req.admin, 'plan.update', 'plan', req.params.id, req.body);
+  res.json({ ok: true, plans: await listPlans() });
+});
 
-    <div id="appBox" class="hidden">
-      <div class="kpis" id="kpiRow"></div>
+// ── Demo Leads CRM & 1-Click Trial Provisioning ───────────────────────────────
 
-      <div class="card">
-        <h3 style="margin-top:0">Add New Cafe / Client License</h3>
-        <div class="grid">
-          <input id="cName" placeholder="Cafe Name (e.g. Brew House)" />
-          <input id="cOwner" placeholder="Owner Name" />
-          <input id="cPhone" placeholder="Phone (+91...)" />
-          <input id="cCity" placeholder="City" />
-          <select id="cPlan">
-            <option value="pro">Pro Hybrid</option>
-            <option value="trial">Trial (14 days)</option>
-            <option value="enterprise">Enterprise</option>
-          </select>
-          <input id="cDays" type="number" value="365" placeholder="Valid Days" />
-        </div>
-        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
-          <button class="btn-primary" onclick="addCafe()">Generate License Key</button>
-          <span id="addMsg" style="font-size:13px;color:#34d399"></span>
-        </div>
-      </div>
+app.get('/api/admin/leads', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM demo_leads ORDER BY created_at DESC');
+    return res.json({ leads: rows });
+  }
+  res.json({ leads: readLocalDb().leads || [] });
+});
 
-      <div class="card" style="overflow-x:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h3 style="margin:0">Registered Cafes &amp; Licenses</h3>
-          <button class="btn-ghost" onclick="loadCafes()">Refresh</button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Cafe / Owner</th>
-              <th>License Key</th>
-              <th>Cloud Store ID</th>
-              <th>Plan</th>
-              <th>Status</th>
-              <th>Expires</th>
-              <th>Today</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="cafeRows"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+app.patch('/api/admin/leads/:id', requireAdmin, requireRole('founder', 'sales'), async (req, res) => {
+  const { stage, assigned_to, notes } = req.body || {};
+  if (useMySQL) {
+    const sets = [];
+    const vals = [];
+    if (stage && ['new', 'demo_scheduled', 'trial_active', 'converted', 'lost'].includes(stage)) { sets.push('stage = ?'); vals.push(stage); }
+    if (typeof assigned_to === 'string') { sets.push('assigned_to = ?'); vals.push(assigned_to.trim()); }
+    if (typeof notes === 'string') { sets.push('notes = ?'); vals.push(notes); }
+    if (sets.length > 0) await mysqlPool.query(`UPDATE demo_leads SET ${sets.join(', ')} WHERE id = ?`, [...vals, req.params.id]);
+  } else {
+    const db = readLocalDb();
+    const idx = db.leads.findIndex((l) => l.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Lead not found' });
+    db.leads[idx] = {
+      ...db.leads[idx],
+      ...(stage ? { stage } : {}),
+      ...(typeof assigned_to === 'string' ? { assigned_to } : {}),
+      ...(typeof notes === 'string' ? { notes } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    writeLocalDb(db);
+  }
+  await logAudit(req.admin, 'lead.update', 'lead', req.params.id, { stage });
+  res.json({ ok: true });
+});
 
-  <script>
-    let token = localStorage.getItem('cnx_sa_token') || '';
-    function showApp(yes) {
-      document.getElementById('loginBox').classList.toggle('hidden', yes);
-      document.getElementById('appBox').classList.toggle('hidden', !yes);
-      document.getElementById('logoutBtn').classList.toggle('hidden', !yes);
-    }
-    async function api(url, opts = {}) {
-      const res = await fetch(url, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) }
-      });
-      if (res.status === 401 && url !== '/api/admin/login') { logout(); throw new Error('Session expired'); }
-      return res;
-    }
-    async function login() {
-      const email = document.getElementById('loginEmail').value;
-      const password = document.getElementById('loginPass').value;
-      const res = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-      const data = await res.json();
-      if (!res.ok) { document.getElementById('loginErr').textContent = data.error || 'Login failed'; return; }
-      token = data.token;
-      localStorage.setItem('cnx_sa_token', token);
-      showApp(true);
-      loadCafes();
-    }
-    function logout() {
-      token = '';
-      localStorage.removeItem('cnx_sa_token');
-      showApp(false);
-    }
-    async function loadCafes() {
-      const res = await api('/api/admin/cafes');
-      const { cafes, stats } = await res.json();
-      document.getElementById('kpiRow').innerHTML = [
-        ['Total Cafes', stats.total],
-        ['Active Licenses', stats.active],
-        ['Suspended', stats.suspended],
-        ['Orders Today', stats.orders_today],
-        ['Sales Today', '₹' + Number(stats.sales_today || 0).toFixed(0)],
-      ].map(([l, v]) => '<div class="kpi"><div class="kpi-label">' + l + '</div><div class="kpi-val">' + v + '</div></div>').join('');
+app.post('/api/admin/leads/:id/provision-trial', requireAdmin, requireRole('founder', 'sales'), async (req, res) => {
+  let lead = null;
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM demo_leads WHERE id = ? LIMIT 1', [req.params.id]);
+    lead = rows[0] || null;
+  } else {
+    lead = (readLocalDb().leads || []).find((l) => l.id === req.params.id) || null;
+  }
+  if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
-      document.getElementById('cafeRows').innerHTML = cafes.map(c => {
-        const badgeClass = c.status === 'active' ? 'b-active' : c.status === 'suspended' ? 'b-suspended' : 'b-expired';
-        return '<tr>' +
-          '<td><strong>' + c.cafe_name + '</strong><br><span style="color:#94a3b8">' + c.owner_name + ' · ' + c.phone + '</span></td>' +
-          '<td><code>' + c.license_key + '</code></td>' +
-          '<td><code>' + c.store_id + '</code></td>' +
-          '<td>' + String(c.plan).toUpperCase() + '</td>' +
-          '<td><span class="badge ' + badgeClass + '">' + c.status.toUpperCase() + '</span></td>' +
-          '<td>' + String(c.expires_at).slice(0, 10) + '</td>' +
-          '<td>' + (c.orders_today || 0) + ' orders<br>₹' + Number(c.sales_today || 0).toFixed(0) + '</td>' +
-          '<td style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            (c.status !== 'active'
-              ? '<button class="btn-green" onclick="setStatus(\\'' + c.id + '\\', \\'active\\')">Activate</button>'
-              : '<button class="btn-red" onclick="setStatus(\\'' + c.id + '\\', \\'suspended\\')">Suspend</button>') +
-            '<button class="btn-amber" onclick="renew(\\'' + c.id + '\\', 30)">+30d</button>' +
-          '</td>' +
-        '</tr>';
-      }).join('');
+  const plans = await listPlans();
+  const trialPlan = plans.find((p) => p.code === 'trial') || DEFAULT_PLANS[0];
+  const cafeRecord = {
+    id: `cafe-${crypto.randomUUID().slice(0, 8)}`,
+    cafe_name: lead.business_name,
+    brand_name: '',
+    owner_name: lead.name,
+    phone: lead.phone,
+    email: '',
+    city: lead.city || '',
+    gstin: '',
+    plan: 'trial',
+    status: 'active',
+    license_key: generateLicenseKey(),
+    store_id: generateStoreId(lead.business_name),
+    sync_secret: crypto.randomBytes(12).toString('hex'),
+    machine_id: null,
+    max_terminals: 1,
+    monthly_price: 0,
+    features_json: JSON.stringify(trialPlan.features || {}),
+    suspend_reason: null,
+    expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+    app_version: null,
+    orders_today: 0,
+    sales_today: 0,
+    last_seen_at: null,
+    notes: `Provisioned 14-day trial from lead ${lead.id}`,
+    created_at: new Date().toISOString(),
+  };
+  await createCafe(cafeRecord);
+
+  if (useMySQL) {
+    await mysqlPool.query("UPDATE demo_leads SET stage = 'trial_active', converted_cafe_id = ? WHERE id = ?", [cafeRecord.id, lead.id]);
+  } else {
+    const db = readLocalDb();
+    const idx = db.leads.findIndex((l) => l.id === lead.id);
+    if (idx !== -1) {
+      db.leads[idx].stage = 'trial_active';
+      db.leads[idx].converted_cafe_id = cafeRecord.id;
+      db.leads[idx].updated_at = new Date().toISOString();
+      writeLocalDb(db);
     }
-    async function addCafe() {
-      const body = {
-        cafe_name: document.getElementById('cName').value,
-        owner_name: document.getElementById('cOwner').value,
-        phone: document.getElementById('cPhone').value,
-        city: document.getElementById('cCity').value,
-        plan: document.getElementById('cPlan').value,
-        valid_days: document.getElementById('cDays').value,
-      };
-      const res = await api('/api/admin/cafes', { method: 'POST', body: JSON.stringify(body) });
-      const data = await res.json();
-      if (!res.ok) { alert(data.error || 'Error'); return; }
-      document.getElementById('addMsg').textContent = 'Created! Key: ' + data.cafe.license_key;
-      ['cName','cOwner','cPhone','cCity'].forEach(id => document.getElementById(id).value = '');
-      loadCafes();
-    }
-    async function setStatus(id, status) {
-      await api('/api/admin/cafes/' + id, { method: 'PATCH', body: JSON.stringify({ status }) });
-      loadCafes();
-    }
-    async function renew(id, renew_days) {
-      await api('/api/admin/cafes/' + id, { method: 'PATCH', body: JSON.stringify({ renew_days }) });
-      loadCafes();
-    }
-    if (token) { showApp(true); loadCafes(); }
-  </script>
-</body>
-</html>`;
+  }
+  await logAudit(req.admin, 'lead.provision_trial', 'lead', lead.id, { cafe_id: cafeRecord.id, license_key: cafeRecord.license_key });
+  res.status(201).json({ ok: true, cafe: cafeRecord });
+});
+
+// ── B2B Invoices & GST Billing ────────────────────────────────────────────────
+
+app.get('/api/admin/invoices', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM b2b_invoices ORDER BY created_at DESC');
+    return res.json({ invoices: rows });
+  }
+  res.json({ invoices: readLocalDb().invoices || [] });
+});
+
+app.post('/api/admin/invoices', requireAdmin, requireRole('founder', 'finance'), async (req, res) => {
+  const { cafe_id, amount, gst_percent = 18, period_days = 30, payment_method = 'upi', notes = '', auto_renew = true } = req.body || {};
+  const cafe = await findCafeById(cafe_id);
+  if (!cafe) return res.status(404).json({ error: 'Cafe not found' });
+  const baseAmt = Number(amount || cafe.monthly_price || 999);
+  const gstAmt = Number(((baseAmt * Number(gst_percent || 0)) / 100).toFixed(2));
+  const totalAmt = Number((baseAmt + gstAmt).toFixed(2));
+  const inv = {
+    id: `inv_${crypto.randomBytes(6).toString('hex')}`,
+    invoice_number: `VNX-${new Date().toISOString().slice(0, 7).replace('-', '')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+    cafe_id: cafe.id,
+    cafe_name: cafe.cafe_name,
+    plan: cafe.plan,
+    period_days: Math.max(1, Number.parseInt(String(period_days), 10) || 30),
+    amount: baseAmt,
+    gst_amount: gstAmt,
+    total_amount: totalAmt,
+    payment_method: String(payment_method || 'upi'),
+    status: 'paid',
+    notes: String(notes || '').trim(),
+    created_at: new Date().toISOString(),
+  };
+
+  if (useMySQL) {
+    await mysqlPool.query(
+      `INSERT INTO b2b_invoices (id, invoice_number, cafe_id, cafe_name, plan, period_days, amount, gst_amount, total_amount, payment_method, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?)`,
+      [inv.id, inv.invoice_number, inv.cafe_id, inv.cafe_name, inv.plan, inv.period_days, inv.amount, inv.gst_amount, inv.total_amount, inv.payment_method, inv.notes],
+    );
+  } else {
+    const db = readLocalDb();
+    db.invoices.unshift(inv);
+    writeLocalDb(db);
+  }
+
+  if (auto_renew) {
+    const baseMs = new Date(cafe.expires_at).getTime() > Date.now() ? new Date(cafe.expires_at).getTime() : Date.now();
+    await updateCafe(cafe.id, { expires_at: new Date(baseMs + inv.period_days * 86_400_000).toISOString(), status: 'active' });
+  }
+  await logAudit(req.admin, 'invoice.create', 'invoice', inv.id, { invoice_number: inv.invoice_number, total_amount: inv.total_amount });
+  res.status(201).json({ invoice: inv });
+});
+
+// ── Support Tickets Desk ──────────────────────────────────────────────────────
+
+app.get('/api/admin/tickets', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM support_tickets ORDER BY created_at DESC');
+    return res.json({ tickets: rows });
+  }
+  res.json({ tickets: readLocalDb().tickets || [] });
+});
+
+app.patch('/api/admin/tickets/:id', requireAdmin, requireRole('founder', 'support'), async (req, res) => {
+  const { status, priority, admin_reply } = req.body || {};
+  if (useMySQL) {
+    const sets = [];
+    const vals = [];
+    if (status && ['open', 'in_progress', 'resolved'].includes(status)) { sets.push('status = ?'); vals.push(status); }
+    if (priority && ['low', 'medium', 'high', 'urgent'].includes(priority)) { sets.push('priority = ?'); vals.push(priority); }
+    if (typeof admin_reply === 'string') { sets.push('admin_reply = ?'); vals.push(admin_reply); }
+    if (sets.length > 0) await mysqlPool.query(`UPDATE support_tickets SET ${sets.join(', ')} WHERE id = ?`, [...vals, req.params.id]);
+  } else {
+    const db = readLocalDb();
+    const idx = db.tickets.findIndex((t) => t.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Ticket not found' });
+    db.tickets[idx] = {
+      ...db.tickets[idx],
+      ...(status ? { status } : {}),
+      ...(priority ? { priority } : {}),
+      ...(typeof admin_reply === 'string' ? { admin_reply } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    writeLocalDb(db);
+  }
+  await logAudit(req.admin, 'ticket.update', 'ticket', req.params.id, { status, priority });
+  res.json({ ok: true });
+});
+
+// ── Broadcasts & Version Rollout ──────────────────────────────────────────────
+
+app.get('/api/admin/broadcasts', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM broadcast_announcements ORDER BY created_at DESC');
+    return res.json({ broadcasts: rows });
+  }
+  res.json({ broadcasts: readLocalDb().broadcasts || [] });
+});
+
+app.post('/api/admin/broadcasts', requireAdmin, requireRole('founder', 'support'), async (req, res) => {
+  const { title, message, target_plan = 'all', severity = 'info', latest_version = '', force_update = false } = req.body || {};
+  if (!title || !message) return res.status(400).json({ error: 'title and message are required' });
+  const item = {
+    id: `brd_${crypto.randomBytes(5).toString('hex')}`,
+    title: String(title).trim().slice(0, 190),
+    message: String(message).trim(),
+    target_plan: String(target_plan || 'all'),
+    severity: ['info', 'warning', 'update'].includes(severity) ? severity : 'info',
+    latest_version: latest_version ? String(latest_version).trim().slice(0, 32) : null,
+    force_update: force_update ? 1 : 0,
+    is_active: 1,
+    created_at: new Date().toISOString(),
+  };
+  if (useMySQL) {
+    await mysqlPool.query(
+      `INSERT INTO broadcast_announcements (id, title, message, target_plan, severity, latest_version, force_update, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+      [item.id, item.title, item.message, item.target_plan, item.severity, item.latest_version, item.force_update],
+    );
+  } else {
+    const db = readLocalDb();
+    db.broadcasts.unshift(item);
+    writeLocalDb(db);
+  }
+  await logAudit(req.admin, 'broadcast.create', 'broadcast', item.id, { title: item.title, target_plan: item.target_plan });
+  res.status(201).json({ broadcast: item });
+});
+
+app.patch('/api/admin/broadcasts/:id', requireAdmin, requireRole('founder', 'support'), async (req, res) => {
+  const isActive = req.body?.is_active ? 1 : 0;
+  if (useMySQL) {
+    await mysqlPool.query('UPDATE broadcast_announcements SET is_active = ? WHERE id = ?', [isActive, req.params.id]);
+  } else {
+    const db = readLocalDb();
+    const idx = db.broadcasts.findIndex((b) => b.id === req.params.id);
+    if (idx !== -1) { db.broadcasts[idx].is_active = isActive; writeLocalDb(db); }
+  }
+  res.json({ ok: true });
+});
+
+// ── Team RBAC & Audit Logs ────────────────────────────────────────────────────
+
+app.get('/api/admin/team', requireAdmin, requireRole('founder'), async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT id, email, name, role, is_active, last_login_at, created_at FROM super_admins ORDER BY id ASC');
+    return res.json({ team: rows });
+  }
+  const team = (readLocalDb().admins || []).map(({ password_hash: _p, ...rest }) => rest);
+  res.json({ team });
+});
+
+app.post('/api/admin/team', requireAdmin, requireRole('founder'), async (req, res) => {
+  const { email, name, password, role = 'support' } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !password || String(password).length < 6) {
+    return res.status(400).json({ error: 'Valid email and password (min 6 chars) required' });
+  }
+  const validRole = ['founder', 'sales', 'support', 'finance'].includes(role) ? role : 'support';
+  const hash = bcrypt.hashSync(String(password), 10);
+  if (useMySQL) {
+    await mysqlPool.query(
+      'INSERT INTO super_admins (email, password_hash, name, role, is_active) VALUES (?, ?, ?, ?, 1)',
+      [cleanEmail, hash, String(name || 'Team Member').trim(), validRole],
+    );
+  } else {
+    const db = readLocalDb();
+    if (db.admins.some((a) => a.email === cleanEmail)) return res.status(409).json({ error: 'Email already exists' });
+    db.admins.push({ id: db.admins.length + 1, email: cleanEmail, password_hash: hash, name: String(name || 'Team Member').trim(), role: validRole, is_active: 1, created_at: new Date().toISOString() });
+    writeLocalDb(db);
+  }
+  await logAudit(req.admin, 'team.create', 'admin', cleanEmail, { role: validRole });
+  res.status(201).json({ ok: true });
+});
+
+app.get('/api/admin/audit-logs', requireAdmin, async (_req, res) => {
+  if (useMySQL) {
+    const [rows] = await mysqlPool.query('SELECT * FROM admin_audit_logs ORDER BY created_at DESC LIMIT 200');
+    return res.json({ logs: rows });
+  }
+  res.json({ logs: readLocalDb().audit_logs || [] });
+});
 
 app.get('/', (_req, res) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.send(DASHBOARD_HTML);
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 initStorage()
   .then(() => {
     app.listen(PORT, '0.0.0.0', () => {
-      console.log(`[FoodNex Super Admin] Running at http://localhost:${PORT}`);
+      console.log(`[FoodNex Enterprise Super Admin] Running at http://localhost:${PORT}`);
     });
   })
   .catch((err) => {
