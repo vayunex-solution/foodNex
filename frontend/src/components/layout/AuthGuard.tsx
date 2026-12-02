@@ -297,7 +297,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     const checkLicense = () => {
       api
-        .get('/license/status')
+        .get('/license/status?live=1')
         .then((res) => {
           if (!cancelled && res.data) setLicenseState(res.data);
         })

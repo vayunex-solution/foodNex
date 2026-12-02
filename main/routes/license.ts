@@ -34,9 +34,17 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-router.get('/status', (_req: Request, res: Response) => {
-  res.json(getCachedLicenseState());
-});
+router.get(
+  '/status',
+  asyncHandler(async (req: Request, res: Response) => {
+    const cached = getCachedLicenseState();
+    if (req.query.live === '1' && cached.license_key) {
+      await verifyAndSyncLicense();
+      return res.json(getCachedLicenseState());
+    }
+    res.json(cached);
+  }),
+);
 
 router.get(
   '/check-update',

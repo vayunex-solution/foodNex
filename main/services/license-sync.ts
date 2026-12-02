@@ -4,7 +4,7 @@ import { app } from 'electron';
 import { getDatabase, getSettingValue, now } from '../db';
 
 export const DEFAULT_LICENSE_SERVER_URL = 'https://foodnex-adminx.vayunexsolution.com';
-const LICENSE_POLL_MS = 5 * 60 * 1000;
+const LICENSE_POLL_MS = 30 * 1000;
 const REQUEST_TIMEOUT_MS = 8_000;
 
 let licenseTimer: ReturnType<typeof setInterval> | null = null;
