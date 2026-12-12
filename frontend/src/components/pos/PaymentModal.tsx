@@ -3889,8 +3889,16 @@ export default function PaymentModal({
                 </Button>
                 <WhatsAppQuickBillBox
                   bill={completionBill}
-                  initialPhone={cartCustomer?.phone}
-                  initialCountryCode={cartCustomer?.country_code}
+                  initialPhone={
+                    cartCustomer?.phone ||
+                    detailOrder?.customer?.phone ||
+                    bill.order?.customer?.phone
+                  }
+                  initialCountryCode={
+                    cartCustomer?.country_code ||
+                    detailOrder?.customer?.country_code ||
+                    bill.order?.customer?.country_code
+                  }
                   tenant={tenantForShare}
                   pointsEarned={pointsEarned}
                   locale={locale}

@@ -6,7 +6,7 @@ import { CheckCircle2, Download, Loader2, Lock } from 'lucide-react';
 const GOOGLE_CLIENT_ID =
   '565079561662-u85da929gd0m2c9qodp8932q72d2r5o4.apps.googleusercontent.com';
 const TRACK_ENDPOINT = 'https://foodnex-adminx.vayunexsolution.com/api/public/download-track';
-const EXE_PATH = '/downloads/foodnex-3.14.12-win-x64.exe';
+const EXE_PATH = '/downloads/foodnex-3.14.13-win-x64.exe';
 
 export function DownloadGate() {
   const [name, setName] = useState('');
@@ -117,7 +117,7 @@ export function DownloadGate() {
       setUnlocked(true);
       const a = document.createElement('a');
       a.href = EXE_PATH;
-      a.download = 'foodnex-3.14.12-win-x64.exe';
+      a.download = 'foodnex-3.14.13-win-x64.exe';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -141,7 +141,7 @@ export function DownloadGate() {
           className="inline-flex items-center gap-2.5 rounded-xl bg-white px-6 py-4 text-base font-bold text-[#111D4A] shadow-lg hover:bg-blue-50 transition-colors"
         >
           <Download className="h-5 w-5" />
-          Download foodnex-3.14.12-win-x64.exe (~130 MB)
+          Download foodnex-3.14.13-win-x64.exe (~130 MB)
         </a>
         <p className="text-xs text-blue-200">
           If download didn&apos;t start automatically, click the button above.

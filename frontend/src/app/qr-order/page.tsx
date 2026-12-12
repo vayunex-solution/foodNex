@@ -91,6 +91,8 @@ interface MenuResponse {
     upi_vpa: string | null;
     upi_payee_name: string | null;
     google_client_id?: string | null;
+    require_table_pin?: boolean;
+    device_blocked?: boolean;
   };
   table: {
     id: string;
@@ -225,6 +227,22 @@ function QrOrderContent() {
     return () => window.clearInterval(t);
   }, []);
   const [orderNotes, setOrderNotes] = useState('');
+  const [tablePin, setTablePin] = useState('');
+  const [qrDeviceId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const existing = window.localStorage.getItem('foodnex_qr_device_id');
+      if (existing) return existing;
+      const generated =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `qrdev-${crypto.randomUUID()}`
+          : `qrdev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem('foodnex_qr_device_id', generated);
+      return generated;
+    } catch {
+      return '';
+    }
+  });
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
@@ -238,9 +256,10 @@ function QrOrderContent() {
     if (storeParam) params.set('store', storeParam);
     if (guestProfile?.phone) params.set('guest_phone', guestProfile.phone);
     if (guestProfile?.email) params.set('guest_email', guestProfile.email);
+    if (qrDeviceId) params.set('device_id', qrDeviceId);
     const qs = params.toString();
     return qs ? `?${qs}` : '';
-  }, [storeParam, guestProfile]);
+  }, [storeParam, guestProfile, qrDeviceId]);
 
   const loadMenu = useCallback(async () => {
     if (!token) {
@@ -532,6 +551,10 @@ function QrOrderContent() {
       setSubmitError('Please enter your 10-digit WhatsApp / mobile number to place the order.');
       return false;
     }
+    if (menu?.store?.require_table_pin && !tablePin.trim()) {
+      setSubmitError('Please enter the Dine-In Table PIN shown on your table or ask staff.');
+      return false;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
@@ -545,6 +568,8 @@ function QrOrderContent() {
           guest_email: effectiveEmail || undefined,
           whatsapp_opt_in: effectiveOptIn,
           notes: orderNotes.trim() || undefined,
+          device_id: qrDeviceId || undefined,
+          table_pin: tablePin.trim() || undefined,
           idempotency_key: idempotencyKey,
           items: cart.map((c) => ({
             product_id: c.product.id,
@@ -624,6 +649,7 @@ function QrOrderContent() {
           phone: cleanPhone,
           email: cleanEmail || undefined,
           whatsapp_opt_in: formWhatsappOptIn,
+          device_id: qrDeviceId || undefined,
         }),
       });
       const data = await res.json();
@@ -1380,6 +1406,23 @@ function QrOrderContent() {
                 placeholder="Kitchen notes (less spicy, no onion...)"
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+
+              {menu?.store?.require_table_pin && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
+                  <label className="mb-1 block text-xs font-semibold text-amber-900">
+                    Dine-In Table PIN (Ask staff or check table card) *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={tablePin}
+                    onChange={(e) => setTablePin(e.target.value)}
+                    placeholder="Enter 4-digit Dine-In PIN"
+                    className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-semibold tracking-widest"
+                  />
+                </div>
+              )}
 
               {submitError && (
                 <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">

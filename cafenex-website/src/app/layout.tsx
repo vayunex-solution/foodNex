@@ -90,7 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         name: 'FoodNex POS',
         applicationCategory: 'BusinessApplication',
         operatingSystem: 'Windows 10, Windows 11 (64-bit)',
-        softwareVersion: '3.14.12',
+        softwareVersion: '3.14.13',
         description:
           'Offline-first restaurant, cafe, and hotel room-service POS with ESC/POS thermal printing, dynamic UPI QR, 4G/5G Cloud QR ordering, AI menu import, KDS, and direct WhatsApp billing.',
         author: { '@id': `${SITE_URL}/#organization` },

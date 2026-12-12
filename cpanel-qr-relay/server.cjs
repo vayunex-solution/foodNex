@@ -204,6 +204,12 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
     };
   });
 
+  const reqDeviceId = typeof req.query.device_id === 'string' ? req.query.device_id.trim() : '';
+  const blockedList = Array.isArray(snapshot.store?.blocked_devices)
+    ? snapshot.store.blocked_devices
+    : [];
+  const isDeviceBlocked = Boolean(reqDeviceId && blockedList.includes(reqDeviceId));
+
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     store: {
@@ -215,6 +221,8 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       upi_vpa: snapshot.store?.upi_vpa || null,
       upi_payee_name: snapshot.store?.upi_payee_name || null,
       google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
+      require_table_pin: Boolean(snapshot.store?.require_table_pin && snapshot.store?.table_pin),
+      device_blocked: isDeviceBlocked,
     },
     table: {
       id: table.id,
@@ -279,12 +287,35 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
   }
 
   const body = req.body || {};
+  const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+  const tablePin = typeof body.table_pin === 'string' ? body.table_pin.trim().slice(0, 12) : '';
+  const blockedList = Array.isArray(snapshot.store?.blocked_devices)
+    ? snapshot.store.blocked_devices
+    : [];
+  if (deviceId && blockedList.includes(deviceId)) {
+    return res.status(403).json({
+      error: 'This device has been blocked from placing QR orders by the restaurant.',
+    });
+  }
+  if (snapshot.store?.require_table_pin && snapshot.store?.table_pin) {
+    if (tablePin !== String(snapshot.store.table_pin).trim()) {
+      return res.status(403).json({
+        error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
+      });
+    }
+  }
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return res.status(400).json({ error: 'Order must include at least 1 item.' });
   }
 
   const ordersPath = path.join(dir, 'pending-orders.json');
   const pending = readJson(ordersPath, []);
+  const maxPending = Math.max(1, Number(snapshot.store?.max_pending_per_device) || 3);
+  if (deviceId && pending.filter((o) => o.device_id === deviceId).length >= maxPending) {
+    return res.status(429).json({
+      error: 'Too many pending orders from this device. Please wait for staff to confirm your current order.',
+    });
+  }
   const idempotencyKey =
     typeof body.idempotency_key === 'string' && body.idempotency_key.trim()
       ? body.idempotency_key.trim()
@@ -337,6 +368,8 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
     guest_email: body.guest_email,
     whatsapp_opt_in: Boolean(body.whatsapp_opt_in),
     notes: body.notes,
+    device_id: deviceId || undefined,
+    table_pin: tablePin || undefined,
     idempotency_key: idempotencyKey,
     preview_order: previewOrder,
     created_at: new Date().toISOString(),
@@ -355,6 +388,15 @@ app.post('/api/public/qr-order/:token/guest', (req, res) => {
     return res.status(404).json({ error: 'Invalid or expired table QR code.' });
   }
   const body = req.body || {};
+  const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+  const blockedList = Array.isArray(snapshot.store?.blocked_devices)
+    ? snapshot.store.blocked_devices
+    : [];
+  if (deviceId && blockedList.includes(deviceId)) {
+    return res.status(403).json({
+      error: 'This device has been blocked from placing QR orders by the restaurant.',
+    });
+  }
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 120) : '';

@@ -34,10 +34,14 @@ export function WhatsAppQuickBillBox({
   whatsappSendT,
 }: WhatsAppQuickBillBoxProps) {
   const isWhatsAppReady = useWhatsAppReady();
-  const [phone, setPhone] = useState(initialPhone || '');
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [savedPhone, setSavedPhone] = useState<string | null>(initialPhone || null);
+  const [savedPhoneOverride, setSavedPhoneOverride] = useState<string | null>(null);
+  const phone = phoneDraft !== null ? phoneDraft : (initialPhone || '');
+  const savedPhone = savedPhoneOverride ?? (initialPhone || null);
+  const setPhone = (val: string) => setPhoneDraft(val);
+  const setSavedPhone = (val: string | null) => setSavedPhoneOverride(val);
 
   const defaultTranslate = (key: string): string => {
     const map: Record<string, string> = {
@@ -144,24 +148,22 @@ export function WhatsAppQuickBillBox({
         )}
       </div>
 
-      {!initialPhone && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone (e.g. 9876543210)"
-            className="h-9 text-sm bg-background"
-          />
-          <Input
-            type="text"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            placeholder="Name (optional)"
-            className="h-9 text-sm bg-background"
-          />
-        </div>
-      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <Input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Phone (e.g. 9876543210)"
+          className="h-9 text-sm bg-background"
+        />
+        <Input
+          type="text"
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          placeholder="Name (optional)"
+          className="h-9 text-sm bg-background"
+        />
+      </div>
 
       <Button
         type="button"

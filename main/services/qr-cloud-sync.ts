@@ -264,6 +264,53 @@ function buildCloudSnapshot(storeId: string) {
     }
   }
 
+  let blockedDeviceIds: string[] = [];
+  try {
+    const rawBlocked = JSON.parse(getSettingValue('qr_blocked_devices') || '[]');
+    if (Array.isArray(rawBlocked)) {
+      blockedDeviceIds = rawBlocked
+        .map((d) => (d && typeof d.device_id === 'string' ? d.device_id.trim() : ''))
+        .filter(Boolean);
+    }
+  } catch {
+    blockedDeviceIds = [];
+  }
+  if (getSettingValue('qr_table_pin_enabled') === 'true') {
+    const schedule = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
+    if (schedule === 'daily' || schedule === 'weekly' || schedule === 'monthly') {
+      const rotatedAtRaw = (getSettingValue('qr_table_pin_rotated_at') || '').trim();
+      const rotatedAtMs = rotatedAtRaw ? Date.parse(rotatedAtRaw) : 0;
+      const periodMs =
+        schedule === 'daily'
+          ? 24 * 60 * 60 * 1000
+          : schedule === 'weekly'
+            ? 7 * 24 * 60 * 60 * 1000
+            : 30 * 24 * 60 * 60 * 1000;
+      const curPin = (getSettingValue('qr_table_pin') || '').trim();
+      if (!curPin || !Number.isFinite(rotatedAtMs) || Date.now() - rotatedAtMs >= periodMs) {
+        const nextPin = String(Math.floor(1000 + Math.random() * 9000));
+        const ts = new Date().toISOString();
+        getDatabase()
+          .prepare(
+            "INSERT INTO settings (key, value) VALUES ('qr_table_pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          )
+          .run(nextPin);
+        getDatabase()
+          .prepare(
+            "INSERT INTO settings (key, value) VALUES ('qr_table_pin_rotated_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          )
+          .run(ts);
+      }
+    }
+  }
+  const tablePin = (getSettingValue('qr_table_pin') || '').trim();
+  const requireTablePin =
+    getSettingValue('qr_table_pin_enabled') === 'true' && tablePin.length > 0;
+  const maxPendingPerDevice = Math.max(
+    1,
+    Number.parseInt(getSettingValue('qr_max_pending_per_device') || '3', 10) || 3,
+  );
+
   return {
     store_id: storeId,
     store: {
@@ -271,6 +318,10 @@ function buildCloudSnapshot(storeId: string) {
       currency,
       currency_symbol: currencySymbol,
       qr_ordering_enabled: qrOrderingEnabled,
+      require_table_pin: requireTablePin,
+      table_pin: tablePin,
+      blocked_devices: blockedDeviceIds,
+      max_pending_per_device: maxPendingPerDevice,
       upi_vpa: upi.vpa || '',
       upi_payee_name: upi.payeeName || businessName,
       google_client_id: getSettingValue('qr_google_client_id') || process.env.GOOGLE_CLIENT_ID || '',
@@ -333,6 +384,8 @@ export async function syncQrCloudOnce(): Promise<{
             guest_email?: string;
             whatsapp_opt_in?: boolean;
             notes?: string;
+            device_id?: string;
+            table_pin?: string;
             idempotency_key?: string;
           }>;
         };
@@ -354,6 +407,8 @@ export async function syncQrCloudOnce(): Promise<{
                   guest_email: cloudOrder.guest_email,
                   whatsapp_opt_in: cloudOrder.whatsapp_opt_in,
                   notes: cloudOrder.notes,
+                  device_id: cloudOrder.device_id,
+                  table_pin: cloudOrder.table_pin,
                   idempotency_key: cloudOrder.idempotency_key || `cloud-${cloudOrder.id}`,
                 }),
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

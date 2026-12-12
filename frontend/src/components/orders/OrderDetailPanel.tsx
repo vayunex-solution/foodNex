@@ -9,6 +9,8 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import api from '@/lib/api';
+import toast from 'react-hot-toast';
 import {
   Utensils,
   ShoppingBag,
@@ -453,6 +455,43 @@ function OrderDetailContent({
                         <Lock size={14} className="me-2" />
                       )}
                       {cancellingOrderId === order.id ? tOrders('cancelling') : tCommon('cancel')}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {Boolean((order as Order & { qr_device_id?: string | null }).qr_device_id) && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={async () => {
+                        const deviceId = (order as Order & { qr_device_id?: string | null })
+                          .qr_device_id;
+                        if (!deviceId) return;
+                        if (
+                          !window.confirm(
+                            'Block this phone/device from placing future QR orders? Any pending order will also be cancelled.',
+                          )
+                        ) {
+                          return;
+                        }
+                        try {
+                          await api.post('/qr-order/block-device', {
+                            device_id: deviceId,
+                            label: order.customer?.name || order.order_number,
+                            reason: `Blocked from ${order.order_number}`,
+                            cancel_order_id:
+                              !['completed', 'cancelled'].includes(order.status)
+                                ? order.id
+                                : undefined,
+                          });
+                          toast.success('Device blocked from QR ordering');
+                        } catch {
+                          toast.error('Failed to block QR device');
+                        }
+                      }}
+                      className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/40"
+                    >
+                      <Ban size={14} className="me-2" />
+                      Block QR Device
                     </DropdownMenuItem>
                   </>
                 )}

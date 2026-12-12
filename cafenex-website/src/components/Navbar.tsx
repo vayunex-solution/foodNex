@@ -22,11 +22,10 @@ export function Navbar() {
       <div className="bg-[#0B1437] text-white border-b border-[#23326B] px-3 py-2">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 text-center">
           <span className="px-2 py-0.5 rounded-full bg-[#2563EB] text-white font-mono text-[11px] font-medium">
-            v3.14.12
+            v3.14.13
           </span>
           <p className="text-xs sm:text-[13px] font-medium text-white">
-            FoodNex v3.14.12 · Offline-First POS + Mobile Table &amp; Room QR Ordering + AI Menu
-            Import
+            FoodNex v3.14.13 · Offline-First POS + Anti-Fake QR Security + WhatsApp Auto-Fill
           </p>
         </div>
       </div>

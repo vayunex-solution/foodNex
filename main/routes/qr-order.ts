@@ -77,6 +77,82 @@ function isQrOrderingEnabled(): boolean {
   return getSettingValue('qr_ordering_enabled') !== 'false';
 }
 
+export interface BlockedQrDevice {
+  device_id: string;
+  label?: string;
+  reason?: string;
+  blocked_at: string;
+}
+
+function getBlockedQrDevices(): BlockedQrDevice[] {
+  const raw = getSettingValue('qr_blocked_devices');
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((d) => d && typeof d.device_id === 'string' && d.device_id.trim())
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function isQrDeviceBlocked(deviceId: string): boolean {
+  const clean = deviceId.trim();
+  if (!clean) return false;
+  return getBlockedQrDevices().some((d) => d.device_id === clean);
+}
+
+function isQrTablePinRequired(): boolean {
+  return (
+    getSettingValue('qr_table_pin_enabled') === 'true' &&
+    (getSettingValue('qr_table_pin') || '').trim().length > 0
+  );
+}
+
+function isQrTablePinValid(pin: string): boolean {
+  const expected = (getSettingValue('qr_table_pin') || '').trim();
+  if (!expected) return true;
+  return pin.trim() === expected;
+}
+
+export function generateRandomQrPin(): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+export function rotateQrPinNow(): string {
+  const nextPin = generateRandomQrPin();
+  const db = getDatabase();
+  const ts = now();
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('qr_table_pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(nextPin);
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('qr_table_pin_rotated_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(ts);
+  return nextPin;
+}
+
+export function ensureQrPinFreshIfScheduled(): boolean {
+  if (getSettingValue('qr_table_pin_enabled') !== 'true') return false;
+  const schedule = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
+  if (schedule !== 'daily' && schedule !== 'weekly' && schedule !== 'monthly') return false;
+  const currentPin = (getSettingValue('qr_table_pin') || '').trim();
+  const rotatedAtRaw = (getSettingValue('qr_table_pin_rotated_at') || '').trim();
+  const rotatedAtMs = rotatedAtRaw ? Date.parse(rotatedAtRaw) : 0;
+  const periodMs =
+    schedule === 'daily'
+      ? 24 * 60 * 60 * 1000
+      : schedule === 'weekly'
+        ? 7 * 24 * 60 * 60 * 1000
+        : 30 * 24 * 60 * 60 * 1000;
+  if (!currentPin || !Number.isFinite(rotatedAtMs) || Date.now() - rotatedAtMs >= periodMs) {
+    rotateQrPinNow();
+    return true;
+  }
+  return false;
+}
+
 function productRequiresKitchen(product: { requires_kitchen?: unknown }): boolean {
   return product.requires_kitchen === undefined || product.requires_kitchen === null
     ? true
@@ -299,6 +375,9 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
+  if (ensureQrPinFreshIfScheduled()) {
+    void syncQrCloudOnce();
+  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
@@ -444,6 +523,9 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
       upi_vpa: upi.vpa || null,
       upi_payee_name: upi.payeeName || null,
       google_client_id: getSettingValue('qr_google_client_id') || process.env.GOOGLE_CLIENT_ID || null,
+      require_table_pin: isQrTablePinRequired(),
+      device_blocked:
+        typeof req.query.device_id === 'string' ? isQrDeviceBlocked(req.query.device_id) : false,
     },
     table: {
       id: table.id,
@@ -474,6 +556,9 @@ router.get('/:token/status', qrReadLimit, (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
+  if (ensureQrPinFreshIfScheduled()) {
+    void syncQrCloudOnce();
+  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
@@ -496,11 +581,20 @@ router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
+  if (ensureQrPinFreshIfScheduled()) {
+    void syncQrCloudOnce();
+  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
   }
   const body = req.body || {};
+  const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+  if (deviceId && isQrDeviceBlocked(deviceId)) {
+    return res.status(403).json({
+      error: 'This device has been blocked from placing QR orders by the restaurant.',
+    });
+  }
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim() : '';
@@ -510,6 +604,17 @@ router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
   }
   const db = getDatabase();
   const guest = upsertQrGuest(db, { name, phone, email, whatsappOptIn });
+  // Attach guest customer_id to any active unpaid QR order on this table if not yet linked
+  if (guest) {
+    db.prepare(
+      `UPDATE orders
+       SET customer_id = COALESCE(customer_id, ?)
+       WHERE table_id = ?
+         AND order_source = 'qr_order'
+         AND status NOT IN ('completed', 'cancelled')
+         AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')`,
+    ).run(guest.id, table.id);
+  }
   res.json({
     ok: true,
     guest,
@@ -530,6 +635,22 @@ router.post(
     }
 
     const body = req.body || {};
+    const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+    const tablePin = typeof body.table_pin === 'string' ? body.table_pin.trim().slice(0, 12) : '';
+    if (deviceId && isQrDeviceBlocked(deviceId)) {
+      return res.status(403).json({
+        error: 'This device has been blocked from placing QR orders by the restaurant.',
+      });
+    }
+    if (ensureQrPinFreshIfScheduled()) {
+      void syncQrCloudOnce();
+    }
+    if (isQrTablePinRequired() && !isQrTablePinValid(tablePin)) {
+      return res.status(403).json({
+        error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
+      });
+    }
+
     const rawItems = body.items;
     if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 50) {
       return res.status(400).json({ error: 'Order must include between 1 and 50 items' });
@@ -558,6 +679,24 @@ router.post(
         : null;
 
     const db = getDatabase();
+    if (deviceId) {
+      const maxPending = Math.max(
+        1,
+        Number.parseInt(getSettingValue('qr_max_pending_per_device') || '3', 10) || 3,
+      );
+      const pendingRow = db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM orders
+           WHERE qr_device_id = ? AND order_source = 'qr_order' AND status = 'pending'`,
+        )
+        .get(deviceId) as { cnt: number } | undefined;
+      if ((pendingRow?.cnt ?? 0) >= maxPending) {
+        return res.status(429).json({
+          error:
+            'Too many pending orders from this device. Please wait for staff to confirm your current order.',
+        });
+      }
+    }
     if (idempotencyKey) {
       const cached = db
         .prepare(
@@ -762,11 +901,10 @@ router.post(
           : null;
       if (existingActive) {
         orderId = Number(existingActive.id);
-        if (qrCustomer) {
-          db.prepare('UPDATE orders SET customer_id = COALESCE(customer_id, ?) WHERE id = ?').run(
-            qrCustomer.id,
-            orderId,
-          );
+        if (qrCustomer || deviceId) {
+          db.prepare(
+            'UPDATE orders SET customer_id = COALESCE(customer_id, ?), qr_device_id = COALESCE(qr_device_id, ?) WHERE id = ?',
+          ).run(qrCustomer ? qrCustomer.id : null, deviceId || null, orderId);
         }
       } else {
         const orderInsert = db
@@ -775,8 +913,8 @@ router.post(
               order_number, table_id, customer_id, user_id, type, special_instructions,
               packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
               service_charge, service_charge_tax_category_id,
-              release_status, checkout_stage, dispatch_policy, order_source, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', 'pending', ?, ?)`,
+              release_status, checkout_stage, dispatch_policy, order_source, qr_device_id, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', ?, 'pending', ?, ?)`,
           )
           .run(
             orderNumber,
@@ -790,6 +928,7 @@ router.post(
             appliedServiceCharge,
             chargeContext.service_charge_tax_category_id,
             autoKds ? 'released' : 'scheduled',
+            deviceId || null,
             createdAt,
             createdAt,
           );
@@ -992,6 +1131,13 @@ router.post(
         total: Number(result.payload.order?.total || 0),
       });
       cloudSync.recordOrderChanged(result.orderId, 'order.created');
+      if (
+        getSettingValue('qr_table_pin_enabled') === 'true' &&
+        (getSettingValue('qr_table_pin_rotation') || '').trim() === 'per_order'
+      ) {
+        rotateQrPinNow();
+        void syncQrCloudOnce();
+      }
     }
 
     res.status(result.replay ? 200 : 201).json(result.payload);
@@ -1008,6 +1154,66 @@ router.post(
       return res.status(400).json(syncResult);
     }
     res.json(syncResult);
+  }),
+);
+
+router.post(
+  '/block-device',
+  requireAuth,
+  requirePermission('tables.manage'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const body = req.body || {};
+    const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+    if (!deviceId) {
+      return res.status(400).json({ error: 'device_id is required' });
+    }
+    const label = typeof body.label === 'string' ? body.label.trim().slice(0, 80) : undefined;
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 160) : 'Blocked by staff';
+    const current = getBlockedQrDevices();
+    if (!current.some((d) => d.device_id === deviceId)) {
+      current.push({
+        device_id: deviceId,
+        label,
+        reason,
+        blocked_at: now(),
+      });
+      getDatabase()
+        .prepare(
+          "INSERT INTO settings (key, value) VALUES ('qr_blocked_devices', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .run(JSON.stringify(current));
+    }
+    if (body.cancel_order_id) {
+      getDatabase()
+        .prepare(
+          "UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status NOT IN ('completed', 'cancelled')",
+        )
+        .run(now(), body.cancel_order_id);
+      notifyOrderUpdated();
+    }
+    void syncQrCloudOnce();
+    res.json({ ok: true, blocked_devices: current });
+  }),
+);
+
+router.post(
+  '/unblock-device',
+  requireAuth,
+  requirePermission('tables.manage'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const body = req.body || {};
+    const deviceId = typeof body.device_id === 'string' ? body.device_id.trim() : '';
+    if (!deviceId) {
+      return res.status(400).json({ error: 'device_id is required' });
+    }
+    const next = getBlockedQrDevices().filter((d) => d.device_id !== deviceId);
+    getDatabase()
+      .prepare(
+        "INSERT INTO settings (key, value) VALUES ('qr_blocked_devices', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(JSON.stringify(next));
+    void syncQrCloudOnce();
+    res.json({ ok: true, blocked_devices: next });
   }),
 );
 

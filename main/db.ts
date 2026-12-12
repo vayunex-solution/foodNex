@@ -10607,6 +10607,27 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 133,
+    name: 'add_qr_anti_fake_order_controls',
+    up: () => {
+      if (!getColumns(db, 'orders').includes('qr_device_id')) {
+        db.exec('ALTER TABLE orders ADD COLUMN qr_device_id TEXT DEFAULT NULL');
+      }
+      insertSettingIfMissing('qr_table_pin_enabled', 'false');
+      insertSettingIfMissing('qr_table_pin', '');
+      insertSettingIfMissing('qr_blocked_devices', '[]');
+      insertSettingIfMissing('qr_max_pending_per_device', '3');
+    },
+  },
+  {
+    version: 134,
+    name: 'add_qr_table_pin_rotation',
+    up: () => {
+      insertSettingIfMissing('qr_table_pin_rotation', 'manual');
+      insertSettingIfMissing('qr_table_pin_rotated_at', '');
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

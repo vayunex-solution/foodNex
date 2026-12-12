@@ -1,12 +1,25 @@
 {
-  "version": "3.14.12",
-  "released_at": "2026-12-01",
+  "version": "3.14.13",
+  "released_at": "2026-12-12",
   "download_url": "https://foodnex.vayunexsolution.com/download/",
-  "installer_url": "https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe",
+  "installer_url": "https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.13-win-x64.exe",
   "changelog": [
-    "QR Menu Google Sign-In + WhatsApp Number Checkout & Order History",
-    "New Marketing & Guest Audience Section (WhatsApp Campaigns, Email Copy & CSV Export)",
-    "WhatsApp Panel QR Guests & Opt-Ins Tab + Blinkit-Style QR Menu UI",
-    "Rooms QR Ordering, AI Menu JSON Import & Direct WhatsApp Bills"
+    "QR Guest Phone Auto-Fill in Checkout WhatsApp Bill Box",
+    "Anti-Fake-Order QR Protection: Dine-In Table PIN with Per-Order, Daily, Weekly & Monthly Auto-Rotation",
+    "1-Click QR Device Blocking + Per-Device Pending Order Rate Limit (Local & 4G/5G Cloud)",
+    "Live License Plan Badge in POS Sidebar + 30s Real-Time Sync"
+  ],
+  "previous_releases": [
+    {
+      "version": "3.14.12",
+      "released_at": "2026-12-01",
+      "installer_url": "https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe",
+      "changelog": [
+        "QR Menu Google Sign-In + WhatsApp Number Checkout & Order History",
+        "New Marketing & Guest Audience Section (WhatsApp Campaigns, Email Copy & CSV Export)",
+        "WhatsApp Panel QR Guests & Opt-Ins Tab + Blinkit-Style QR Menu UI",
+        "Rooms QR Ordering, AI Menu JSON Import & Direct WhatsApp Bills"
+      ]
+    }
   ]
 }

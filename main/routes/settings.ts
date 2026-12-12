@@ -214,6 +214,12 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   upi_print_on_receipt: 'false',
   qr_ordering_enabled: 'true',
   qr_ordering_auto_kds: 'true',
+  qr_table_pin_enabled: 'false',
+  qr_table_pin: '',
+  qr_table_pin_rotation: 'manual',
+  qr_table_pin_rotated_at: '',
+  qr_blocked_devices: '[]',
+  qr_max_pending_per_device: '3',
   qr_public_base_url: '',
   qr_cloud_store_id: '',
   qr_cloud_sync_secret: '',
@@ -2095,6 +2101,12 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'upi_print_on_receipt',
   'qr_ordering_enabled',
   'qr_ordering_auto_kds',
+  'qr_table_pin_enabled',
+  'qr_table_pin',
+  'qr_table_pin_rotation',
+  'qr_table_pin_rotated_at',
+  'qr_blocked_devices',
+  'qr_max_pending_per_device',
   'qr_public_base_url',
   'qr_cloud_store_id',
   'qr_cloud_sync_secret',
@@ -2477,7 +2489,8 @@ router.put(
         req.params.key === 'refund_manager_enabled' ||
         req.params.key === 'upi_print_on_receipt' ||
         req.params.key === 'qr_ordering_enabled' ||
-        req.params.key === 'qr_ordering_auto_kds'
+        req.params.key === 'qr_ordering_auto_kds' ||
+        req.params.key === 'qr_table_pin_enabled'
       ) {
         if (req.params.key === 'multi_counter_enabled') {
           const callerUser = (req as Request & { user?: { role?: string } }).user;

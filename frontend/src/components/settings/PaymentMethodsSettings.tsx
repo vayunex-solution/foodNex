@@ -49,6 +49,14 @@ export function PaymentMethodsSettings({
   const [upiPrintOnReceipt, setUpiPrintOnReceipt] = useState(false);
   const [qrOrderingEnabled, setQrOrderingEnabled] = useState(true);
   const [qrOrderingAutoKds, setQrOrderingAutoKds] = useState(true);
+  const [qrTablePinEnabled, setQrTablePinEnabled] = useState(false);
+  const [qrTablePin, setQrTablePin] = useState('');
+  const [qrTablePinRotation, setQrTablePinRotation] = useState<
+    'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly'
+  >('manual');
+  const [qrBlockedDevices, setQrBlockedDevices] = useState<
+    Array<{ device_id: string; label?: string; reason?: string; blocked_at?: string }>
+  >([]);
   const [qrPublicBaseUrl, setQrPublicBaseUrl] = useState('');
   const [qrCloudStoreId, setQrCloudStoreId] = useState('');
   const [qrCloudSyncSecret, setQrCloudSyncSecret] = useState('');
@@ -111,6 +119,20 @@ export function PaymentMethodsSettings({
     setUpiPrintOnReceipt(allSettings.upi_print_on_receipt === 'true');
     setQrOrderingEnabled(allSettings.qr_ordering_enabled !== 'false');
     setQrOrderingAutoKds(allSettings.qr_ordering_auto_kds !== 'false');
+    setQrTablePinEnabled(allSettings.qr_table_pin_enabled === 'true');
+    setQrTablePin(allSettings.qr_table_pin || '');
+    const rot = allSettings.qr_table_pin_rotation;
+    setQrTablePinRotation(
+      rot === 'per_order' || rot === 'daily' || rot === 'weekly' || rot === 'monthly'
+        ? rot
+        : 'manual',
+    );
+    try {
+      const parsedBlocked = JSON.parse(allSettings.qr_blocked_devices || '[]');
+      setQrBlockedDevices(Array.isArray(parsedBlocked) ? parsedBlocked : []);
+    } catch {
+      setQrBlockedDevices([]);
+    }
     setQrPublicBaseUrl(allSettings.qr_public_base_url || '');
     setQrCloudStoreId(allSettings.qr_cloud_store_id || '');
     setQrCloudSyncSecret(allSettings.qr_cloud_sync_secret || '');
@@ -600,6 +622,119 @@ export function PaymentMethodsSettings({
                 />
               </div>
             </div>
+
+            <div className="pt-3 border-t border-border/60 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-foreground">
+                    Anti-Fake QR: Require Dine-In Table PIN
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Stops remote fake orders from old QR photos. Guests enter this 4-digit PIN (change daily/weekly).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!isAdmin}
+                  checked={qrTablePinEnabled}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setQrTablePinEnabled(next);
+                    if (next && !qrTablePin.trim()) {
+                      setQrTablePin(String(Math.floor(1000 + Math.random() * 9000)));
+                    }
+                  }}
+                  className="size-4 accent-primary cursor-pointer"
+                />
+              </div>
+              {qrTablePinEnabled && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    disabled={!isAdmin}
+                    value={qrTablePin}
+                    onChange={(e) => setQrTablePin(e.target.value)}
+                    placeholder="4-digit PIN (e.g. 4821)"
+                    className="w-36 px-3 py-1.5 text-sm font-bold tracking-widest border rounded-lg bg-background"
+                  />
+                  <select
+                    disabled={!isAdmin}
+                    value={qrTablePinRotation}
+                    onChange={(e) =>
+                      setQrTablePinRotation(
+                        e.target.value as 'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly',
+                      )
+                    }
+                    className="px-2.5 py-1.5 text-xs font-medium border rounded-lg bg-background"
+                    title="Auto-change PIN schedule"
+                  >
+                    <option value="manual">Change: Manual</option>
+                    <option value="per_order">Auto-change: After Every Order</option>
+                    <option value="daily">Auto-change: Every Day (Daily)</option>
+                    <option value="weekly">Auto-change: Every Week (Weekly)</option>
+                    <option value="monthly">Auto-change: Every Month (Monthly)</option>
+                  </select>
+                  {isAdmin && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setQrTablePin(String(Math.floor(1000 + Math.random() * 9000)))
+                      }
+                    >
+                      New Random PIN
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {qrBlockedDevices.length > 0 && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="text-xs font-semibold text-foreground">
+                    Blocked QR Devices ({qrBlockedDevices.length})
+                  </div>
+                  <div className="space-y-1 max-h-36 overflow-y-auto">
+                    {qrBlockedDevices.map((dev) => (
+                      <div
+                        key={dev.device_id}
+                        className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold">{dev.label || 'Unknown Device'}</span>
+                          <span className="ml-2 text-muted-foreground font-mono text-[11px]">
+                            {dev.device_id.slice(0, 14)}…
+                          </span>
+                        </div>
+                        {isAdmin && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={async () => {
+                              try {
+                                const res = await api.post('/qr-order/unblock-device', {
+                                  device_id: dev.device_id,
+                                });
+                                setQrBlockedDevices(res.data?.blocked_devices || []);
+                                toast.success('Device unblocked');
+                              } catch {
+                                toast.error('Failed to unblock device');
+                              }
+                            }}
+                          >
+                            Unblock
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -621,6 +756,18 @@ export function PaymentMethodsSettings({
                   });
                   await api.put('/settings/qr_ordering_auto_kds', {
                     value: String(qrOrderingAutoKds),
+                  });
+                  await api.put('/settings/qr_table_pin_enabled', {
+                    value: String(qrTablePinEnabled),
+                  });
+                  await api.put('/settings/qr_table_pin', {
+                    value: qrTablePin.trim(),
+                  });
+                  await api.put('/settings/qr_table_pin_rotation', {
+                    value: qrTablePinRotation,
+                  });
+                  await api.put('/settings/qr_table_pin_rotated_at', {
+                    value: new Date().toISOString(),
                   });
                   await api.put('/settings/qr_public_base_url', {
                     value: qrPublicBaseUrl.trim().replace(/\/+$/, ''),

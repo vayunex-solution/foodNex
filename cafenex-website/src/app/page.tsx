@@ -517,7 +517,7 @@ export default function HomePage() {
                   Ready to run offline billing, Kitchen KDS, and Room QR on one OS?
                 </h2>
                 <p className="text-[15px] text-[#1E3A8A]">
-                  Download FoodNex v3.14.12 for Windows 10/11 (64-bit) or book a live demo with
+                  Download FoodNex v3.14.13 for Windows 10/11 (64-bit) or book a live demo with
                   Vayunex Solution.
                 </p>
               </div>
