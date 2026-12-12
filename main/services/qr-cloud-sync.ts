@@ -331,7 +331,6 @@ function buildCloudSnapshot(storeId: string) {
       }
     }
   }
-  const tablePin = (getSettingValue('qr_table_pin') || '').trim();
   const requireTablePin = getSettingValue('qr_table_pin_enabled') === 'true';
   const maxPendingPerDevice = Math.max(
     1,
@@ -346,7 +345,6 @@ function buildCloudSnapshot(storeId: string) {
       currency_symbol: currencySymbol,
       qr_ordering_enabled: qrOrderingEnabled,
       require_table_pin: requireTablePin,
-      table_pin: tablePin,
       blocked_devices: blockedDeviceIds,
       max_pending_per_device: maxPendingPerDevice,
       upi_vpa: upi.vpa || '',
@@ -426,7 +424,10 @@ export async function syncQrCloudOnce(): Promise<{
               `http://127.0.0.1:${localPort}/api/public/qr-order/${encodeURIComponent(cloudOrder.qr_token)}/orders`,
               {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-qr-cloud-sync': syncSecret || 'local-relay',
+                },
                 body: JSON.stringify({
                   items: cloudOrder.items,
                   guest_name: cloudOrder.guest_name,
@@ -488,7 +489,10 @@ export async function syncQrCloudOnce(): Promise<{
               `http://127.0.0.1:${localPort}/api/public/qr-order/${encodeURIComponent(g.qr_token)}/guest`,
               {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-qr-cloud-sync': syncSecret || 'local-relay',
+                },
                 body: JSON.stringify({
                   name: g.name,
                   phone: g.phone,

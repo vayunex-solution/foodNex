@@ -644,10 +644,16 @@ router.post(
         error: 'This device has been blocked from placing QR orders by the restaurant.',
       });
     }
-    if (ensureTableQrPinFresh(table)) {
+    const isTrustedCloudForward =
+      (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1') &&
+      typeof req.headers['x-qr-cloud-sync'] === 'string' &&
+      req.headers['x-qr-cloud-sync'] ===
+        ((getSettingValue('qr_cloud_sync_secret') || '').trim() || 'local-relay');
+
+    if (!isTrustedCloudForward && ensureTableQrPinFresh(table)) {
       void syncQrCloudOnce();
     }
-    if (isQrTablePinRequired() && !isQrTablePinValid(tablePin, table)) {
+    if (!isTrustedCloudForward && isQrTablePinRequired() && !isQrTablePinValid(tablePin, table)) {
       return res.status(403).json({
         error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
       });

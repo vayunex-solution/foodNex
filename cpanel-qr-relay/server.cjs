@@ -298,7 +298,7 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
     });
   }
   if (snapshot.store?.require_table_pin) {
-    const expectedPin = String(table.qr_pin || snapshot.store.table_pin || '').trim();
+    const expectedPin = String(table.qr_pin || '').trim();
     if (expectedPin && tablePin !== expectedPin) {
       return res.status(403).json({
         error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
