@@ -21,6 +21,9 @@ import {
   QrCode,
   Copy,
   Printer,
+  ShieldCheck,
+  RefreshCw,
+  Ban,
 } from 'lucide-react';
 import type { Table, Customer, Order, OrderItem } from '@/lib/types';
 import FloorplanEditor from '@/components/tables/FloorplanEditor';
@@ -342,6 +345,17 @@ export default function TablesPage() {
   const [roomCategories, setRoomCategories] = useState<
     Array<{ id: string; name: string; room_price_markup: number }>
   >([]);
+  const [qrSecurityOpen, setQrSecurityOpen] = useState(false);
+  const [qrPinEnabled, setQrPinEnabled] = useState(false);
+  const [qrPinRotation, setQrPinRotation] = useState<
+    'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly'
+  >('manual');
+  const [qrBlockedDevices, setQrBlockedDevices] = useState<
+    Array<{ device_id: string; label?: string; reason?: string; blocked_at?: string }>
+  >([]);
+  const [savingQrSecurity, setSavingQrSecurity] = useState(false);
+  const [rotatingAllPins, setRotatingAllPins] = useState(false);
+  const [rotatingPinTableId, setRotatingPinTableId] = useState<string | null>(null);
   const [savingRoomPricing, setSavingRoomPricing] = useState(false);
   const [bulkRoomMarkup, setBulkRoomMarkup] = useState('');
   const [newFloorMode, setNewFloorMode] = useState(false);
@@ -517,6 +531,28 @@ export default function TablesPage() {
     }
   };
 
+  const loadQrSecuritySettings = async () => {
+    try {
+      const { data } = await api.get('/settings');
+      const s = (data?.settings || {}) as Record<string, string>;
+      setQrPinEnabled(s.qr_table_pin_enabled === 'true');
+      const rot = s.qr_table_pin_rotation;
+      setQrPinRotation(
+        rot === 'per_order' || rot === 'daily' || rot === 'weekly' || rot === 'monthly'
+          ? rot
+          : 'manual',
+      );
+      try {
+        const parsed = JSON.parse(s.qr_blocked_devices || '[]');
+        setQrBlockedDevices(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setQrBlockedDevices([]);
+      }
+    } catch {
+      // ignore non-fatal settings fetch error
+    }
+  };
+
   useEffect(() => {
     const load = () => {
       api
@@ -526,6 +562,7 @@ export default function TablesPage() {
         .finally(() => setLoading(false));
     };
     load();
+    void loadQrSecuritySettings();
     const interval = setInterval(load, 10000);
     return () => clearInterval(interval);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -921,6 +958,27 @@ export default function TablesPage() {
               )}
               <Button variant="outline" onClick={() => void printAllTableQrs()}>
                 <QrCode size={16} className="me-1.5" /> Save All QRs (PDF)
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void loadQrSecuritySettings();
+                  setQrSecurityOpen(true);
+                }}
+                className={qrPinEnabled ? 'border-amber-400 text-amber-700 dark:text-amber-300' : ''}
+              >
+                <ShieldCheck size={16} className="me-1.5" />
+                QR Security
+                {qrPinEnabled && (
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    PIN ON
+                  </span>
+                )}
+                {qrBlockedDevices.length > 0 && (
+                  <span className="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                    {qrBlockedDevices.length} Blocked
+                  </span>
+                )}
               </Button>
             </>
           )}
@@ -1341,6 +1399,94 @@ export default function TablesPage() {
                                 <QrCode size={12} /> QR Menu
                               </button>
                             )}
+                            {Boolean(table.is_active) &&
+                              Boolean((table as Table & { qr_pin?: string | null }).qr_pin) && (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                                  PIN: {(table as Table & { qr_pin?: string | null }).qr_pin}
+                                  {canManageTables && (
+                                    <button
+                                      type="button"
+                                      title="Change PIN for this table"
+                                      disabled={rotatingPinTableId === table.id}
+                                      onClick={async () => {
+                                        setRotatingPinTableId(table.id);
+                                        try {
+                                          const { data } = await api.post(
+                                            `/tables/${table.id}/rotate-pin`,
+                                          );
+                                          setTables((prev) =>
+                                            prev.map((item) =>
+                                              item.id === table.id
+                                                ? ({ ...item, qr_pin: data.qr_pin } as Table)
+                                                : item,
+                                            ),
+                                          );
+                                          toast.success(
+                                            `${table.name} PIN changed to ${data.qr_pin}`,
+                                          );
+                                        } catch {
+                                          toast.error('Failed to change table PIN');
+                                        } finally {
+                                          setRotatingPinTableId(null);
+                                        }
+                                      }}
+                                      className="ml-0.5 rounded p-0.5 hover:bg-amber-200/70 dark:hover:bg-amber-900/60"
+                                    >
+                                      <RefreshCw
+                                        size={10}
+                                        className={
+                                          rotatingPinTableId === table.id ? 'animate-spin' : ''
+                                        }
+                                      />
+                                    </button>
+                                  )}
+                                </span>
+                              )}
+                            {Boolean(
+                              (
+                                table.activeOrder as
+                                  | (Order & { qr_device_id?: string | null })
+                                  | undefined
+                              )?.qr_device_id,
+                            ) &&
+                              canManageTables && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ord = table.activeOrder as Order & {
+                                      qr_device_id?: string | null;
+                                    };
+                                    if (!ord?.qr_device_id) return;
+                                    if (
+                                      !window.confirm(
+                                        `Block QR device on ${table.name} and cancel active fake order?`,
+                                      )
+                                    ) {
+                                      return;
+                                    }
+                                    try {
+                                      const { data } = await api.post('/qr-order/block-device', {
+                                        device_id: ord.qr_device_id,
+                                        label: `${table.name} (${ord.order_number})`,
+                                        reason: `Blocked from Tables (${table.name})`,
+                                        cancel_order_id: !['completed', 'cancelled'].includes(
+                                          ord.status,
+                                        )
+                                          ? ord.id
+                                          : undefined,
+                                      });
+                                      setQrBlockedDevices(data?.blocked_devices || []);
+                                      toast.success('QR device blocked');
+                                      void fetchTables();
+                                    } catch {
+                                      toast.error('Failed to block device');
+                                    }
+                                  }}
+                                  className="text-xs text-red-600 hover:text-red-700 font-medium inline-flex items-center gap-1"
+                                >
+                                  <Ban size={12} /> Block Device
+                                </button>
+                              )}
                             {canMarkAvailable && (
                               <button
                                 type="button"
@@ -1925,6 +2071,171 @@ export default function TablesPage() {
                 }}
               >
                 {savingRoomPricing ? 'Saving...' : 'Save Room Pricing'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {qrSecurityOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-border bg-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={18} className="text-amber-600" />
+                <h2 className="text-base font-bold text-foreground">
+                  QR Security &amp; Anti-Fake-Order Controls
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQrSecurityOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4 overflow-y-auto pr-1">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <div>
+                  <div className="text-sm font-semibold text-foreground">
+                    Require Per-Table Dine-In PIN
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Every table has its own unique 4-digit PIN shown on its card. Guests must enter
+                    it before placing a QR order.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={qrPinEnabled}
+                  onChange={(e) => setQrPinEnabled(e.target.checked)}
+                  className="size-4 accent-primary cursor-pointer"
+                />
+              </div>
+
+              <div className="rounded-lg border border-border p-3 space-y-2">
+                <label className="block text-xs font-semibold text-foreground">
+                  Auto-Change All Table PINs Schedule
+                </label>
+                <select
+                  value={qrPinRotation}
+                  onChange={(e) =>
+                    setQrPinRotation(
+                      e.target.value as 'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly',
+                    )
+                  }
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                >
+                  <option value="manual">Manual (Only when you click Rotate)</option>
+                  <option value="per_order">After Every Order (Auto-change per table)</option>
+                  <option value="daily">Every Day (Daily)</option>
+                  <option value="weekly">Every Week (Weekly)</option>
+                  <option value="monthly">Every Month (Monthly)</option>
+                </select>
+                {canManageTables && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={rotatingAllPins}
+                    onClick={async () => {
+                      setRotatingAllPins(true);
+                      try {
+                        await api.post('/tables/rotate-all-pins');
+                        await fetchTables();
+                        toast.success('All table PINs rotated!');
+                      } catch {
+                        toast.error('Failed to rotate table PINs');
+                      } finally {
+                        setRotatingAllPins(false);
+                      }
+                    }}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw size={13} className={rotatingAllPins ? 'animate-spin' : ''} />
+                    {rotatingAllPins ? 'Rotating...' : 'Rotate All Table PINs Now'}
+                  </Button>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border p-3 space-y-2">
+                <div className="text-xs font-semibold text-foreground">
+                  Blocked QR Devices ({qrBlockedDevices.length})
+                </div>
+                {qrBlockedDevices.length === 0 ? (
+                  <div className="text-xs text-muted-foreground">
+                    No devices blocked. You can block a suspicious phone from any QR order card or
+                    Orders screen.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {qrBlockedDevices.map((dev) => (
+                      <div
+                        key={dev.device_id}
+                        className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold">{dev.label || 'Unknown Device'}</span>
+                          <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                            {dev.device_id.slice(0, 14)}…
+                          </span>
+                        </div>
+                        {canManageTables && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={async () => {
+                              try {
+                                const { data } = await api.post('/qr-order/unblock-device', {
+                                  device_id: dev.device_id,
+                                });
+                                setQrBlockedDevices(data?.blocked_devices || []);
+                                toast.success('Device unblocked');
+                              } catch {
+                                toast.error('Failed to unblock device');
+                              }
+                            }}
+                          >
+                            Unblock
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button variant="outline" onClick={() => setQrSecurityOpen(false)}>
+                Close
+              </Button>
+              <Button
+                disabled={savingQrSecurity}
+                onClick={async () => {
+                  setSavingQrSecurity(true);
+                  try {
+                    await api.put('/settings/qr_table_pin_enabled', {
+                      value: String(qrPinEnabled),
+                    });
+                    await api.put('/settings/qr_table_pin_rotation', {
+                      value: qrPinRotation,
+                    });
+                    await api.post('/qr-order/sync-cloud').catch(() => {});
+                    toast.success('QR Security settings saved!');
+                    setQrSecurityOpen(false);
+                  } catch {
+                    toast.error('Failed to save QR Security settings');
+                  } finally {
+                    setSavingQrSecurity(false);
+                  }
+                }}
+              >
+                {savingQrSecurity ? 'Saving...' : 'Save QR Security'}
               </Button>
             </div>
           </div>

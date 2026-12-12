@@ -221,7 +221,7 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       upi_vpa: snapshot.store?.upi_vpa || null,
       upi_payee_name: snapshot.store?.upi_payee_name || null,
       google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
-      require_table_pin: Boolean(snapshot.store?.require_table_pin && snapshot.store?.table_pin),
+      require_table_pin: Boolean(snapshot.store?.require_table_pin),
       device_blocked: isDeviceBlocked,
     },
     table: {
@@ -297,8 +297,9 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
       error: 'This device has been blocked from placing QR orders by the restaurant.',
     });
   }
-  if (snapshot.store?.require_table_pin && snapshot.store?.table_pin) {
-    if (tablePin !== String(snapshot.store.table_pin).trim()) {
+  if (snapshot.store?.require_table_pin) {
+    const expectedPin = String(table.qr_pin || snapshot.store.table_pin || '').trim();
+    if (expectedPin && tablePin !== expectedPin) {
       return res.status(403).json({
         error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
       });

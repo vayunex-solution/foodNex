@@ -60,6 +60,8 @@ interface TableRow {
   floor?: string | null;
   is_active: number;
   qr_token: string | null;
+  qr_pin?: string | null;
+  qr_pin_rotated_at?: string | null;
 }
 
 function findTableByToken(token: string): TableRow | null {
@@ -67,7 +69,7 @@ function findTableByToken(token: string): TableRow | null {
   if (!clean || clean.length > 128) return null;
   const row = getDatabase()
     .prepare(
-      'SELECT id, number, capacity, status, location_type, floor, is_active, qr_token FROM tables WHERE qr_token = ? AND is_active = 1',
+      'SELECT id, number, capacity, status, location_type, floor, is_active, qr_token, qr_pin, qr_pin_rotated_at FROM tables WHERE qr_token = ? AND is_active = 1',
     )
     .get(clean) as TableRow | undefined;
   return row ?? null;
@@ -104,14 +106,11 @@ function isQrDeviceBlocked(deviceId: string): boolean {
 }
 
 function isQrTablePinRequired(): boolean {
-  return (
-    getSettingValue('qr_table_pin_enabled') === 'true' &&
-    (getSettingValue('qr_table_pin') || '').trim().length > 0
-  );
+  return getSettingValue('qr_table_pin_enabled') === 'true';
 }
 
-function isQrTablePinValid(pin: string): boolean {
-  const expected = (getSettingValue('qr_table_pin') || '').trim();
+function isQrTablePinValid(pin: string, table?: TableRow | null): boolean {
+  const expected = (table?.qr_pin || getSettingValue('qr_table_pin') || '').trim();
   if (!expected) return true;
   return pin.trim() === expected;
 }
@@ -120,25 +119,27 @@ export function generateRandomQrPin(): string {
   return String(Math.floor(1000 + Math.random() * 9000));
 }
 
-export function rotateQrPinNow(): string {
+export function rotateTableQrPin(tableId: string): string {
   const nextPin = generateRandomQrPin();
   const db = getDatabase();
   const ts = now();
   db.prepare(
-    "INSERT INTO settings (key, value) VALUES ('qr_table_pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).run(nextPin);
-  db.prepare(
-    "INSERT INTO settings (key, value) VALUES ('qr_table_pin_rotated_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).run(ts);
+    'UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ?, updated_at = ? WHERE id = ?',
+  ).run(nextPin, ts, ts, tableId);
   return nextPin;
 }
 
-export function ensureQrPinFreshIfScheduled(): boolean {
+export function ensureTableQrPinFresh(table: TableRow): boolean {
+  const currentPin = (table.qr_pin || '').trim();
+  if (!currentPin) {
+    table.qr_pin = rotateTableQrPin(table.id);
+    table.qr_pin_rotated_at = now();
+    return true;
+  }
   if (getSettingValue('qr_table_pin_enabled') !== 'true') return false;
   const schedule = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
   if (schedule !== 'daily' && schedule !== 'weekly' && schedule !== 'monthly') return false;
-  const currentPin = (getSettingValue('qr_table_pin') || '').trim();
-  const rotatedAtRaw = (getSettingValue('qr_table_pin_rotated_at') || '').trim();
+  const rotatedAtRaw = (table.qr_pin_rotated_at || '').trim();
   const rotatedAtMs = rotatedAtRaw ? Date.parse(rotatedAtRaw) : 0;
   const periodMs =
     schedule === 'daily'
@@ -146,8 +147,9 @@ export function ensureQrPinFreshIfScheduled(): boolean {
       : schedule === 'weekly'
         ? 7 * 24 * 60 * 60 * 1000
         : 30 * 24 * 60 * 60 * 1000;
-  if (!currentPin || !Number.isFinite(rotatedAtMs) || Date.now() - rotatedAtMs >= periodMs) {
-    rotateQrPinNow();
+  if (!Number.isFinite(rotatedAtMs) || Date.now() - rotatedAtMs >= periodMs) {
+    table.qr_pin = rotateTableQrPin(table.id);
+    table.qr_pin_rotated_at = now();
     return true;
   }
   return false;
@@ -375,12 +377,12 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
-  if (ensureQrPinFreshIfScheduled()) {
-    void syncQrCloudOnce();
-  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  if (ensureTableQrPinFresh(table)) {
+    void syncQrCloudOnce();
   }
 
   const db = getDatabase();
@@ -556,12 +558,12 @@ router.get('/:token/status', qrReadLimit, (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
-  if (ensureQrPinFreshIfScheduled()) {
-    void syncQrCloudOnce();
-  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  if (ensureTableQrPinFresh(table)) {
+    void syncQrCloudOnce();
   }
   res.setHeader('Cache-Control', 'no-store');
   const activeOrder = loadActiveTableOrder(table.id);
@@ -581,12 +583,12 @@ router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
   }
-  if (ensureQrPinFreshIfScheduled()) {
-    void syncQrCloudOnce();
-  }
   const table = findTableByToken(String(req.params.token || ''));
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  if (ensureTableQrPinFresh(table)) {
+    void syncQrCloudOnce();
   }
   const body = req.body || {};
   const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
@@ -642,10 +644,10 @@ router.post(
         error: 'This device has been blocked from placing QR orders by the restaurant.',
       });
     }
-    if (ensureQrPinFreshIfScheduled()) {
+    if (ensureTableQrPinFresh(table)) {
       void syncQrCloudOnce();
     }
-    if (isQrTablePinRequired() && !isQrTablePinValid(tablePin)) {
+    if (isQrTablePinRequired() && !isQrTablePinValid(tablePin, table)) {
       return res.status(403).json({
         error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
       });
@@ -1135,7 +1137,7 @@ router.post(
         getSettingValue('qr_table_pin_enabled') === 'true' &&
         (getSettingValue('qr_table_pin_rotation') || '').trim() === 'per_order'
       ) {
-        rotateQrPinNow();
+        rotateTableQrPin(table.id);
         void syncQrCloudOnce();
       }
     }

@@ -10628,6 +10628,28 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       insertSettingIfMissing('qr_table_pin_rotated_at', '');
     },
   },
+  {
+    version: 135,
+    name: 'add_per_table_qr_pin',
+    up: () => {
+      const tableCols = getColumns(db, 'tables');
+      if (!tableCols.includes('qr_pin')) {
+        db.exec('ALTER TABLE tables ADD COLUMN qr_pin TEXT DEFAULT NULL');
+      }
+      if (!tableCols.includes('qr_pin_rotated_at')) {
+        db.exec('ALTER TABLE tables ADD COLUMN qr_pin_rotated_at TEXT DEFAULT NULL');
+      }
+      const rows = db
+        .prepare("SELECT id FROM tables WHERE qr_pin IS NULL OR TRIM(qr_pin) = ''")
+        .all() as Array<{ id: string }>;
+      const ts = new Date().toISOString();
+      const stmt = db.prepare('UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ? WHERE id = ?');
+      for (const r of rows) {
+        const pin = String(Math.floor(1000 + Math.random() * 9000));
+        stmt.run(pin, ts, r.id);
+      }
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

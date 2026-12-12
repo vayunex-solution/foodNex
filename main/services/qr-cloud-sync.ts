@@ -57,12 +57,40 @@ function buildCloudSnapshot(storeId: string) {
 
   const tables = db
     .prepare(
-      `SELECT id, number, capacity, status, location_type, qr_token
+      `SELECT id, number, capacity, status, location_type, qr_token, qr_pin, qr_pin_rotated_at
        FROM tables
        WHERE is_active = 1 AND qr_token IS NOT NULL AND TRIM(qr_token) != ''
        ORDER BY number ASC`,
     )
     .all() as Array<Record<string, unknown>>;
+
+  const pinRotation = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
+  const pinEnabled = getSettingValue('qr_table_pin_enabled') === 'true';
+  const periodMs =
+    pinRotation === 'daily'
+      ? 24 * 60 * 60 * 1000
+      : pinRotation === 'weekly'
+        ? 7 * 24 * 60 * 60 * 1000
+        : pinRotation === 'monthly'
+          ? 30 * 24 * 60 * 60 * 1000
+          : 0;
+  for (const t of tables) {
+    const cur = String(t.qr_pin || '').trim();
+    const rotAt = t.qr_pin_rotated_at ? Date.parse(String(t.qr_pin_rotated_at)) : 0;
+    const dueForSchedule =
+      pinEnabled && periodMs > 0 && (!Number.isFinite(rotAt) || Date.now() - rotAt >= periodMs);
+    if (!cur || dueForSchedule) {
+      const nextPin = String(Math.floor(1000 + Math.random() * 9000));
+      const ts = new Date().toISOString();
+      db.prepare('UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ? WHERE id = ?').run(
+        nextPin,
+        ts,
+        t.id,
+      );
+      t.qr_pin = nextPin;
+      t.qr_pin_rotated_at = ts;
+    }
+  }
 
   const categories = db
     .prepare(
@@ -304,8 +332,7 @@ function buildCloudSnapshot(storeId: string) {
     }
   }
   const tablePin = (getSettingValue('qr_table_pin') || '').trim();
-  const requireTablePin =
-    getSettingValue('qr_table_pin_enabled') === 'true' && tablePin.length > 0;
+  const requireTablePin = getSettingValue('qr_table_pin_enabled') === 'true';
   const maxPendingPerDevice = Math.max(
     1,
     Number.parseInt(getSettingValue('qr_max_pending_per_device') || '3', 10) || 3,

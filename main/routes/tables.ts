@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import QRCode from 'qrcode';
 import { getLocalIP, getServerPort } from '../server-state';
 import { getSettingValue } from '../db';
-import { buildTableQrUrls } from '../services/qr-cloud-sync';
+import { buildTableQrUrls, syncQrCloudOnce } from '../services/qr-cloud-sync';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
@@ -155,7 +155,20 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
 
     query += ' ORDER BY number';
 
-    const rows = db.prepare(query).all(...params);
+    const rows = db.prepare(query).all(...params) as any[];
+    for (const t of rows) {
+      if (!t.qr_pin || !String(t.qr_pin).trim()) {
+        const newPin = String(Math.floor(1000 + Math.random() * 9000));
+        const ts = now();
+        db.prepare('UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ? WHERE id = ?').run(
+          newPin,
+          ts,
+          t.id,
+        );
+        t.qr_pin = newPin;
+        t.qr_pin_rotated_at = ts;
+      }
+    }
     const userId = (req as Request & { user?: { userId?: string } }).user?.userId || '';
     const includeReservationCustomer = hasPermission(userId, 'customers.view');
     const includeOrderItems =
@@ -435,10 +448,12 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
 
     const tableId = `tbl-${randomUUID().slice(0, 8)}`;
     const qrToken = randomUUID();
+    const qrPin = String(Math.floor(1000 + Math.random() * 9000));
+    const ts = now();
     const result = db
       .prepare(`
-      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type, qr_token, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type, qr_token, qr_pin, qr_pin_rotated_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
       .run(
         tableId,
@@ -451,8 +466,10 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
         kitchen_station_id || null,
         normalizedLocationType,
         qrToken,
-        now(),
-        now(),
+        qrPin,
+        ts,
+        ts,
+        ts,
       );
 
     const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId);
@@ -960,6 +977,50 @@ router.post(
       console.error('[API] Table QR rotation failed:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
+  },
+);
+
+router.post(
+  '/rotate-all-pins',
+  requirePermission('tables.manage'),
+  (_req: Request, res: Response) => {
+    const db = getDatabase();
+    const tables = db.prepare('SELECT id FROM tables WHERE is_active = 1').all() as Array<{
+      id: string;
+    }>;
+    const ts = now();
+    const stmt = db.prepare(
+      'UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ?, updated_at = ? WHERE id = ?',
+    );
+    const updatedPins: Record<string, string> = {};
+    for (const t of tables) {
+      const pin = String(Math.floor(1000 + Math.random() * 9000));
+      stmt.run(pin, ts, ts, t.id);
+      updatedPins[t.id] = pin;
+    }
+    void syncQrCloudOnce();
+    res.json({ ok: true, pins: updatedPins });
+  },
+);
+
+router.post(
+  '/:id/rotate-pin',
+  requirePermission('tables.manage'),
+  (req: Request, res: Response) => {
+    const db = getDatabase();
+    const table = db.prepare('SELECT id FROM tables WHERE id = ?').get(req.params.id) as
+      | { id: string }
+      | undefined;
+    if (!table) {
+      return res.status(404).json({ error: 'Table not found' });
+    }
+    const pin = String(Math.floor(1000 + Math.random() * 9000));
+    const ts = now();
+    db.prepare(
+      'UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ?, updated_at = ? WHERE id = ?',
+    ).run(pin, ts, ts, table.id);
+    void syncQrCloudOnce();
+    res.json({ ok: true, id: table.id, qr_pin: pin, qr_pin_rotated_at: ts });
   },
 );
 
