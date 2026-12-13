@@ -412,6 +412,7 @@ export default function PaymentModal({
   const [billDetails, setBillDetails] = useState<{
     id: number;
     order: Order | null;
+    customer: Order['customer'] | null;
     failed: boolean;
   } | null>(null);
   useEffect(() => {
@@ -420,16 +421,23 @@ export default function PaymentModal({
       .get(`/bills/${bill.id}`)
       .then(({ data }) => {
         if (!cancelled)
-          setBillDetails({ id: bill.id, order: data?.bill?.order ?? null, failed: false });
+          setBillDetails({
+            id: bill.id,
+            order: data?.bill?.order ?? null,
+            customer: data?.bill?.customer ?? null,
+            failed: false,
+          });
       })
       .catch(() => {
-        if (!cancelled) setBillDetails({ id: bill.id, order: null, failed: true });
+        if (!cancelled)
+          setBillDetails({ id: bill.id, order: null, customer: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [bill.id]);
   const detailOrder = billDetails?.id === bill.id ? billDetails.order : null;
+  const detailCustomer = billDetails?.id === bill.id ? billDetails.customer : null;
   const contextOrder = detailOrder ?? bill.order;
   const isOrderCancelled = contextOrder?.status === 'cancelled';
   const billTerminal =
@@ -438,7 +446,7 @@ export default function PaymentModal({
     isOrderCancelled;
   const isBillPaid = bill.payment_status === 'paid' && remainingMinor <= 0;
   const billReadOnly = billTerminal || isBillPaid;
-  const orderCustomer = detailOrder?.customer ?? bill.order?.customer;
+  const orderCustomer = detailCustomer ?? detailOrder?.customer ?? bill.order?.customer;
   const cartCustomer = effectiveCustomerId
     ? String(orderCustomer?.id) === String(effectiveCustomerId)
       ? orderCustomer
@@ -3891,11 +3899,19 @@ export default function PaymentModal({
                   bill={completionBill}
                   initialPhone={
                     cartCustomer?.phone ||
+                    detailCustomer?.phone ||
                     detailOrder?.customer?.phone ||
                     bill.order?.customer?.phone
                   }
+                  initialCustomerName={
+                    cartCustomer?.name ||
+                    detailCustomer?.name ||
+                    detailOrder?.customer?.name ||
+                    bill.order?.customer?.name
+                  }
                   initialCountryCode={
                     cartCustomer?.country_code ||
+                    detailCustomer?.country_code ||
                     detailOrder?.customer?.country_code ||
                     bill.order?.customer?.country_code
                   }

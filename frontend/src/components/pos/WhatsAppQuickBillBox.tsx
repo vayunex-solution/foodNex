@@ -13,6 +13,7 @@ import type { Bill, Tenant } from '@/lib/types';
 interface WhatsAppQuickBillBoxProps {
   bill: Bill;
   initialPhone?: string | null;
+  initialCustomerName?: string | null;
   initialCountryCode?: string | null;
   tenant: Pick<Tenant, 'business_name' | 'currency' | 'country'>;
   pointsEarned?: number;
@@ -25,6 +26,7 @@ interface WhatsAppQuickBillBoxProps {
 export function WhatsAppQuickBillBox({
   bill,
   initialPhone,
+  initialCustomerName,
   initialCountryCode,
   tenant,
   pointsEarned = 0,
@@ -35,12 +37,14 @@ export function WhatsAppQuickBillBox({
 }: WhatsAppQuickBillBoxProps) {
   const isWhatsAppReady = useWhatsAppReady();
   const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
-  const [customerName, setCustomerName] = useState('');
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [savedPhoneOverride, setSavedPhoneOverride] = useState<string | null>(null);
   const phone = phoneDraft !== null ? phoneDraft : (initialPhone || '');
+  const customerName = nameDraft !== null ? nameDraft : (initialCustomerName || '');
   const savedPhone = savedPhoneOverride ?? (initialPhone || null);
   const setPhone = (val: string) => setPhoneDraft(val);
+  const setCustomerName = (val: string) => setNameDraft(val);
   const setSavedPhone = (val: string | null) => setSavedPhoneOverride(val);
 
   const defaultTranslate = (key: string): string => {
