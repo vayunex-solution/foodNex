@@ -18,7 +18,7 @@ export function MobileOwnerDashboardCard() {
     let cancelled = false;
     Promise.all([
       api.get('/settings').catch(() => ({ data: { settings: {} } })),
-      api.get('/qr-order/mobile-qr').catch(() => ({ data: {} })),
+      api.get('/public/qr-order/mobile-qr').catch(() => ({ data: {} })),
     ])
       .then(([settingsRes, qrRes]) => {
         if (cancelled) return;
@@ -45,8 +45,8 @@ export function MobileOwnerDashboardCard() {
     try {
       await api.put('/settings/mobile_owner_enabled', { value: String(enabled) });
       await api.put('/settings/mobile_owner_password', { value: password.trim() });
-      await api.post('/qr-order/sync-cloud').catch(() => {});
-      const qrRes = await api.get('/qr-order/mobile-qr').catch(() => ({ data: {} }));
+      await api.post('/public/qr-order/sync-cloud').catch(() => {});
+      const qrRes = await api.get('/public/qr-order/mobile-qr').catch(() => ({ data: {} }));
       if (qrRes.data?.mobileUrl) setMobileUrl(qrRes.data.mobileUrl);
       if (qrRes.data?.qrDataUrl) setQrDataUrl(qrRes.data.qrDataUrl);
       toast.success('FoodNex Mobile Owner Dashboard saved & synced!');
