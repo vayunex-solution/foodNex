@@ -45,11 +45,17 @@ export function MobileOwnerDashboardCard() {
     try {
       await api.put('/settings/mobile_owner_enabled', { value: String(enabled) });
       await api.put('/settings/mobile_owner_password', { value: password.trim() });
-      await api.post('/public/qr-order/sync-cloud').catch(() => {});
+      const syncRes = await api.post('/public/qr-order/sync-cloud').catch((err) => err?.response);
       const qrRes = await api.get('/public/qr-order/mobile-qr').catch(() => ({ data: {} }));
       if (qrRes.data?.mobileUrl) setMobileUrl(qrRes.data.mobileUrl);
       if (qrRes.data?.qrDataUrl) setQrDataUrl(qrRes.data.qrDataUrl);
-      toast.success('FoodNex Mobile Owner Dashboard saved & synced!');
+      if (syncRes && syncRes.status >= 400) {
+        toast.error(
+          syncRes.data?.error || 'Saved locally, but Cloud Sync failed. Check QR Cloud settings.',
+        );
+      } else {
+        toast.success('FoodNex Mobile Owner Dashboard saved & synced!');
+      }
     } catch {
       toast.error('Failed to save Mobile Owner settings');
     } finally {

@@ -102,14 +102,42 @@ function buildMobileOwnerSnapshot(
     )
     .get() as { running_orders: number; pending_orders: number; completed_today: number } | undefined;
 
-  const paymentRows = db
+  const billRows = db
     .prepare(
-      `SELECT LOWER(COALESCE(payment_method, 'other')) AS method, COALESCE(SUM(total), 0) AS amount
+      `SELECT payment_details, total
        FROM bills
-       WHERE status = 'paid' AND date(created_at, 'localtime') = date('now', 'localtime')
-       GROUP BY LOWER(COALESCE(payment_method, 'other'))`,
+       WHERE payment_status = 'paid' AND date(created_at, 'localtime') = date('now', 'localtime')`,
     )
-    .all() as Array<{ method: string; amount: number }>;
+    .all() as Array<{ payment_details?: string | null; total: number }>;
+
+  const paymentTotals = new Map<string, number>();
+  for (const b of billRows) {
+    let handled = false;
+    if (b.payment_details) {
+      try {
+        const parsed = JSON.parse(b.payment_details);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          for (const line of parsed) {
+            const m = String(line?.method || line?.name || 'other').toLowerCase();
+            const amt = Number(line?.amount || 0);
+            if (amt > 0) {
+              paymentTotals.set(m, (paymentTotals.get(m) || 0) + amt);
+              handled = true;
+            }
+          }
+        }
+      } catch {
+        // ignore invalid JSON
+      }
+    }
+    if (!handled && Number(b.total || 0) > 0) {
+      paymentTotals.set('paid', (paymentTotals.get('paid') || 0) + Number(b.total || 0));
+    }
+  }
+  const paymentRows = Array.from(paymentTotals.entries()).map(([method, amount]) => ({
+    method,
+    amount,
+  }));
 
   const topItems = db
     .prepare(
