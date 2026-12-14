@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { randomBytes, scryptSync } from 'crypto';
 import { getDatabase, getSettingValue } from '../db';
 import { getLocalIP, getServerPort } from '../server-state';
 import { getCurrencySymbol } from '../countries';
@@ -48,16 +48,29 @@ export function buildTableQrUrls(qrToken: string): {
   return { qrUrl: localQrUrl, localQrUrl, isCloudQr: false };
 }
 
-/** Build the live Mobile Owner Dashboard URL (domain-based PWA with home password). */
+function getOrCreateMobileSecret(key: string, byteLen: number): string {
+  const existing = (getSettingValue(key) || '').trim();
+  if (existing) return existing;
+  const generated = randomBytes(byteLen).toString('hex');
+  getDatabase()
+    .prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    )
+    .run(key, generated);
+  return generated;
+}
+
+/** Build the live Mobile Owner Dashboard URL (domain-based PWA with secret key + home password). */
 export function buildMobileOwnerUrl(): {
   mobileUrl: string;
   isCloudUrl: boolean;
   storeId: string;
 } {
   const { baseUrl, storeId } = getQrCloudConfig();
+  const accessKey = getOrCreateMobileSecret('mobile_owner_access_key', 12);
   if (baseUrl) {
     return {
-      mobileUrl: `${baseUrl}/mobile/?store=${encodeURIComponent(storeId)}`,
+      mobileUrl: `${baseUrl}/mobile/?store=${encodeURIComponent(storeId)}&k=${encodeURIComponent(accessKey)}`,
       isCloudUrl: true,
       storeId,
     };
@@ -65,7 +78,7 @@ export function buildMobileOwnerUrl(): {
   const port = getServerPort() || 3001;
   const ip = getLocalIP() || 'localhost';
   return {
-    mobileUrl: `http://${ip}:${port}/mobile/?store=${encodeURIComponent(storeId)}`,
+    mobileUrl: `http://${ip}:${port}/mobile/?store=${encodeURIComponent(storeId)}&k=${encodeURIComponent(accessKey)}`,
     isCloudUrl: false,
     storeId,
   };
@@ -81,7 +94,9 @@ function buildMobileOwnerSnapshot(
   if (!enabled || !rawPassword) {
     return { enabled: false };
   }
-  const passwordHash = createHash('sha256').update(rawPassword).digest('hex');
+  const salt = getOrCreateMobileSecret('mobile_owner_salt', 16);
+  const accessKey = getOrCreateMobileSecret('mobile_owner_access_key', 12);
+  const passwordHash = scryptSync(rawPassword, salt, 32).toString('hex');
 
   const todaySalesRow = db
     .prepare(
@@ -182,6 +197,8 @@ function buildMobileOwnerSnapshot(
 
   return {
     enabled: true,
+    salt,
+    access_key: accessKey,
     password_hash: passwordHash,
     summary: {
       store_name: businessName,

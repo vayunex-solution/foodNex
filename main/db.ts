@@ -10658,6 +10658,14 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       insertSettingIfMissing('mobile_owner_password', '');
     },
   },
+  {
+    version: 137,
+    name: 'add_mobile_owner_security_keys',
+    up: () => {
+      insertSettingIfMissing('mobile_owner_access_key', '');
+      insertSettingIfMissing('mobile_owner_salt', '');
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

@@ -112,6 +112,7 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const storeId = params.get('store') || 'default';
+    const accessKey = params.get('k') || '';
     const tokenKey = 'foodnex_mobile_token_' + storeId;
     let sessionToken = localStorage.getItem(tokenKey) || '';
     let pollTimer = null;
@@ -165,7 +166,7 @@
     async function fetchSummary() {
       if (!sessionToken) return;
       try {
-        const res = await fetch('/api/public/mobile-owner/summary?store=' + encodeURIComponent(storeId), {
+        const res = await fetch('/api/public/mobile-owner/summary?store=' + encodeURIComponent(storeId) + '&k=' + encodeURIComponent(accessKey), {
           headers: { 'x-mobile-token': sessionToken },
           cache: 'no-store',
         });
@@ -199,7 +200,7 @@
         const res = await fetch('/api/public/mobile-owner/login?store=' + encodeURIComponent(storeId), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: $('pwInput').value }),
+          body: JSON.stringify({ password: $('pwInput').value, access_key: accessKey }),
         });
         const data = await res.json();
         if (!res.ok) {
