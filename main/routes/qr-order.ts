@@ -373,6 +373,20 @@ export function autoCancelExpiredPendingQrOrders(): number {
   return expired.length;
 }
 
+router.get(
+  '/mobile-qr',
+  requireAuth,
+  asyncHandler(async (_req: Request, res: Response) => {
+    const { mobileUrl, isCloudUrl, storeId } = buildMobileOwnerUrl();
+    const qrDataUrl = await QRCode.toDataURL(mobileUrl, {
+      errorCorrectionLevel: 'M',
+      width: 240,
+      margin: 1,
+    });
+    res.json({ mobileUrl, isCloudUrl, storeId, qrDataUrl });
+  }),
+);
+
 router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {
     return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
@@ -1149,20 +1163,6 @@ router.post(
     }
 
     res.status(result.replay ? 200 : 201).json(result.payload);
-  }),
-);
-
-router.get(
-  '/mobile-qr',
-  requireAuth,
-  asyncHandler(async (_req: Request, res: Response) => {
-    const { mobileUrl, isCloudUrl, storeId } = buildMobileOwnerUrl();
-    const qrDataUrl = await QRCode.toDataURL(mobileUrl, {
-      errorCorrectionLevel: 'M',
-      width: 240,
-      margin: 1,
-    });
-    res.json({ mobileUrl, isCloudUrl, storeId, qrDataUrl });
   }),
 );
 
