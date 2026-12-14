@@ -474,7 +474,7 @@ function OrderDetailContent({
                           return;
                         }
                         try {
-                          await api.post('/qr-order/block-device', {
+                          await api.post('/public/qr-order/block-device', {
                             device_id: deviceId,
                             label: order.customer?.name || order.order_number,
                             reason: `Blocked from ${order.order_number}`,

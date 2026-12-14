@@ -716,7 +716,7 @@ export function PaymentMethodsSettings({
                             className="h-6 px-2 text-[11px]"
                             onClick={async () => {
                               try {
-                                const res = await api.post('/qr-order/unblock-device', {
+                                const res = await api.post('/public/qr-order/unblock-device', {
                                   device_id: dev.device_id,
                                 });
                                 setQrBlockedDevices(res.data?.blocked_devices || []);

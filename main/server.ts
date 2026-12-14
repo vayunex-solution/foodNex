@@ -86,7 +86,13 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
     return;
   }
   // Public guest table QR self-ordering routes (token-gated per table in handler).
-  if (reqPath.startsWith('/api/public/qr-order/')) {
+  if (
+    reqPath.startsWith('/api/public/qr-order/') &&
+    reqPath !== '/api/public/qr-order/mobile-qr' &&
+    reqPath !== '/api/public/qr-order/sync-cloud' &&
+    reqPath !== '/api/public/qr-order/block-device' &&
+    reqPath !== '/api/public/qr-order/unblock-device'
+  ) {
     next();
     return;
   }

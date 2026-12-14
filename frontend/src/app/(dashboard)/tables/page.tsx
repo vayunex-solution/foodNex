@@ -1465,7 +1465,7 @@ export default function TablesPage() {
                                       return;
                                     }
                                     try {
-                                      const { data } = await api.post('/qr-order/block-device', {
+                                      const { data } = await api.post('/public/qr-order/block-device', {
                                         device_id: ord.qr_device_id,
                                         label: `${table.name} (${ord.order_number})`,
                                         reason: `Blocked from Tables (${table.name})`,
@@ -2190,7 +2190,7 @@ export default function TablesPage() {
                             className="h-6 px-2 text-[11px]"
                             onClick={async () => {
                               try {
-                                const { data } = await api.post('/qr-order/unblock-device', {
+                                const { data } = await api.post('/public/qr-order/unblock-device', {
                                   device_id: dev.device_id,
                                 });
                                 setQrBlockedDevices(data?.blocked_devices || []);
@@ -2225,7 +2225,7 @@ export default function TablesPage() {
                     await api.put('/settings/qr_table_pin_rotation', {
                       value: qrPinRotation,
                     });
-                    await api.post('/qr-order/sync-cloud').catch(() => {});
+                    await api.post('/public/qr-order/sync-cloud').catch(() => {});
                     toast.success('QR Security settings saved!');
                     setQrSecurityOpen(false);
                   } catch {
