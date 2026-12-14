@@ -31,7 +31,7 @@ import { notifyKdsUpdate, notifyOrderUpdated, notifyQrOrderReceived } from '../s
 import { cloudSync } from '../services/cloud-sync';
 import { buildUpiUri } from '../../shared/upi';
 import { getUpiSettings } from '../services/active-upi';
-import { syncQrCloudOnce } from '../services/qr-cloud-sync';
+import { buildMobileOwnerUrl, syncQrCloudOnce } from '../services/qr-cloud-sync';
 import { requireAuth } from '../server';
 import { requirePermission } from '../services/authorization';
 
@@ -1149,6 +1149,20 @@ router.post(
     }
 
     res.status(result.replay ? 200 : 201).json(result.payload);
+  }),
+);
+
+router.get(
+  '/mobile-qr',
+  requireAuth,
+  asyncHandler(async (_req: Request, res: Response) => {
+    const { mobileUrl, isCloudUrl, storeId } = buildMobileOwnerUrl();
+    const qrDataUrl = await QRCode.toDataURL(mobileUrl, {
+      errorCorrectionLevel: 'M',
+      width: 240,
+      margin: 1,
+    });
+    res.json({ mobileUrl, isCloudUrl, storeId, qrDataUrl });
   }),
 );
 

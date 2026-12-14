@@ -223,6 +223,8 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   qr_public_base_url: '',
   qr_cloud_store_id: '',
   qr_cloud_sync_secret: '',
+  mobile_owner_enabled: 'false',
+  mobile_owner_password: '',
   license_server_url: '',
   license_key: '',
   license_status: 'unconfigured',
@@ -2110,6 +2112,8 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'qr_public_base_url',
   'qr_cloud_store_id',
   'qr_cloud_sync_secret',
+  'mobile_owner_enabled',
+  'mobile_owner_password',
   'license_server_url',
   'license_key',
   'license_status',
@@ -2490,7 +2494,8 @@ router.put(
         req.params.key === 'upi_print_on_receipt' ||
         req.params.key === 'qr_ordering_enabled' ||
         req.params.key === 'qr_ordering_auto_kds' ||
-        req.params.key === 'qr_table_pin_enabled'
+        req.params.key === 'qr_table_pin_enabled' ||
+        req.params.key === 'mobile_owner_enabled'
       ) {
         if (req.params.key === 'multi_counter_enabled') {
           const callerUser = (req as Request & { user?: { role?: string } }).user;

@@ -87,6 +87,7 @@ import { CurrencyResetDialog } from '@/components/settings/CurrencyResetDialog';
 import { WhatsAppEnableCard } from '@/components/settings/WhatsAppEnableCard';
 import { TaxConfigurationPanel } from '@/components/settings/TaxConfigurationPanel';
 import { PaymentMethodsSettings } from '@/components/settings/PaymentMethodsSettings';
+import { MobileOwnerDashboardCard } from '@/components/settings/MobileOwnerDashboardCard';
 import { ChargesSettingsCard } from '@/components/settings/ChargesSettingsCard';
 import {
   GeneralSettingsTab,
@@ -6961,6 +6962,7 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
+                <MobileOwnerDashboardCard />
                 {/* FloAdmin — reporting sync */}
                 <div
                   data-setting-section="floadmin-reporting"

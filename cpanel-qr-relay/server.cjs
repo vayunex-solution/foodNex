@@ -438,6 +438,59 @@ app.post('/api/public/qr-order/:token/guest', (req, res) => {
   res.json({ ok: true, guest: guestRecord, order_history: orderHistory });
 });
 
+function mobileOwnerSessionToken(passwordHash, storeId) {
+  return crypto.createHash('sha256').update(`${passwordHash}:${storeId}:mobile-owner`).digest('hex');
+}
+
+app.post('/api/public/mobile-owner/login', (req, res) => {
+  const storeId = safeStoreId(req.query.store || req.body?.store);
+  const dir = storeDir(storeId);
+  const snapshot = readJson(path.join(dir, 'snapshot.json'), null);
+  const mo = snapshot && snapshot.mobile_owner;
+  if (!mo || !mo.enabled || !mo.password_hash) {
+    return res.status(403).json({
+      error: 'Mobile Owner Dashboard is not enabled or password not set in FoodNex Settings.',
+    });
+  }
+  const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+  if (!password) {
+    return res.status(400).json({ error: 'Password is required.' });
+  }
+  const providedHash = crypto.createHash('sha256').update(password).digest('hex');
+  const a = Buffer.from(providedHash, 'utf8');
+  const b = Buffer.from(String(mo.password_hash), 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Incorrect password.' });
+  }
+  const token = mobileOwnerSessionToken(mo.password_hash, storeId);
+  res.json({ ok: true, token, summary: mo.summary || null });
+});
+
+app.get('/api/public/mobile-owner/summary', (req, res) => {
+  const storeId = safeStoreId(req.query.store);
+  const dir = storeDir(storeId);
+  const snapshot = readJson(path.join(dir, 'snapshot.json'), null);
+  const mo = snapshot && snapshot.mobile_owner;
+  if (!mo || !mo.enabled || !mo.password_hash) {
+    return res.status(403).json({ error: 'Mobile Owner Dashboard is disabled.' });
+  }
+  const token = String(req.headers['x-mobile-token'] || req.query.token || '').trim();
+  const expected = mobileOwnerSessionToken(mo.password_hash, storeId);
+  const a = Buffer.from(token, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (!token || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Session expired. Please enter password again.' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, summary: mo.summary || null });
+});
+
+app.get(['/mobile', '/mobile/'], (_req, res) => {
+  const p = path.join(__dirname, 'mobile-owner.html');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Mobile Owner Dashboard not found.');
+});
+
 // ── 3. Serve Static Frontend (`public/`) ──────────────────────────────────────
 if (fs.existsSync(PUBLIC_DIR)) {
   app.use(express.static(PUBLIC_DIR));

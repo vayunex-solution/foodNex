@@ -1,6 +1,6 @@
 :HL["/_next/static/css/0966f23c4e65f3bf.css","style"]
-:HL["/_next/static/css/cc830d6753568b27.css","style"]
+:HL["/_next/static/css/2aeba6e4651282f7.css","style"]
 :HL["/logo.png","image"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"terms","h":96,"c":"$Q2"}]]
-0:{"b":"C93Z1EsYjOW0YVweouckm","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"FsDnqXq94maZ8u7g5NYbI","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

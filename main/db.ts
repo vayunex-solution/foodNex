@@ -10650,6 +10650,14 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 136,
+    name: 'add_mobile_owner_dashboard_settings',
+    up: () => {
+      insertSettingIfMissing('mobile_owner_enabled', 'false');
+      insertSettingIfMissing('mobile_owner_password', '');
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

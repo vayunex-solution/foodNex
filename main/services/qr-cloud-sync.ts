@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { getDatabase, getSettingValue } from '../db';
 import { getLocalIP, getServerPort } from '../server-state';
 import { getCurrencySymbol } from '../countries';
@@ -45,6 +46,130 @@ export function buildTableQrUrls(qrToken: string): {
     return { qrUrl, localQrUrl, isCloudQr: true };
   }
   return { qrUrl: localQrUrl, localQrUrl, isCloudQr: false };
+}
+
+/** Build the live Mobile Owner Dashboard URL (domain-based PWA with home password). */
+export function buildMobileOwnerUrl(): {
+  mobileUrl: string;
+  isCloudUrl: boolean;
+  storeId: string;
+} {
+  const { baseUrl, storeId } = getQrCloudConfig();
+  if (baseUrl) {
+    return {
+      mobileUrl: `${baseUrl}/mobile/?store=${encodeURIComponent(storeId)}`,
+      isCloudUrl: true,
+      storeId,
+    };
+  }
+  const port = getServerPort() || 3001;
+  const ip = getLocalIP() || 'localhost';
+  return {
+    mobileUrl: `http://${ip}:${port}/mobile/?store=${encodeURIComponent(storeId)}`,
+    isCloudUrl: false,
+    storeId,
+  };
+}
+
+function buildMobileOwnerSnapshot(
+  db: ReturnType<typeof getDatabase>,
+  businessName: string,
+  currencySymbol: string,
+) {
+  const enabled = getSettingValue('mobile_owner_enabled') === 'true';
+  const rawPassword = (getSettingValue('mobile_owner_password') || '').trim();
+  if (!enabled || !rawPassword) {
+    return { enabled: false };
+  }
+  const passwordHash = createHash('sha256').update(rawPassword).digest('hex');
+
+  const todaySalesRow = db
+    .prepare(
+      `SELECT COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS total_sales
+       FROM orders
+       WHERE date(created_at, 'localtime') = date('now', 'localtime')
+         AND status != 'cancelled'`,
+    )
+    .get() as { order_count: number; total_sales: number } | undefined;
+
+  const activeCountsRow = db
+    .prepare(
+      `SELECT
+         SUM(CASE WHEN status IN ('pending', 'preparing', 'ready') THEN 1 ELSE 0 END) AS running_orders,
+         SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
+         SUM(CASE WHEN status = 'completed' AND date(created_at, 'localtime') = date('now', 'localtime') THEN 1 ELSE 0 END) AS completed_today
+       FROM orders`,
+    )
+    .get() as { running_orders: number; pending_orders: number; completed_today: number } | undefined;
+
+  const paymentRows = db
+    .prepare(
+      `SELECT LOWER(COALESCE(payment_method, 'other')) AS method, COALESCE(SUM(total), 0) AS amount
+       FROM bills
+       WHERE status = 'paid' AND date(created_at, 'localtime') = date('now', 'localtime')
+       GROUP BY LOWER(COALESCE(payment_method, 'other'))`,
+    )
+    .all() as Array<{ method: string; amount: number }>;
+
+  const topItems = db
+    .prepare(
+      `SELECT oi.product_name AS name, COALESCE(SUM(oi.quantity), 0) AS qty, COALESCE(SUM(oi.total), 0) AS revenue
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE date(o.created_at, 'localtime') = date('now', 'localtime')
+         AND o.status != 'cancelled'
+         AND oi.status != 'cancelled'
+       GROUP BY oi.product_name
+       ORDER BY qty DESC, revenue DESC
+       LIMIT 8`,
+    )
+    .all() as Array<{ name: string; qty: number; revenue: number }>;
+
+  const occupiedTables = db
+    .prepare(
+      `SELECT t.number AS table_number, t.location_type, o.order_number, o.status, o.total
+       FROM tables t
+       JOIN orders o ON o.table_id = t.id
+       WHERE t.is_active = 1 AND o.status NOT IN ('completed', 'cancelled')
+       ORDER BY o.created_at DESC`,
+    )
+    .all() as Array<{
+      table_number: string;
+      location_type: string;
+      order_number: string;
+      status: string;
+      total: number;
+    }>;
+
+  const recentOrders = db
+    .prepare(
+      `SELECT o.order_number, o.type, o.status, o.total, o.order_source, o.created_at, t.number AS table_number
+       FROM orders o
+       LEFT JOIN tables t ON t.id = o.table_id
+       WHERE date(o.created_at, 'localtime') = date('now', 'localtime')
+       ORDER BY o.id DESC
+       LIMIT 15`,
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  return {
+    enabled: true,
+    password_hash: passwordHash,
+    summary: {
+      store_name: businessName,
+      currency_symbol: currencySymbol,
+      today_sales: Number(todaySalesRow?.total_sales || 0),
+      today_orders: Number(todaySalesRow?.order_count || 0),
+      running_orders: Number(activeCountsRow?.running_orders || 0),
+      pending_orders: Number(activeCountsRow?.pending_orders || 0),
+      completed_today: Number(activeCountsRow?.completed_today || 0),
+      payment_breakdown: paymentRows,
+      top_items: topItems,
+      occupied_tables: occupiedTables,
+      recent_orders: recentOrders,
+      updated_at: new Date().toISOString(),
+    },
+  };
 }
 
 function buildCloudSnapshot(storeId: string) {
@@ -358,6 +483,7 @@ function buildCloudSnapshot(storeId: string) {
     recent_orders_by_table: recentOrdersByTable,
     order_history_by_table: orderHistoryByTable,
     order_history_by_guest: orderHistoryByGuest,
+    mobile_owner: buildMobileOwnerSnapshot(db, businessName, currencySymbol),
     synced_at: new Date().toISOString(),
   };
 }

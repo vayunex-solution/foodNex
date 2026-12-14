@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>FoodNex Mobile — Live Owner Dashboard</title>
+  <style>
+    :root { --bg: #0B1120; --card: #111827; --border: #1F2937; --text: #F8FAFC; --muted: #94A3B8; --blue: #2563EB; --green: #10B981; --amber: #F59E0B; --red: #EF4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 16px; }
+    .lock-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .lock-card { width: 100%; max-width: 380px; padding: 26px; text-align: center; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+    input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid #334155; background: #0F172A; color: #fff; font-size: 15px; outline: none; margin-bottom: 12px; }
+    input:focus { border-color: var(--blue); }
+    button { width: 100%; padding: 12px; border-radius: 12px; border: 0; background: var(--blue); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .err { color: #FCA5A5; font-size: 13px; margin-top: 8px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; background: rgba(16,185,129,0.15); color: #34D399; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; }
+    .sec-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 10px; }
+    .row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+    .row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; }
+    .p-pending { background: rgba(245,158,11,0.18); color: #FBBF24; }
+    .p-completed { background: rgba(16,185,129,0.18); color: #34D399; }
+    .p-cancelled { background: rgba(239,68,68,0.18); color: #FCA5A5; }
+    .btn-ghost { width: auto; padding: 6px 11px; font-size: 12px; background: #1E293B; color: #CBD5E1; border-radius: 8px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="lockScreen" class="lock-wrap">
+    <div class="card lock-card">
+      <div style="font-size:32px;margin-bottom:8px;">📱</div>
+      <h1>FoodNex Mobile</h1>
+      <p class="sub">Live Store Sales &amp; Orders · Vayunex Solution</p>
+      <form id="loginForm">
+        <input id="pwInput" type="password" placeholder="Enter Mobile Access Password" autocomplete="current-password" required />
+        <button id="loginBtn" type="submit">Unlock Live Dashboard</button>
+      </form>
+      <div id="loginErr" class="err hidden"></div>
+    </div>
+  </div>
+
+  <div id="dashScreen" class="wrap hidden">
+    <div class="topbar">
+      <div>
+        <div id="storeName" style="font-size:18px;font-weight:800;">FoodNex Store</div>
+        <div id="updatedAt" style="font-size:11px;color:var(--muted);">Syncing live...</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge"><span class="dot"></span> LIVE</span>
+        <button id="lockBtn" class="btn-ghost" type="button">Lock</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="kpi">
+        <div class="kpi-label">Today's Sales</div>
+        <div id="kSales" class="kpi-val" style="color:#34D399;">₹0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Today's Orders</div>
+        <div id="kOrders" class="kpi-val">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Running / Kitchen</div>
+        <div id="kRunning" class="kpi-val" style="color:#60A5FA;">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Pending Approval</div>
+        <div id="kPending" class="kpi-val" style="color:#FBBF24;">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Payment Breakdown (Today)</div>
+      <div id="paymentRows"><div class="sub" style="margin:0;">No paid bills yet today.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Occupied Tables</div>
+      <div id="tableRows"><div class="sub" style="margin:0;">All tables currently free.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Top Selling Items Today</div>
+      <div id="topRows"><div class="sub" style="margin:0;">No items sold yet today.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Recent Orders</div>
+      <div id="orderRows"><div class="sub" style="margin:0;">No orders yet today.</div></div>
+    </div>
+
+    <div style="text-align:center;color:var(--muted);font-size:11px;padding:8px 0 20px;">
+      Tip: Tap browser menu &rarr; <strong>Add to Home Screen</strong> to use like a native app.
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const storeId = params.get('store') || 'default';
+    const tokenKey = 'foodnex_mobile_token_' + storeId;
+    let sessionToken = localStorage.getItem(tokenKey) || '';
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showLock(msg) {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      $('dashScreen').classList.add('hidden');
+      $('lockScreen').classList.remove('hidden');
+      if (msg) {
+        $('loginErr').textContent = msg;
+        $('loginErr').classList.remove('hidden');
+      }
+    }
+
+    function renderSummary(s) {
+      if (!s) return;
+      const cur = s.currency_symbol || '₹';
+      $('storeName').textContent = s.store_name || 'FoodNex Store';
+      $('updatedAt').textContent = s.updated_at ? 'Updated: ' + new Date(s.updated_at).toLocaleTimeString() : 'Live';
+      $('kSales').textContent = cur + Number(s.today_sales || 0).toFixed(0);
+      $('kOrders').textContent = String(s.today_orders || 0);
+      $('kRunning').textContent = String(s.running_orders || 0);
+      $('kPending').textContent = String(s.pending_orders || 0);
+
+      const pay = Array.isArray(s.payment_breakdown) ? s.payment_breakdown : [];
+      $('paymentRows').innerHTML = pay.length
+        ? pay.map(p => '<div class="row"><span style="text-transform:uppercase;font-weight:600;">' + p.method + '</span><strong>' + cur + Number(p.amount || 0).toFixed(0) + '</strong></div>').join('')
+        : '<div class="sub" style="margin:0;">No paid bills yet today.</div>';
+
+      const tbls = Array.isArray(s.occupied_tables) ? s.occupied_tables : [];
+      $('tableRows').innerHTML = tbls.length
+        ? tbls.map(t => '<div class="row"><div><strong>' + t.table_number + '</strong> <span style="color:var(--muted);font-size:12px;">· ' + t.order_number + '</span></div><strong>' + cur + Number(t.total || 0).toFixed(0) + '</strong></div>').join('')
+        : '<div class="sub" style="margin:0;">All tables currently free.</div>';
+
+      const tops = Array.isArray(s.top_items) ? s.top_items : [];
+      $('topRows').innerHTML = tops.length
+        ? tops.map(i => '<div class="row"><span>' + i.name + ' <span style="color:var(--muted);">×' + i.qty + '</span></span><strong>' + cur + Number(i.revenue || 0).toFixed(0) + '</strong></div>').join('')
+        : '<div class="sub" style="margin:0;">No items sold yet today.</div>';
+
+      const ords = Array.isArray(s.recent_orders) ? s.recent_orders : [];
+      $('orderRows').innerHTML = ords.length
+        ? ords.map(o => {
+            const cls = o.status === 'completed' ? 'p-completed' : o.status === 'cancelled' ? 'p-cancelled' : 'p-pending';
+            return '<div class="row"><div><strong>' + o.order_number + '</strong>' + (o.table_number ? ' <span style="color:var(--muted);font-size:12px;">(' + o.table_number + ')</span>' : '') + ' <span class="pill ' + cls + '">' + o.status + '</span></div><strong>' + cur + Number(o.total || 0).toFixed(0) + '</strong></div>';
+          }).join('')
+        : '<div class="sub" style="margin:0;">No orders yet today.</div>';
+    }
+
+    async function fetchSummary() {
+      if (!sessionToken) return;
+      try {
+        const res = await fetch('/api/public/mobile-owner/summary?store=' + encodeURIComponent(storeId), {
+          headers: { 'x-mobile-token': sessionToken },
+          cache: 'no-store',
+        });
+        if (res.status === 401 || res.status === 403) {
+          localStorage.removeItem(tokenKey);
+          sessionToken = '';
+          showLock('Session expired or password changed.');
+          return;
+        }
+        const data = await res.json();
+        if (data && data.summary) renderSummary(data.summary);
+      } catch {
+        // retry on next tick
+      }
+    }
+
+    function openDashboard(summary) {
+      $('lockScreen').classList.add('hidden');
+      $('dashScreen').classList.remove('hidden');
+      $('loginErr').classList.add('hidden');
+      if (summary) renderSummary(summary);
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(fetchSummary, 10000);
+    }
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('loginBtn').disabled = true;
+      $('loginErr').classList.add('hidden');
+      try {
+        const res = await fetch('/api/public/mobile-owner/login?store=' + encodeURIComponent(storeId), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: $('pwInput').value }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          $('loginErr').textContent = data.error || 'Invalid password';
+          $('loginErr').classList.remove('hidden');
+          return;
+        }
+        sessionToken = data.token;
+        localStorage.setItem(tokenKey, sessionToken);
+        $('pwInput').value = '';
+        openDashboard(data.summary);
+      } catch {
+        $('loginErr').textContent = 'Connection failed. Try again.';
+        $('loginErr').classList.remove('hidden');
+      } finally {
+        $('loginBtn').disabled = false;
+      }
+    });
+
+    $('lockBtn').addEventListener('click', () => {
+      localStorage.removeItem(tokenKey);
+      sessionToken = '';
+      showLock('');
+    });
+
+    if (sessionToken) {
+      fetchSummary().then(() => { if (sessionToken) openDashboard(null); });
+    }
+  </script>
+</body>
+</html>
