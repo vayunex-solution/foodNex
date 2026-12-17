@@ -14,6 +14,7 @@ import {
   Clock,
   UtensilsCrossed,
   X,
+  BellRing,
 } from 'lucide-react';
 
 interface QrVariant {
@@ -228,6 +229,11 @@ function QrOrderContent() {
   }, []);
   const [orderNotes, setOrderNotes] = useState('');
   const [tablePin, setTablePin] = useState('');
+  const [callWaiterOpen, setCallWaiterOpen] = useState(false);
+  const [waiterReason, setWaiterReason] = useState('Need Waiter / Assistance');
+  const [callingWaiter, setCallingWaiter] = useState(false);
+  const [waiterCallMsg, setWaiterCallMsg] = useState<string | null>(null);
+  const [waiterCallErr, setWaiterCallErr] = useState<string | null>(null);
   const [qrDeviceId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     try {
@@ -781,7 +787,17 @@ function QrOrderContent() {
                 <span className="text-xs text-blue-100">Powered by FoodNex</span>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setWaiterCallErr(null);
+                  setCallWaiterOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-400/95 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-amber-300 transition-colors"
+              >
+                <BellRing size={13} /> Call Waiter
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1704,6 +1720,119 @@ function QrOrderContent() {
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {callWaiterOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4 backdrop-blur-[1px]">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                  <BellRing size={20} />
+                </span>
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    Call Waiter · {menu.table.location_type === 'room' ? 'Room' : 'Table'}{' '}
+                    {menu.table.number}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tap a quick option below and staff will be right with you.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCallWaiterOpen(false)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                'Need Waiter / Assistance',
+                'Water / Cutlery',
+                'Need Bill / Check',
+                'Clean Table',
+              ].map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setWaiterReason(opt)}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-bold text-left transition-all ${
+                    waiterReason === opt
+                      ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <input
+                type="text"
+                value={waiterReason}
+                onChange={(e) => setWaiterReason(e.target.value)}
+                placeholder="Or type custom request (e.g. Extra tissues, Ketchup...)"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
+              />
+            </div>
+
+            {waiterCallErr && (
+              <div className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {waiterCallErr}
+              </div>
+            )}
+            {waiterCallMsg && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs font-bold text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                <span>{waiterCallMsg}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={callingWaiter || !token}
+              onClick={async () => {
+                setCallingWaiter(true);
+                setWaiterCallErr(null);
+                setWaiterCallMsg(null);
+                try {
+                  const res = await fetch(
+                    `/api/public/qr-order/${encodeURIComponent(token)}/call-waiter${storeQuery}`,
+                    {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        reason: waiterReason.trim() || 'Need assistance',
+                        guest_name: (guestName || guestProfile?.name || '').trim() || 'Table Guest',
+                        device_id: qrDeviceId || undefined,
+                      }),
+                    },
+                  );
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setWaiterCallErr(data?.error || 'Could not notify waiter');
+                    return;
+                  }
+                  setWaiterCallMsg(
+                    `Waiter notified for ${menu.table.location_type === 'room' ? 'Room' : 'Table'} ${menu.table.number}!`,
+                  );
+                } catch {
+                  setWaiterCallErr('Network error. Please try again.');
+                } finally {
+                  setCallingWaiter(false);
+                }
+              }}
+              className="w-full rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-60 transition-colors"
+            >
+              {callingWaiter ? 'Notifying Staff...' : 'Ring Waiter Now 🔔'}
+            </button>
           </div>
         </div>
       )}

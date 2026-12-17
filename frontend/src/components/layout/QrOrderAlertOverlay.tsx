@@ -18,6 +18,16 @@ interface IncomingQrAlert {
   total: number;
 }
 
+interface IncomingWaiterCall {
+  id: string;
+  table_id: string;
+  table_number: string;
+  location_type?: 'table' | 'room';
+  reason: string;
+  guest_name: string;
+  created_at: string;
+}
+
 interface OverdueOrder {
   id: string;
   order_number: string;
@@ -98,9 +108,12 @@ export default function QrOrderAlertOverlay() {
   const [alerts, setAlerts] = useState<IncomingQrAlert[]>([]);
   const [prepMinutesByOrder, setPrepMinutesByOrder] = useState<Record<string, number>>({});
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [waiterCalls, setWaiterCalls] = useState<IncomingWaiterCall[]>([]);
+  const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const [overdueOrders, setOverdueOrders] = useState<OverdueOrder[]>([]);
 
   const seenQrOrderIdsRef = useRef<Set<string>>(new Set());
+  const seenWaiterCallIdsRef = useRef<Set<string>>(new Set());
   const announcedOverdueIdsRef = useRef<Set<string>>(new Set());
   const mutedRef = useRef(muted);
 
@@ -128,6 +141,17 @@ export default function QrOrderAlertOverlay() {
     }, 6_000);
     return () => window.clearInterval(repeatTimer);
   }, [alerts, muted]);
+
+  const triggerWaiterCall = useCallback((call: IncomingWaiterCall) => {
+    setWaiterCalls((prev) => [call, ...prev.filter((c) => c.id !== call.id)]);
+    if (seenWaiterCallIdsRef.current.has(call.id)) return;
+    seenWaiterCallIdsRef.current.add(call.id);
+    if (!mutedRef.current) {
+      playOrderChime();
+      const loc = formatLocationLabel(call.table_number, call.location_type, null, 'table');
+      speakAnnouncement(`Waiter requested at ${loc}. ${call.reason || ''}`);
+    }
+  }, []);
 
   const triggerAlert = useCallback((incoming: IncomingQrAlert) => {
     if (seenQrOrderIdsRef.current.has(incoming.order_id)) return;
@@ -238,10 +262,22 @@ export default function QrOrderAlertOverlay() {
       }
 
       setOverdueOrders(nextOverdue);
+
+      // Also poll pending QR waiter calls as a fallback to WebSocket
+      const wcRes = await api.get('/public/qr-order/waiter-calls').catch(() => null);
+      const pendingCalls = Array.isArray(wcRes?.data?.calls)
+        ? (wcRes.data.calls as IncomingWaiterCall[])
+        : [];
+      for (const c of pendingCalls) {
+        triggerWaiterCall(c);
+      }
+      setWaiterCalls((prev) =>
+        prev.filter((p) => pendingCalls.some((c) => c.id === p.id)),
+      );
     } catch {
       // Ignore transient poll errors
     }
-  }, [token, triggerAlert]);
+  }, [token, triggerAlert, triggerWaiterCall]);
 
   useEffect(() => {
     if (!token) return;
@@ -289,6 +325,9 @@ export default function QrOrderAlertOverlay() {
                 item_count: Number(msg.item_count || 1),
                 total: Number(msg.total || 0),
               });
+            } else if (msg.type === 'qr_waiter_call') {
+              const wc = msg as unknown as IncomingWaiterCall;
+              if (wc.id) triggerWaiterCall(wc);
             }
           } catch {
             // Ignore non-JSON frames
@@ -310,7 +349,7 @@ export default function QrOrderAlertOverlay() {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [token, triggerAlert]);
+  }, [token, triggerAlert, triggerWaiterCall]);
 
   const handleAcceptPrep = async (orderId: string) => {
     const mins = Math.max(1, Math.min(180, Number(prepMinutesByOrder[orderId] || 15)));
@@ -344,7 +383,20 @@ export default function QrOrderAlertOverlay() {
     }
   };
 
-  if (alerts.length === 0 && overdueOrders.length === 0) return null;
+  const handleResolveWaiterCall = async (callId: string) => {
+    setResolvingCallId(callId);
+    try {
+      await api.post(`/public/qr-order/waiter-calls/${encodeURIComponent(callId)}/resolve`);
+      setWaiterCalls((prev) => prev.filter((c) => c.id !== callId));
+      toast.success('Waiter call marked attended');
+    } catch {
+      toast.error('Failed to resolve waiter call');
+    } finally {
+      setResolvingCallId(null);
+    }
+  };
+
+  if (alerts.length === 0 && waiterCalls.length === 0 && overdueOrders.length === 0) return null;
 
   return (
     <>
@@ -376,9 +428,50 @@ export default function QrOrderAlertOverlay() {
         </div>
       )}
 
-      {/* Incoming Phone QR Order Alerts at bottom-right */}
-      {alerts.length > 0 && (
+      {/* Incoming Phone QR Order & Waiter Call Alerts at bottom-right */}
+      {(alerts.length > 0 || waiterCalls.length > 0) && (
         <div className="fixed bottom-10 right-4 z-50 flex flex-col gap-3 w-88 max-w-[calc(100vw-2rem)]">
+          {waiterCalls.slice(0, 3).map((wc) => (
+            <div
+              key={wc.id}
+              className="rounded-2xl border-2 border-amber-500 bg-card p-4 shadow-2xl space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex size-8 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 animate-bounce">
+                    <BellRing className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-foreground">
+                      {formatLocationLabel(wc.table_number, wc.location_type, null, 'Table')} · Call
+                      Waiter!
+                    </p>
+                    <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                      {wc.reason || 'Need assistance'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleResolveWaiterCall(wc.id)}
+                  className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                  aria-label="Dismiss waiter call"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={resolvingCallId === wc.id}
+                onClick={() => void handleResolveWaiterCall(wc.id)}
+                className="w-full bg-amber-500 text-slate-950 font-bold hover:bg-amber-400"
+              >
+                <Check className="size-4 me-1" />
+                {resolvingCallId === wc.id ? 'Updating...' : 'Attended / Dismiss'}
+              </Button>
+            </div>
+          ))}
           {alerts.slice(0, 3).map((alert) => {
             const mins = prepMinutesByOrder[alert.order_id] ?? 15;
             return (

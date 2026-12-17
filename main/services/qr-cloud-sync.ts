@@ -689,6 +689,59 @@ export async function syncQrCloudOnce(): Promise<{
           }).catch(() => {});
         }
       }
+
+      // 1c. Pull pending Call Waiter requests from 4G/5G cloud QR
+      const callPullRes = await fetch(
+        `${baseUrl}/api/qr-cloud/waiter-calls?store=${encodeURIComponent(storeId)}`,
+        { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
+      if (callPullRes.ok) {
+        const callData = (await callPullRes.json()) as {
+          calls?: Array<{
+            id: string;
+            qr_token: string;
+            reason?: string;
+            guest_name?: string;
+            device_id?: string;
+          }>;
+        };
+        const pendingCalls = Array.isArray(callData.calls) ? callData.calls : [];
+        const ackCallIds: string[] = [];
+        for (const wc of pendingCalls) {
+          if (!wc.qr_token) continue;
+          try {
+            const localRes = await fetch(
+              `http://127.0.0.1:${localPort}/api/public/qr-order/${encodeURIComponent(wc.qr_token)}/call-waiter`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-qr-cloud-sync': syncSecret || 'local-relay',
+                },
+                body: JSON.stringify({
+                  reason: wc.reason,
+                  guest_name: wc.guest_name,
+                  device_id: wc.device_id,
+                }),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+              },
+            );
+            if (localRes.ok || localRes.status === 400 || localRes.status === 403) {
+              ackCallIds.push(wc.id);
+            }
+          } catch {
+            // Retry next cycle
+          }
+        }
+        if (ackCallIds.length > 0) {
+          await fetch(`${baseUrl}/api/qr-cloud/waiter-calls/ack`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ store_id: storeId, call_ids: ackCallIds }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          }).catch(() => {});
+        }
+      }
     } catch {
       // Offline or relay unreachable — keep local POS running without error
     }

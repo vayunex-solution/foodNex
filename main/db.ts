@@ -10666,6 +10666,26 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       insertSettingIfMissing('mobile_owner_salt', '');
     },
   },
+  {
+    version: 138,
+    name: 'add_qr_waiter_calls_table',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS qr_waiter_calls (
+          id TEXT PRIMARY KEY,
+          table_id TEXT NOT NULL,
+          table_number TEXT NOT NULL,
+          location_type TEXT DEFAULT 'table',
+          reason TEXT DEFAULT 'Need assistance',
+          guest_name TEXT DEFAULT 'Table Guest',
+          device_id TEXT DEFAULT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          resolved_at TEXT DEFAULT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

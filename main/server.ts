@@ -91,7 +91,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
     reqPath !== '/api/public/qr-order/mobile-qr' &&
     reqPath !== '/api/public/qr-order/sync-cloud' &&
     reqPath !== '/api/public/qr-order/block-device' &&
-    reqPath !== '/api/public/qr-order/unblock-device'
+    reqPath !== '/api/public/qr-order/unblock-device' &&
+    !reqPath.startsWith('/api/public/qr-order/waiter-calls')
   ) {
     next();
     return;

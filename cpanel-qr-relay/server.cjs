@@ -114,6 +114,26 @@ app.post('/api/qr-cloud/orders/ack', (req, res) => {
   res.json({ ok: true, remaining: remaining.length });
 });
 
+app.get('/api/qr-cloud/waiter-calls', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const storeId = safeStoreId(req.query.store);
+  const callsPath = path.join(storeDir(storeId), 'pending-waiter-calls.json');
+  const calls = readJson(callsPath, []);
+  res.json({ ok: true, store_id: storeId, calls });
+});
+
+app.post('/api/qr-cloud/waiter-calls/ack', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const { store_id, call_ids } = req.body || {};
+  const storeId = safeStoreId(store_id);
+  const callsPath = path.join(storeDir(storeId), 'pending-waiter-calls.json');
+  const existing = readJson(callsPath, []);
+  const ackSet = new Set(Array.isArray(call_ids) ? call_ids.map(String) : []);
+  const remaining = existing.filter((c) => !ackSet.has(String(c.id)));
+  writeJson(callsPath, remaining);
+  res.json({ ok: true, remaining: remaining.length });
+});
+
 app.get('/api/qr-cloud/guests', (req, res) => {
   if (!verifySyncSecret(req, res)) return;
   const storeId = safeStoreId(req.query.store);
@@ -131,6 +151,26 @@ app.post('/api/qr-cloud/guests/ack', (req, res) => {
   const ackSet = new Set(Array.isArray(guest_ids) ? guest_ids.map(String) : []);
   const remaining = existing.filter((g) => !ackSet.has(String(g.id)));
   writeJson(guestsPath, remaining);
+  res.json({ ok: true, remaining: remaining.length });
+});
+
+app.get('/api/qr-cloud/waiter-calls', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const storeId = safeStoreId(req.query.store);
+  const callsPath = path.join(storeDir(storeId), 'pending-waiter-calls.json');
+  const calls = readJson(callsPath, []);
+  res.json({ ok: true, store_id: storeId, calls });
+});
+
+app.post('/api/qr-cloud/waiter-calls/ack', (req, res) => {
+  if (!verifySyncSecret(req, res)) return;
+  const { store_id, call_ids } = req.body || {};
+  const storeId = safeStoreId(store_id);
+  const callsPath = path.join(storeDir(storeId), 'pending-waiter-calls.json');
+  const existing = readJson(callsPath, []);
+  const ackSet = new Set(Array.isArray(call_ids) ? call_ids.map(String) : []);
+  const remaining = existing.filter((c) => !ackSet.has(String(c.id)));
+  writeJson(callsPath, remaining);
   res.json({ ok: true, remaining: remaining.length });
 });
 
@@ -436,6 +476,58 @@ app.post('/api/public/qr-order/:token/guest', (req, res) => {
   });
 
   res.json({ ok: true, guest: guestRecord, order_history: orderHistory });
+});
+
+app.post('/api/public/qr-order/:token/call-waiter', (req, res) => {
+  const storeId = safeStoreId(req.query.store);
+  const dir = storeDir(storeId);
+  const snapshot = readJson(path.join(dir, 'snapshot.json'), null);
+  const table = findTableByToken(snapshot, req.params.token);
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code.' });
+  }
+  const body = req.body || {};
+  const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+  const blockedList = Array.isArray(snapshot.store?.blocked_devices)
+    ? snapshot.store.blocked_devices
+    : [];
+  if (deviceId && blockedList.includes(deviceId)) {
+    return res.status(403).json({
+      error: 'This device has been blocked from placing QR requests by the restaurant.',
+    });
+  }
+  const reason =
+    typeof body.reason === 'string' && body.reason.trim()
+      ? body.reason.trim().slice(0, 120)
+      : 'Need assistance';
+  const guestName =
+    typeof body.guest_name === 'string' && body.guest_name.trim()
+      ? body.guest_name.trim().slice(0, 60)
+      : 'Table Guest';
+
+  const callsPath = path.join(dir, 'pending-waiter-calls.json');
+  const pendingCalls = readJson(callsPath, []);
+  const nowMs = Date.now();
+  const recent = pendingCalls.find(
+    (c) => String(c.table_id) === String(table.id) && nowMs - new Date(c.created_at).getTime() < 60000,
+  );
+  if (recent) {
+    return res.json({ ok: true, call: recent, deduplicated: true });
+  }
+  const callRecord = {
+    id: `wc-${crypto.randomUUID()}`,
+    qr_token: String(req.params.token),
+    table_id: table.id,
+    table_number: table.number,
+    location_type: table.location_type === 'room' ? 'room' : 'table',
+    reason,
+    guest_name: guestName,
+    device_id: deviceId || undefined,
+    created_at: new Date().toISOString(),
+  };
+  pendingCalls.push(callRecord);
+  writeJson(callsPath, pendingCalls);
+  res.status(201).json({ ok: true, call: callRecord });
 });
 
 function safeEqualStr(aVal, bVal) {

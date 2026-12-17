@@ -27,7 +27,7 @@ import { buildAppliedCharges, serializeAppliedCharges } from '../services/charge
 import { resolveOrderItemVariant, variantUnitPrice } from '../services/product-variants';
 import { applyRecipeSnapshot, buildRecipeSnapshot, extractOrderItemCostFromSnapshot } from '../services/recipes';
 import { adjustProductStock, resolveInventoryDeduction } from '../services/inventory';
-import { notifyKdsUpdate, notifyOrderUpdated, notifyQrOrderReceived } from '../services/kds';
+import { notifyKdsUpdate, notifyOrderUpdated, notifyQrOrderReceived, notifyWaiterCall } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
 import { buildUpiUri } from '../../shared/upi';
 import { getUpiSettings } from '../services/active-upi';
@@ -386,6 +386,105 @@ router.get(
     res.json({ mobileUrl, isCloudUrl, storeId, qrDataUrl });
   }),
 );
+
+router.get(
+  '/waiter-calls',
+  requireAuth,
+  (_req: Request, res: Response) => {
+    const calls = getDatabase()
+      .prepare(
+        `SELECT id, table_id, table_number, location_type, reason, guest_name, created_at
+         FROM qr_waiter_calls
+         WHERE status = 'pending'
+         ORDER BY created_at DESC
+         LIMIT 20`,
+      )
+      .all();
+    res.json({ calls });
+  },
+);
+
+router.post(
+  '/waiter-calls/:id/resolve',
+  requireAuth,
+  (req: Request, res: Response) => {
+    getDatabase()
+      .prepare(
+        "UPDATE qr_waiter_calls SET status = 'resolved', resolved_at = ? WHERE id = ?",
+      )
+      .run(now(), req.params.id);
+    res.json({ ok: true });
+  },
+);
+
+router.post('/:token/call-waiter', qrWriteLimit, (req: Request, res: Response) => {
+  if (!isQrOrderingEnabled()) {
+    return res.status(403).json({ error: 'QR table self-ordering is currently disabled' });
+  }
+  const table = findTableByToken(String(req.params.token || ''));
+  if (!table) {
+    return res.status(404).json({ error: 'Invalid or expired table QR code' });
+  }
+  const body = req.body || {};
+  const deviceId = typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 128) : '';
+  if (deviceId && isQrDeviceBlocked(deviceId)) {
+    return res.status(403).json({
+      error: 'This device has been blocked from placing QR requests by the restaurant.',
+    });
+  }
+  const reason =
+    typeof body.reason === 'string' && body.reason.trim()
+      ? body.reason.trim().slice(0, 120)
+      : 'Need assistance';
+  const guestName =
+    typeof body.guest_name === 'string' && body.guest_name.trim()
+      ? body.guest_name.trim().slice(0, 60)
+      : 'Table Guest';
+
+  const db = getDatabase();
+  // Prevent duplicate spam within 60 seconds for the same table
+  const recent = db
+    .prepare(
+      `SELECT id, table_id, table_number, location_type, reason, guest_name, created_at
+       FROM qr_waiter_calls
+       WHERE table_id = ? AND status = 'pending' AND created_at >= datetime('now', '-60 seconds')
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(table.id) as
+    | {
+        id: string;
+        table_id: string;
+        table_number: string;
+        location_type: 'table' | 'room';
+        reason: string;
+        guest_name: string;
+        created_at: string;
+      }
+    | undefined;
+  if (recent) {
+    return res.json({ ok: true, call: recent, deduplicated: true });
+  }
+
+  const callId = `wc-${crypto.randomUUID()}`;
+  const createdAt = now();
+  const locType = table.location_type === 'room' ? 'room' : 'table';
+  db.prepare(
+    `INSERT INTO qr_waiter_calls (id, table_id, table_number, location_type, reason, guest_name, device_id, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+  ).run(callId, table.id, table.number, locType, reason, guestName, deviceId || null, createdAt);
+
+  const callPayload = {
+    id: callId,
+    table_id: table.id,
+    table_number: table.number,
+    location_type: locType as 'table' | 'room',
+    reason,
+    guest_name: guestName,
+    created_at: createdAt,
+  };
+  notifyWaiterCall(callPayload);
+  res.status(201).json({ ok: true, call: callPayload });
+});
 
 router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Response) => {
   if (!isQrOrderingEnabled()) {

@@ -1035,3 +1035,29 @@ export function notifyQrOrderReceived(payload: {
     }
   });
 }
+
+export function notifyWaiterCall(payload: {
+  id: string;
+  table_id: string;
+  table_number: string;
+  location_type?: 'table' | 'room';
+  reason: string;
+  guest_name: string;
+  created_at: string;
+}): void {
+  if (isDatabaseMaintenanceActive()) return;
+  const serialized = JSON.stringify({
+    type: 'qr_waiter_call',
+    ...payload,
+    timestamp: Date.now(),
+  });
+  clients.forEach((client) => {
+    if (client.ws.readyState !== WebSocket.OPEN) return;
+    if (!client.userId || !isKdsClientAuthorized(client)) return;
+    try {
+      client.ws.send(serialized);
+    } catch {
+      // Ignore transient socket send failures
+    }
+  });
+}
