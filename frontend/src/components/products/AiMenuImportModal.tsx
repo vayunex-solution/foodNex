@@ -195,6 +195,7 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
   const [updateExisting, setUpdateExisting] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [fillingImages, setFillingImages] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const parsed = useMemo(() => parseMenuJson(jsonText), [jsonText]);
@@ -256,6 +257,24 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
     }
   };
 
+  const handleAutoFillImages = async () => {
+    setFillingImages(true);
+    try {
+      const res = await api.post('/products/auto-fill-images');
+      const count = Number((res.data as { updated?: number })?.updated ?? 0);
+      toast.success(
+        count > 0
+          ? `Added AI dish images to ${count} menu item(s)! They will also sync to QR Menu.`
+          : 'All menu items already have images.',
+      );
+      onImported();
+    } catch {
+      toast.error('Could not auto-fill dish images');
+    } finally {
+      setFillingImages(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -290,18 +309,29 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
             </a>
           </div>
 
-          <div className="flex items-center justify-between border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
             <span className="text-xs text-muted-foreground">
-              Support / Admin Bulk Menu File Import
+              Auto-fill AI image links for existing menu &amp; QR Menu, or open Support Import
             </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowSupportImport((v) => !v)}
-            >
-              {showSupportImport ? 'Hide Support Import' : 'Open Support Import'}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={fillingImages}
+                onClick={handleAutoFillImages}
+              >
+                {fillingImages ? 'Filling Images...' : 'Auto-Fill AI Dish Images'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowSupportImport((v) => !v)}
+              >
+                {showSupportImport ? 'Hide Support Import' : 'Open Support Import'}
+              </Button>
+            </div>
           </div>
 
           {showSupportImport && (

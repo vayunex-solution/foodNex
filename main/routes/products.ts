@@ -2523,4 +2523,67 @@ router.post(
   },
 );
 
+const CURATED_DISH_IMAGE_RULES: Array<[RegExp, string]> = [
+  [/paneer|tikka|kadai|shahi|butter masala|palak/i, 'https://images.unsplash.com/photo-1631452180519-c014fe946bc8?auto=format&fit=crop&w=320&q=80'],
+  [/biryani|pulao|fried rice|rice/i, 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=320&q=80'],
+  [/chicken|tandoori|afghani|kebab|wings/i, 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=320&q=80'],
+  [/pizza|margherita|pepperoni|farmhouse/i, 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=320&q=80'],
+  [/burger|slider/i, 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=320&q=80'],
+  [/momo|dumpling|dimsum/i, 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=320&q=80'],
+  [/noodle|chowmein|hakka|ramen/i, 'https://images.unsplash.com/photo-1585032226651-759b368d7246?auto=format&fit=crop&w=320&q=80'],
+  [/pasta|penne|alfredo|arrabbiata|spaghetti/i, 'https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=320&q=80'],
+  [/sandwich|toast|sub|panini/i, 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=320&q=80'],
+  [/fries|peri peri|nuggets|wedges/i, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=320&q=80'],
+  [/coffee|espresso|latte|cappuccino|americano|mocha/i, 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=320&q=80'],
+  [/chai|tea|masala tea|kulhad/i, 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?auto=format&fit=crop&w=320&q=80'],
+  [/shake|smoothie|cold coffee|frappe|oreo/i, 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=320&q=80'],
+  [/mojito|cooler|lemonade|soda|mocktail|juice/i, 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=320&q=80'],
+  [/naan|roti|paratha|kulcha|bread/i, 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=320&q=80'],
+  [/dal|makhani|tadka|rajma|chole/i, 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=320&q=80'],
+  [/dosa|idli|uttapam|sambar|vada/i, 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=320&q=80'],
+  [/cake|brownie|pastry|gulab jamun|dessert|ice cream/i, 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=320&q=80'],
+  [/roll|wrap|frankie|kathi|shawarma/i, 'https://images.unsplash.com/photo-1626700051175-6818013e1d4f?auto=format&fit=crop&w=320&q=80'],
+  [/soup|manchow|tomato/i, 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=320&q=80'],
+];
+
+function resolveDishImageUrl(name: string): string {
+  const clean = name.trim();
+  for (const [pattern, url] of CURATED_DISH_IMAGE_RULES) {
+    if (pattern.test(clean)) return url;
+  }
+  const prompt = `${clean} gourmet restaurant dish food photography studio lighting`;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=320&height=320&nologo=true`;
+}
+
+router.post(
+  '/auto-fill-images',
+  requirePermission('catalog.manage'),
+  (_req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const rows = db
+        .prepare(
+          "SELECT id, name FROM products WHERE deleted_at IS NULL AND (image_url IS NULL OR TRIM(image_url) = '')",
+        )
+        .all() as Array<{ id: string; name: string }>;
+      const timestamp = now();
+      const updateStmt = db.prepare('UPDATE products SET image_url = ?, updated_at = ? WHERE id = ?');
+      const runFill = db.transaction(() => {
+        let updated = 0;
+        for (const r of rows) {
+          updateStmt.run(resolveDishImageUrl(r.name), timestamp, r.id);
+          updated++;
+        }
+        return updated;
+      });
+      const updated = runFill();
+      res.json({ ok: true, updated });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Auto-fill images error:', error);
+      res.status(500).json({ error: 'Failed to auto-fill product images' });
+    }
+  },
+);
+
 export const productRoutes = router;
