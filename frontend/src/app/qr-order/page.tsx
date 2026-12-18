@@ -16,6 +16,7 @@ import {
   X,
   BellRing,
 } from 'lucide-react';
+import { getDishImageUrl } from '@/lib/dish-image';
 
 interface QrVariant {
   id: string;
@@ -650,20 +651,20 @@ function QrOrderContent() {
       />
 
       <header className="relative z-10 bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0284C7] px-4 pt-4 pb-5 text-white rounded-b-2xl shadow-md">
-        <div className="mx-auto max-w-3xl space-y-2.5">
-          <div className="flex items-start justify-between gap-3">
+        <div className="mx-auto max-w-3xl space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-1.5">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-none">
+                <h1 className="truncate text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">
                   {menu.store.business_name}
                 </h1>
-                <span className="rounded-full bg-white/20 border border-white/30 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                <span className="shrink-0 rounded-full bg-emerald-400/25 border border-emerald-200/40 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
                   Live
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                     menu.table.location_type === 'room'
                       ? 'bg-sky-100 text-sky-900'
                       : 'bg-amber-100 text-amber-900'
@@ -673,10 +674,10 @@ function QrOrderContent() {
                     ? `Room ${menu.table.number} · Room Service`
                     : `Table ${menu.table.number} · Dine-In`}
                 </span>
-                <span className="text-xs text-blue-100">Powered by FoodNex</span>
+                <span className="text-xs text-blue-100 whitespace-nowrap">Powered by FoodNex</span>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-start sm:justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -1091,13 +1092,15 @@ function QrOrderContent() {
                 </div>
 
                 <div className="shrink-0 flex flex-col items-center">
-                  {product.image_url && (
-                    <img
-                      src={product.image_url}
-                      alt={product.name}
-                      className="mb-2 h-20 w-20 rounded-xl border border-slate-200 object-cover"
-                    />
-                  )}
+                  <img
+                    src={getDishImageUrl(product.name, product.image_url)}
+                    alt={product.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="mb-2 h-20 w-20 rounded-xl border border-slate-200 object-cover shadow-xs"
+                  />
                   {outOfStock ? (
                     <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-400">
                       Out of stock

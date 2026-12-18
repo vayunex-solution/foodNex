@@ -134,7 +134,7 @@ export function Footer() {
       {/* FLOATING BOTTOM-RIGHT WHATSAPP + BOOK DEMO + BACK-TO-TOP */}
       <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
         <a
-          href="https://wa.me/918950026466?text=Hi%20Vayunex%20Team%2C%20I%20want%20a%20live%20demo%20%26%2010-Min%20Free%20Setup%20for%20FoodNex%20POS."
+          href="https://wa.me/918307271155?text=Hi%20Vayunex%20Team%2C%20I%20want%20a%20live%20demo%20%26%2010-Min%20Free%20Setup%20for%20FoodNex%20POS."
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg text-[13px] font-semibold transition-colors"

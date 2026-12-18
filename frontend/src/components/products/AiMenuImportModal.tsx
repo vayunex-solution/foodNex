@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { buildAiDishImageUrl } from '@/lib/dish-image';
 
 const CHATGPT_MENU_PROMPT = `Extract the complete restaurant/cafe menu from the attached PDF or menu images and return ONLY valid JSON (no markdown explanation, no extra text) in this exact format:
 
@@ -26,6 +27,7 @@ const CHATGPT_MENU_PROMPT = `Extract the complete restaurant/cafe menu from the 
           "price": 140,
           "description": "Short description if shown on menu, else empty string",
           "is_veg": true,
+          "image_url": "https://image.pollinations.ai/prompt/Item+Name+indian+food+dish?width=320&height=320&nologo=true",
           "variants": [
             { "name": "Half", "price": 90 },
             { "name": "Full", "price": 140 }
@@ -41,6 +43,7 @@ Rules:
 - If an item has only 1 price, set "price" and leave "variants": [].
 - If an item has multiple sizes/portions (Half/Full, Small/Medium/Large, Regular/Large), put all sizes in "variants" and set "price" to the lowest/default variant price.
 - Set "is_veg": true for veg, false for non-veg, or null if unclear.
+- Set "image_url" to a Pollinations AI food photography URL for each dish (replace spaces with +).
 - Output valid JSON only.`;
 
 interface ParsedVariant {
@@ -53,6 +56,7 @@ interface ParsedItem {
   price: number;
   description?: string;
   is_veg?: boolean | null;
+  image_url?: string;
   variants: ParsedVariant[];
 }
 
@@ -140,6 +144,10 @@ function parseMenuJson(raw: string): {
           price: basePrice,
           description: typeof itObj.description === 'string' ? itObj.description.trim() : undefined,
           is_veg: typeof itObj.is_veg === 'boolean' ? itObj.is_veg : null,
+          image_url:
+            typeof itObj.image_url === 'string' && itObj.image_url.trim().startsWith('http')
+              ? itObj.image_url.trim()
+              : buildAiDishImageUrl(itemName),
           variants,
         });
         totalItems++;
@@ -272,7 +280,7 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
               </p>
             </div>
             <a
-              href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20please%20help%20setup%20my%20restaurant%20menu."
+              href="https://wa.me/918307271155?text=Hi%20FoodNex%20Team%2C%20please%20help%20setup%20my%20restaurant%20menu."
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"

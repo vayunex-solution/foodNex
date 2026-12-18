@@ -62,7 +62,7 @@ export function Navbar() {
             </BookDemoButton>
 
             <a
-              href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+              href="https://wa.me/918307271155?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-[13px] font-semibold transition-colors"
@@ -109,7 +109,7 @@ export function Navbar() {
                 Book Demo
               </button>
               <a
-                href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+                href="https://wa.me/918307271155?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setMobileOpen(false)}

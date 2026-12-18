@@ -2350,11 +2350,11 @@ router.post(
             inventory_product_id, inventory_deduction_quantity,
             tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
             is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at
-          ) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, 'each', 0, ?, 3, NULL, NULL, 'none', 0, NULL, 'country_default', 0, 0, 0, 1, NULL, ?, NULL, '[]', ?, ?, ?)
+          ) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, 'each', 0, ?, 3, NULL, NULL, 'none', 0, NULL, 'country_default', 0, 0, 0, 1, ?, ?, NULL, '[]', ?, ?, ?)
         `);
         const updateProductStmt = db.prepare(`
           UPDATE products
-          SET price = ?, description = ?, dietary_tags = ?, is_active = 1, updated_at = ?
+          SET price = ?, description = ?, dietary_tags = ?, image_url = COALESCE(?, image_url), is_active = 1, updated_at = ?
           WHERE id = ?
         `);
         const insertVariantStmt = db.prepare(`
@@ -2440,6 +2440,11 @@ router.post(
                   ? JSON.stringify(['non_veg'])
                   : null;
             const requiresKitchen = rawItem.requires_kitchen === false ? 0 : 1;
+            const rawImageUrl =
+              typeof (rawItem as { image_url?: unknown }).image_url === 'string'
+                ? String((rawItem as { image_url?: string }).image_url).trim()
+                : '';
+            const imageUrl = /^https?:\/\//i.test(rawImageUrl) ? rawImageUrl.slice(0, 500) : null;
 
             const existingProd = findProductStmt.get(categoryId, itemName) as
               | { id: string }
@@ -2449,7 +2454,7 @@ router.post(
                 productsSkipped++;
                 continue;
               }
-              updateProductStmt.run(basePrice, itemDesc, dietaryTags, timestamp, existingProd.id);
+              updateProductStmt.run(basePrice, itemDesc, dietaryTags, imageUrl, timestamp, existingProd.id);
               if (normalizedVariants.length > 0) {
                 deactivateVariantsStmt.run(timestamp, existingProd.id);
                 normalizedVariants.forEach((v, idx) => {
@@ -2477,6 +2482,7 @@ router.post(
               itemDesc,
               basePrice,
               requiresKitchen,
+              imageUrl,
               itemOrder++,
               dietaryTags,
               timestamp,
