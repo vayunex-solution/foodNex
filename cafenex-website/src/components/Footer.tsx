@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUp, CalendarCheck } from 'lucide-react';
+import { ArrowUp, CalendarCheck, MessageCircle } from 'lucide-react';
 import { openFoodnexDemoModal } from '@/components/DemoBookingModal';
 
 export function Footer() {
@@ -131,8 +131,17 @@ export function Footer() {
         </div>
       </div>
 
-      {/* FLOATING BOTTOM-RIGHT BACK-TO-TOP + BOOK DEMO */}
+      {/* FLOATING BOTTOM-RIGHT WHATSAPP + BOOK DEMO + BACK-TO-TOP */}
       <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+        <a
+          href="https://wa.me/918950026466?text=Hi%20Vayunex%20Team%2C%20I%20want%20a%20live%20demo%20%26%2010-Min%20Free%20Setup%20for%20FoodNex%20POS."
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg text-[13px] font-semibold transition-colors"
+        >
+          <MessageCircle className="h-4 w-4" />
+          <span>WhatsApp</span>
+        </a>
         <button
           type="button"
           onClick={openFoodnexDemoModal}
