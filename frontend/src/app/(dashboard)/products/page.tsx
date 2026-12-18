@@ -29,6 +29,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AiMenuImportModal } from '@/components/products/AiMenuImportModal';
+import { getDishImageUrl } from '@/lib/dish-image';
 import type { Product, Category, AddonGroup, Addon } from '@/lib/types';
 import {
   buildVariantsPayload,
@@ -1323,16 +1324,19 @@ export default function ProductsPage() {
                                 {product.name.substring(0, 2).toUpperCase()}
                               </span>
                             </div>
-                            {product.has_image && (
-                              <img
-                                src={`${api.defaults.baseURL}/products/${product.id}/image?t=${product.updated_at ? parseDbTimestamp(product.updated_at).getTime() : 0}`}
-                                alt=""
-                                className="absolute inset-0 w-full h-full object-cover"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            )}
+                            <img
+                              src={
+                                product.has_image
+                                  ? `${api.defaults.baseURL}/products/${product.id}/image?t=${product.updated_at ? parseDbTimestamp(product.updated_at).getTime() : 0}`
+                                  : getDishImageUrl(product.name, product.image_url)
+                              }
+                              alt=""
+                              loading="lazy"
+                              className="absolute inset-0 w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
                           </div>
                           <div>
                             <p className="font-medium text-foreground">{product.name}</p>
