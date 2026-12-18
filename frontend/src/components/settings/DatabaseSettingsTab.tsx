@@ -57,7 +57,7 @@ export type GoogleDriveStatus = {
     | 'reauth_required';
   connected: boolean;
   account_email: string | null;
-  frequency: 'daily' | 'weekly';
+  frequency: 'twice_daily' | 'daily' | 'weekly';
   retention_count: number;
   destination_folder_id: string | null;
   destination_folder_name: string | null;
@@ -160,7 +160,7 @@ export interface DatabaseSettingsTabProps {
   onCreateGoogleDriveDestination?: () => void;
   onSelectGoogleDriveDestination?: (folderId: string) => void;
   onUpdateGoogleDrivePrefs: (prefs: {
-    frequency?: 'daily' | 'weekly';
+    frequency?: 'twice_daily' | 'daily' | 'weekly';
     retention_count?: number;
   }) => void;
   onBackupToGoogleDriveNow: () => void;
@@ -660,11 +660,12 @@ export function DatabaseSettingsTab({
                         disabled={savingGoogleDrivePrefs}
                         onChange={(e) =>
                           onUpdateGoogleDrivePrefs({
-                            frequency: e.target.value as 'daily' | 'weekly',
+                            frequency: e.target.value as 'twice_daily' | 'daily' | 'weekly',
                           })
                         }
                         className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-card focus:ring-2 focus:ring-brand outline-none disabled:opacity-50"
                       >
+                        <option value="twice_daily">Twice Daily (Every 12h + Shift Close)</option>
                         <option value="daily">{t('googleDriveFrequencyDaily')}</option>
                         <option value="weekly">{t('googleDriveFrequencyWeekly')}</option>
                       </select>

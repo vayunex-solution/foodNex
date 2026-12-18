@@ -1147,7 +1147,7 @@ export default function ProductsPage() {
         {activeTab === 'products' && (
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => setShowAiImportModal(true)}>
-              <Sparkles size={16} className="me-1.5 text-brand" /> AI Menu Import (JSON)
+              <Sparkles size={16} className="me-1.5 text-brand" /> Quick Menu Import
             </Button>
             <Button onClick={openCreate}>
               <Plus size={16} className="me-1" /> {t('addProduct')}

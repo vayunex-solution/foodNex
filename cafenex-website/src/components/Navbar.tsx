@@ -61,13 +61,15 @@ export function Navbar() {
               Book Free Demo
             </BookDemoButton>
 
-            <Link
-              href="/download/"
+            <a
+              href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-[13px] font-semibold transition-colors"
             >
-              <Download className="h-4 w-4" />
-              <span>Download .EXE</span>
-            </Link>
+              <CalendarCheck className="h-4 w-4" />
+              <span>Book 10-Min Free Live Setup</span>
+            </a>
 
             <button
               type="button"
@@ -106,14 +108,16 @@ export function Navbar() {
                 <CalendarCheck className="h-4 w-4" />
                 Book Demo
               </button>
-              <Link
-                href="/download/"
+              <a
+                href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] py-2.5 text-xs font-bold text-white"
               >
-                <Download className="h-4 w-4" />
-                Download .EXE
-              </Link>
+                <CalendarCheck className="h-4 w-4" />
+                Free Live Setup
+              </a>
             </div>
           </div>
         )}

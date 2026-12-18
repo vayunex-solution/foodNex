@@ -21,7 +21,6 @@ import {
   Users,
   Download,
   Copy,
-  Send,
   Search,
   CheckCircle2,
   QrCode,
@@ -68,11 +67,6 @@ export default function MarketingPage() {
   const [segment, setSegment] = useState<SegmentFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [campaignText, setCampaignText] = useState(
-    'Hi {{name}}! Special offer for you today — show this message on your next visit for a surprise treat!',
-  );
-  const [sending, setSending] = useState(false);
 
   const loadAudience = useCallback(async () => {
     setLoading(true);
@@ -160,33 +154,6 @@ export default function MarketingPage() {
     toast.success(`Copied ${emails.length} emails for campaign`);
   };
 
-  const sendWhatsAppCampaign = async () => {
-    if (selectedIds.length === 0) {
-      toast.error('Select at least one WhatsApp opted-in contact');
-      return;
-    }
-    if (!campaignText.trim()) {
-      toast.error('Enter a campaign message');
-      return;
-    }
-    setSending(true);
-    try {
-      const { data } = await api.post('/marketing/whatsapp-send', {
-        customer_ids: selectedIds,
-        message: campaignText,
-      });
-      toast.success(`Sent: ${data?.sent ?? 0}, Failed/Skipped: ${data?.failed ?? 0}`);
-      setComposerOpen(false);
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Could not send campaign';
-      toast.error(msg);
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
     <div className="space-y-4 p-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -207,18 +174,13 @@ export default function MarketingPage() {
             <Mail className="size-4" /> Copy Emails
           </Button>
           <Button variant="outline" size="sm" onClick={exportCsv}>
-            <Download className="size-4" /> Export CSV
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              if (selectedIds.length === 0) selectAllOptedIn();
-              setComposerOpen((o) => !o);
-            }}
-          >
-            <Send className="size-4" /> WhatsApp Campaign
+            <Download className="size-4" /> Export CSV (Cloud API)
           </Button>
         </div>
+      </div>
+
+      <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+        <strong>Number Safety Active:</strong> Bulk promotional WhatsApp blasts are disabled on unofficial WhatsApp Web to prevent your business number from getting banned. Direct <strong>1-to-1 Bills</strong> and <strong>Day-End Owner Summary</strong> work normally; use <strong>Export CSV</strong> for Official WhatsApp Cloud API broadcasts.
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -259,41 +221,6 @@ export default function MarketingPage() {
           </CardHeader>
         </Card>
       </div>
-
-      {composerOpen && (
-        <Card className="border-primary/40">
-          <CardHeader>
-            <CardTitle className="text-base">Send WhatsApp Marketing Message</CardTitle>
-            <CardDescription>
-              Sending to <strong>{selectedIds.length}</strong> selected opted-in contact(s). Use{' '}
-              <code>{'{{name}}'}</code> to personalize.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <textarea
-              rows={3}
-              value={campaignText}
-              onChange={(e) => setCampaignText(e.target.value)}
-              placeholder="Write your WhatsApp offer or update..."
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button variant="outline" size="sm" onClick={selectAllOptedIn}>
-                Select All Opted-In ({summary.whatsapp_opted_in})
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
-                  Cancel
-                </Button>
-                <Button size="sm" onClick={() => void sendWhatsAppCampaign()} disabled={sending}>
-                  {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                  Send Now
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       <Card>
         <CardHeader className="space-y-3">

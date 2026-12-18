@@ -2369,7 +2369,12 @@ export default function SettingsPage() {
         secure_storage_available: res.data.secure_storage_available !== false,
         connected: !!res.data.connected,
         account_email: res.data.account_email || null,
-        frequency: res.data.frequency === 'weekly' ? 'weekly' : 'daily',
+        frequency:
+          res.data.frequency === 'weekly'
+            ? 'weekly'
+            : res.data.frequency === 'twice_daily'
+              ? 'twice_daily'
+              : 'daily',
         retention_count: Number(res.data.retention_count) || 7,
         destination_folder_id: res.data.destination_folder_id || null,
         destination_folder_name: res.data.destination_folder_name || null,
@@ -3744,7 +3749,7 @@ export default function SettingsPage() {
   };
 
   const updateGoogleDrivePrefs = async (patch: {
-    frequency?: 'daily' | 'weekly';
+    frequency?: 'twice_daily' | 'daily' | 'weekly';
     retention_count?: number;
   }) => {
     const previous = googleDriveStatus;

@@ -4,9 +4,9 @@ import {
   ChefHat,
   Coffee,
   Database,
-  Download,
   Flame,
   Hotel,
+  MessageSquare,
   Monitor,
   Printer,
   QrCode,
@@ -27,7 +27,7 @@ import { BookDemoButton, DemoBookingModal } from '@/components/DemoBookingModal'
 const FAQS = [
   {
     q: 'Does FoodNex continue billing when the internet disconnects?',
-    a: 'Yes. All bills, KOTs, menu items, and inventory are stored locally in SQLite on your Windows 10/11 PC. Counter billing and 58mm/80mm thermal printing work at full speed with zero internet.',
+    a: 'Yes. All bills, KOTs, menu items, and inventory are saved safely on your Windows 10/11 PC. Counter billing and 58mm/80mm thermal printing work at full speed with zero internet.',
   },
   {
     q: 'How does Hotel Room QR pricing differ from Dining Table QR?',
@@ -35,11 +35,11 @@ const FAQS = [
   },
   {
     q: 'Which thermal printers and hardware are supported?',
-    a: 'FoodNex runs on Windows 10 and Windows 11 (64-bit) PCs and supports standard 58mm and 80mm ESC/POS thermal printers over USB or LAN.',
+    a: 'FoodNex runs on Windows 10 and Windows 11 (64-bit) PCs and supports standard 58mm and 80mm thermal receipt & KOT printers over USB or LAN.',
   },
   {
     q: 'How fast can I import my existing restaurant menu?',
-    a: 'Copy FoodNex’s ChatGPT prompt, upload your menu PDF or photos, and paste the JSON output into FoodNex to bulk import categories, items, Veg/Non-Veg tags, and Half/Full variants in 1 click.',
+    a: 'Share your menu PDF or photos with our onboarding team on WhatsApp and we set up your full catalog—categories, Veg/Non-Veg tags, GST, and Half/Full variants—in 10 minutes.',
   },
   {
     q: 'Does Direct WhatsApp Billing open external browser tabs?',
@@ -86,19 +86,21 @@ export default function HomePage() {
                 </h1>
 
                 <p className="text-lg leading-7 text-slate-600 max-w-prose">
-                  Offline SQLite counter billing, 58mm/80mm ESC/POS thermal printing, per-bill
-                  Dynamic UPI QR, Table &amp; Hotel Room QR ordering, AI Menu JSON import, Kitchen
-                  KDS voice alerts, and Direct WhatsApp Bills.
+                  Bina Internet Billing at the counter, 58mm/80mm thermal printing, per-bill
+                  Dynamic UPI QR, Mobile Table &amp; Hotel Room QR ordering, 1-Click Menu Setup,
+                  Instant Kitchen Alert (KDS), and Direct WhatsApp Bills &amp; Day-End Owner Summary.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3.5 pt-1">
-                  <Link
-                    href="/download/"
+                  <a
+                    href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[15px] font-semibold shadow-md transition-colors"
                   >
-                    <Download className="h-5 w-5" />
-                    <span>Download Windows Setup (.exe)</span>
-                  </Link>
+                    <MessageSquare className="h-5 w-5" />
+                    <span>Book 10-Min Free Live Setup (WhatsApp)</span>
+                  </a>
 
                   <BookDemoButton className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-[15px] font-semibold transition-colors cursor-pointer">
                     <span>Book Free Demo</span>
@@ -140,7 +142,7 @@ export default function HomePage() {
                   <Database className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-[#111D4A]">Offline SQLite Engine</p>
+                  <p className="text-base font-semibold text-[#111D4A]">Bina Internet Billing</p>
                   <p className="text-[13px] text-slate-600">
                     Zero internet dependency at the billing counter
                   </p>
@@ -151,7 +153,7 @@ export default function HomePage() {
                   <Printer className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-[#111D4A]">58mm / 80mm ESC/POS</p>
+                  <p className="text-base font-semibold text-[#111D4A]">58mm / 80mm Thermal Print</p>
                   <p className="text-[13px] text-slate-600">
                     Instant USB &amp; LAN receipts + kitchen KOTs
                   </p>
@@ -225,7 +227,7 @@ export default function HomePage() {
                     <div>
                       <h3 className="text-xl font-bold text-white">Counter Voice Alert</h3>
                       <p className="text-[15px] text-slate-400 mt-1">
-                        Instant WebSocket chime &amp; voice announcement: “Room 101 · New Order!”
+                        Instant Kitchen Alert &amp; voice announcement: “Room 101 · New Order!”
                       </p>
                     </div>
                   </div>
@@ -293,7 +295,7 @@ export default function HomePage() {
                 <Flame className="h-6 w-6 text-[#2563EB]" />
                 <h3 className="text-xl font-bold text-[#111D4A]">QSR &amp; Fast Food</h3>
                 <p className="text-[15px] text-slate-600">
-                  Sub-second offline SQLite billing, token KOTs, and KDS prep timers (5m–30m).
+                  Sub-second Bina Internet Billing, token KOTs, and KDS prep timers (5m–30m).
                 </p>
               </article>
 
@@ -301,7 +303,7 @@ export default function HomePage() {
                 <ChefHat className="h-6 w-6 text-[#2563EB]" />
                 <h3 className="text-xl font-bold text-[#111D4A]">Cloud Kitchens</h3>
                 <p className="text-[15px] text-slate-600">
-                  AI JSON menu import, WebSocket KDS routing, recipe deduction, and Direct WhatsApp
+                  1-Click Menu Setup, Instant Kitchen Alert routing, recipe deduction, and Direct WhatsApp
                   bills.
                 </p>
               </article>
@@ -352,12 +354,9 @@ export default function HomePage() {
                     </li>
                   </ul>
                 </div>
-                <Link
-                  href="/download/"
-                  className="block w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-center text-sm font-semibold transition-colors"
-                >
-                  Download Free Trial
-                </Link>
+                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-center text-sm font-semibold transition-colors cursor-pointer">
+                  Start 7-Day Plan Trial
+                </BookDemoButton>
               </article>
 
               <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
@@ -365,18 +364,18 @@ export default function HomePage() {
                   <div>
                     <h3 className="text-xl font-bold text-[#111D4A]">Starter POS</h3>
                     <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
-                      ₹499 <span className="text-sm font-normal text-slate-600">/ month</span>
+                      ₹4,999 <span className="text-sm font-normal text-slate-600">/ year</span>
                     </p>
                   </div>
                   <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Offline SQLite Billing &amp; KOT
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Bina Internet Billing, GST &amp; KOT
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> KDS + Inventory + AI Menu
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> KDS + Inventory + 1-Click Menu Setup
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 POS Terminal
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
                     </li>
                   </ul>
                 </div>
@@ -394,22 +393,22 @@ export default function HomePage() {
                     </span>
                   </div>
                   <p className="text-3xl font-extrabold text-white">
-                    ₹999 <span className="text-sm font-normal text-blue-200">/ month</span>
+                    ₹8,999 <span className="text-sm font-normal text-blue-200">/ year</span>
                   </p>
                   <ul className="flex flex-col gap-2 pt-3 border-t border-[#23326B] text-sm text-white">
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Cloud Table QR + Google Login
+                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Mobile QR Ordering (No Login Needed)
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Direct WhatsApp Bills &amp; Inbox Lock
+                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Direct WhatsApp Bills &amp; Day-End Z-Report
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Marketing &amp; Guest CRM (2 PCs)
+                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
                     </li>
                   </ul>
                 </div>
                 <BookDemoButton className="w-full py-3 px-4 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors cursor-pointer">
-                  Book Demo &amp; Activate
+                  Book Live Setup
                 </BookDemoButton>
               </article>
 
@@ -418,7 +417,7 @@ export default function HomePage() {
                   <div>
                     <h3 className="text-xl font-bold text-[#111D4A]">Enterprise Hotel</h3>
                     <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
-                      ₹1,999 <span className="text-sm font-normal text-slate-600">/ month</span>
+                      ₹14,999 <span className="text-sm font-normal text-slate-600">/ year</span>
                     </p>
                   </div>
                   <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
@@ -426,10 +425,10 @@ export default function HomePage() {
                       <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Hotel Room QR + Auto Markup
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Pro + Multi-Outlet Control
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Pro + Theft Audit &amp; Auto Cloud Backup
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Up to 5 POS Terminals
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
                     </li>
                   </ul>
                 </div>
@@ -445,21 +444,21 @@ export default function HomePage() {
                   <tr>
                     <th className="px-5 py-3.5">Module / Feature</th>
                     <th className="px-4 py-3.5 text-center">7-Day Trial</th>
-                    <th className="px-4 py-3.5 text-center">Starter (₹499)</th>
-                    <th className="px-4 py-3.5 text-center">Pro (₹999)</th>
-                    <th className="px-4 py-3.5 text-center">Enterprise (₹1,999)</th>
+                    <th className="px-4 py-3.5 text-center">Starter (₹4,999/yr)</th>
+                    <th className="px-4 py-3.5 text-center">Pro (₹8,999/yr)</th>
+                    <th className="px-4 py-3.5 text-center">Enterprise (₹14,999/yr)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-700">
                   {[
-                    ['Offline POS, Billing & Thermal KOT', '✓', '✓', '✓', '✓'],
-                    ['Kitchen Display (KDS) & Voice Alerts', '✓', '✓', '✓', '✓'],
-                    ['Inventory & AI Menu JSON Import', '✓', '✓', '✓', '✓'],
-                    ['4G/5G Cloud Table QR + Google Sign-In', '✓', '—', '✓', '✓'],
-                    ['Direct WhatsApp Bills & Inbox Password Lock', '✓', '—', '✓', '✓'],
-                    ['Marketing & Guest Audience CRM', '✓', '—', '✓', '✓'],
-                    ['Hotel Rooms QR & Category Markup (+₹)', '✓', '—', '—', '✓'],
-                    ['Max POS Terminals', '1 PC', '1 PC', '2 PCs', '5 PCs'],
+                    ['Bina Internet Billing, GST & Thermal KOT', 'Plan-Matched', '✓', '✓', '✓'],
+                    ['Instant Kitchen Alert (KDS) & Voice Callout', 'Plan-Matched', '✓', '✓', '✓'],
+                    ['Inventory, CA Excel Report & 1-Click Menu Setup', 'Plan-Matched', '✓', '✓', '✓'],
+                    ['Mobile QR Ordering (Name + Phone, No Login)', 'If Pro/Ent', '—', '✓', '✓'],
+                    ['Direct WhatsApp Bills & Day-End Owner Summary', 'If Pro/Ent', '—', '✓', '✓'],
+                    ['Auto Cloud Backup (2x Daily + Shift Close)', 'If Pro/Ent', '✓', '✓', '✓'],
+                    ['Hotel Rooms QR & Category Markup (+₹)', 'If Enterprise', '—', '—', '✓'],
+                    ['Base Terminals (Extra PC Add-on: ₹2,499/yr)', '1 PC', '1 PC', '1 PC', '1 PC'],
                   ].map(([feat, t, s, p, e]) => (
                     <tr key={feat} className="hover:bg-slate-50/70">
                       <td className="px-5 py-3 font-medium text-[#111D4A]">{feat}</td>
@@ -517,21 +516,22 @@ export default function HomePage() {
                   Ready to run offline billing, Kitchen KDS, and Room QR on one OS?
                 </h2>
                 <p className="text-[15px] text-[#1E3A8A]">
-                  Download FoodNex v3.14.13 for Windows 10/11 (64-bit) or book a live demo with
-                  Vayunex Solution.
+                  Book a 10-minute live setup with our team on WhatsApp or request a callback from Vayunex Solution.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <a
+                  href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20I%20want%20to%20book%20a%2010-Min%20Free%20Live%20Setup%20for%20my%20restaurant."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-md text-[15px] font-semibold transition-colors"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  <span>Book 10-Min Free Live Setup (WhatsApp)</span>
+                </a>
                 <BookDemoButton className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[10px] border border-[#2563EB] bg-white hover:bg-slate-50 text-[#2563EB] text-[15px] font-semibold transition-colors cursor-pointer">
                   Book Demo
                 </BookDemoButton>
-                <Link
-                  href="/download/"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-md text-[15px] font-semibold transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Download .EXE</span>
-                </Link>
               </div>
             </div>
           </div>

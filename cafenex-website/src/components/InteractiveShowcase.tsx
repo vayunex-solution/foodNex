@@ -81,7 +81,7 @@ export function HeroInteractivePreview() {
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
               <div>
                 <span className="font-mono text-xs text-[#2563EB]">
-                  Bill #FN-4092 · Offline SQLite
+                  Bill #FN-4092 · Bina Internet Billing
                 </span>
                 <h2 className="text-lg font-bold text-[#111D4A]">Table T-04 · Main Dining</h2>
               </div>
@@ -157,7 +157,7 @@ export function HeroInteractivePreview() {
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
               <div>
                 <span className="font-mono text-xs text-[#2563EB]">
-                  WebSocket KDS · Prep 5m–30m
+                  Instant Kitchen Alert · Prep 5m–30m
                 </span>
                 <h2 className="text-lg font-bold text-[#111D4A]">Counter Voice Alert Active</h2>
               </div>
@@ -186,22 +186,22 @@ const MODULES = [
   {
     id: 'billing',
     title: 'POS & Thermal Billing',
-    sub: '58mm/80mm ESC/POS · Dynamic UPI QR · SQLite',
+    sub: '58mm/80mm Thermal Print · Dynamic UPI QR · Bina Internet',
   },
   {
     id: 'qr',
-    title: 'Cloud QR (Tables & Rooms)',
+    title: 'Mobile QR Ordering (Tables & Rooms)',
     sub: 'Mobile ordering · Room Markup +₹ · PDF export',
   },
   {
     id: 'ai',
-    title: 'AI Menu Import (JSON)',
-    sub: 'Upload PDF/photos · Bulk import Half/Full variants',
+    title: '1-Click Menu Setup',
+    sub: 'Send PDF/photos · Ready in 10 mins with Half/Full variants',
   },
   {
     id: 'kds',
     title: 'KDS & Counter Voice Alerts',
-    sub: 'WebSocket display · Voice callout · 5m–30m timer',
+    sub: 'Instant Kitchen Alert · Voice callout · 5m–30m timer',
   },
   {
     id: 'whatsapp',
@@ -263,19 +263,19 @@ export function ModuleSuiteTabs() {
           <div className="flex flex-col gap-6">
             <div className="flex items-center justify-between gap-3">
               <span className="px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E3A8A] text-[13px] font-semibold">
-                100% Offline SQLite
+                Bina Internet Billing
               </span>
-              <span className="font-mono text-xs text-slate-500">ESC/POS 58mm &amp; 80mm</span>
+              <span className="font-mono text-xs text-slate-500">Thermal 58mm &amp; 80mm</span>
             </div>
             <h3 className="text-2xl font-bold text-[#111D4A]">POS &amp; Thermal Billing</h3>
             <p className="text-[15px] leading-6 text-slate-600">
-              Print 58mm/80mm ESC/POS receipts and KOTs offline, generate a Dynamic UPI QR locked to
+              Print 58mm/80mm thermal receipts and KOTs offline, generate a Dynamic UPI QR locked to
               each bill total, and hold, recall, or split table bills without internet latency.
             </p>
             <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs text-[#111D4A] flex flex-col gap-1.5">
               <div className="flex justify-between border-b border-slate-200 pb-1.5">
                 <span>80mm THERMAL RECEIPT · #FN-4092</span>
-                <span>SQLITE SAVED</span>
+                <span>SAVED OFFLINE</span>
               </div>
               <div className="flex justify-between">
                 <span>2× Paneer Tikka (Full)</span>
@@ -334,11 +334,10 @@ export function ModuleSuiteTabs() {
                 {copied ? 'Prompt Ready in POS!' : 'Copy ChatGPT Prompt'}
               </button>
             </div>
-            <h3 className="text-2xl font-bold text-[#111D4A]">AI Menu Import (JSON)</h3>
+            <h3 className="text-2xl font-bold text-[#111D4A]">1-Click Menu Setup</h3>
             <p className="text-[15px] leading-6 text-slate-600">
-              Copy our prompt, upload your menu PDF or photos to ChatGPT, and paste the JSON into
-              FoodNex to bulk import categories, items, Veg/Non-Veg tags, and Half/Full variants in
-              1 click.
+              Share your menu PDF or photos with our onboarding team and get all categories, items,
+              Veg/Non-Veg tags, GST, and Half/Full variants configured in 10 minutes.
             </p>
             <div className="p-4 rounded-xl bg-[#111D4A] text-white font-mono text-xs overflow-x-auto space-y-1">
               <p>
@@ -355,13 +354,13 @@ export function ModuleSuiteTabs() {
           <div className="flex flex-col gap-6">
             <div className="flex items-center justify-between gap-3">
               <span className="px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E3A8A] text-[13px] font-semibold">
-                WebSocket KDS
+                Instant Kitchen Alert
               </span>
               <span className="font-mono text-xs text-slate-500">5m–30m Prep Timer</span>
             </div>
             <h3 className="text-2xl font-bold text-[#111D4A]">KDS &amp; Counter Voice Alerts</h3>
             <p className="text-[15px] leading-6 text-slate-600">
-              WebSocket Kitchen Display with a repeating counter chime and voice announcement for
+              Instant Kitchen Display with a repeating counter chime and voice announcement for
               Table, Room, and Floor—plus 5m–30m prep timers, 3-min auto-cancel, and overdue alert
               pills.
             </p>

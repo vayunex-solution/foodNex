@@ -26,8 +26,8 @@ export default function DownloadPage() {
             Download FoodNex POS Setup (.exe)
           </h1>
           <p className="text-blue-100 max-w-2xl">
-            Self-contained desktop installer — includes offline SQLite database, ESC/POS thermal
-            printer engine, UPI Dynamic QR, KDS, Staff Attendance &amp; Cloud QR Sync.
+            Self-contained desktop installer — includes Bina Internet Billing, 58mm/80mm thermal
+            printer support, UPI Dynamic QR, Instant Kitchen Alert, Staff Attendance &amp; Mobile QR Sync.
           </p>
 
           <div className="pt-2">
@@ -84,7 +84,7 @@ export default function DownloadPage() {
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
-              <span>AI Menu Import (PDF / Photo → ChatGPT JSON) in Products</span>
+              <span>1-Click Menu Setup &amp; CA Monthly GST Excel Export</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />

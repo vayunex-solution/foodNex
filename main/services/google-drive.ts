@@ -53,6 +53,7 @@ const DEFAULT_RETENTION = 7;
 const MIN_RETENTION = 1;
 const MAX_RETENTION = 100;
 const DAY_MS = 24 * 60 * 60_000;
+const TWICE_DAILY_MS = DAY_MS / 2;
 const WEEK_MS = 7 * DAY_MS;
 const SCHEDULE_CHECK_INTERVAL_MS = 60 * 60_000;
 const LOOPBACK_TIMEOUT_MS = 5 * 60_000;
@@ -174,7 +175,7 @@ function waitForDriveOperation<T>(
   });
 }
 
-export type BackupFrequency = 'daily' | 'weekly';
+export type BackupFrequency = 'twice_daily' | 'daily' | 'weekly';
 export type BackupKind = 'automatic' | 'manual';
 export type DriveJobState =
   | 'queued'
@@ -614,7 +615,9 @@ export function isBackupDue(
   if (!lastBackupAtIso) return true;
   const last = new Date(lastBackupAtIso).getTime();
   if (Number.isNaN(last)) return true;
-  return nowMs - last >= (frequency === 'weekly' ? WEEK_MS : DAY_MS);
+  const intervalMs =
+    frequency === 'weekly' ? WEEK_MS : frequency === 'twice_daily' ? TWICE_DAILY_MS : DAY_MS;
+  return nowMs - last >= intervalMs;
 }
 
 export function createPkcePair(): { verifier: string; challenge: string } {
@@ -1299,7 +1302,11 @@ class GoogleDriveService {
       }
     }
     const frequency: BackupFrequency =
-      settings.google_drive_frequency === 'weekly' ? 'weekly' : 'daily';
+      settings.google_drive_frequency === 'weekly'
+        ? 'weekly'
+        : settings.google_drive_frequency === 'twice_daily'
+          ? 'twice_daily'
+          : 'daily';
     if (!isBackupDue(settings.google_drive_last_automatic_backup_at || null, frequency)) return;
     try {
       await this.backupNow(undefined, 'automatic');
@@ -4097,3 +4104,17 @@ async function hashStagedFile(filePath: string): Promise<{ sha256: string; byteC
 }
 
 export const googleDrive = new GoogleDriveService();
+
+export async function triggerShiftCloseBackup(): Promise<void> {
+  try {
+    const db = getDatabase();
+    const rows = db
+      .prepare("SELECT key, value FROM settings WHERE key IN ('google_drive_connected', 'google_drive_auto_enabled')")
+      .all() as Array<{ key: string; value: string }>;
+    const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    if (map.google_drive_connected !== 'true' || map.google_drive_auto_enabled !== 'true') return;
+    await googleDrive.startBackupJob('automatic');
+  } catch (err) {
+    console.warn('[Google Drive] Shift-close backup skipped/failed:', err);
+  }
+}

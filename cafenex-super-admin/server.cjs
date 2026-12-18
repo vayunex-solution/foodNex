@@ -53,18 +53,18 @@ const DEFAULT_PLANS = [
   {
     id: 'plan-trial',
     code: 'trial',
-    name: '14-Day Free Trial',
+    name: '7-Day Free Trial (Plan-Matched)',
     monthly_price: 0,
     yearly_price: 0,
     max_terminals: 1,
-    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    features: { qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
   {
     id: 'plan-starter',
     code: 'starter',
-    name: 'Starter POS',
-    monthly_price: 499,
+    name: 'Starter POS (Yearly)',
+    monthly_price: 0,
     yearly_price: 4999,
     max_terminals: 1,
     features: { qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
@@ -73,21 +73,21 @@ const DEFAULT_PLANS = [
   {
     id: 'plan-pro',
     code: 'pro',
-    name: 'Pro Cafe + QR + WhatsApp',
-    monthly_price: 999,
-    yearly_price: 9999,
-    max_terminals: 2,
-    features: { qr_ordering: true, rooms: false, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    name: 'Pro Cafe + QR + WhatsApp (Yearly)',
+    monthly_price: 0,
+    yearly_price: 8999,
+    max_terminals: 1,
+    features: { qr_ordering: true, rooms: false, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
   {
     id: 'plan-enterprise',
     code: 'enterprise',
-    name: 'Enterprise Hotel & Chain',
-    monthly_price: 1999,
-    yearly_price: 19999,
-    max_terminals: 5,
-    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: true, ai_menu: true, kds: true, inventory: true },
+    name: 'Enterprise Hotel & Multi-Outlet (Yearly)',
+    monthly_price: 0,
+    yearly_price: 14999,
+    max_terminals: 1,
+    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
 ];
@@ -915,6 +915,8 @@ app.post('/api/public/trial/start', async (req, res) => {
       city = '',
       machine_id,
       app_version = null,
+      plan: requestedPlan = 'starter',
+      intended_plan,
     } = req.body || {};
     const cleanMachine = typeof machine_id === 'string' ? machine_id.trim().slice(0, 128) : '';
     if (!cafe_name || !cleanMachine) {
@@ -940,7 +942,12 @@ app.post('/api/public/trial/start', async (req, res) => {
     }
 
     const plans = await listPlans();
-    const trialPlan = plans.find((p) => p.code === 'trial') || DEFAULT_PLANS[0];
+    const rawIntended = String(intended_plan || requestedPlan || 'starter').trim().toLowerCase();
+    const intendedCode = ['starter', 'pro', 'enterprise'].includes(rawIntended) ? rawIntended : 'starter';
+    const targetPlan =
+      plans.find((p) => p.code === intendedCode) ||
+      plans.find((p) => p.code === 'starter') ||
+      DEFAULT_PLANS[1];
     const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
     const record = {
       id: `cafe-${crypto.randomUUID().slice(0, 8)}`,
@@ -957,16 +964,16 @@ app.post('/api/public/trial/start', async (req, res) => {
       store_id: generateStoreId(cafe_name),
       sync_secret: crypto.randomBytes(12).toString('hex'),
       machine_id: cleanMachine,
-      max_terminals: 1,
+      max_terminals: Number(targetPlan.max_terminals || 1),
       monthly_price: 0,
-      features_json: JSON.stringify(trialPlan.features || {}),
+      features_json: JSON.stringify(targetPlan.features || {}),
       suspend_reason: null,
       expires_at: expiresAt,
       app_version: app_version ? String(app_version).slice(0, 32) : null,
       orders_today: 0,
       sales_today: 0,
       last_seen_at: new Date().toISOString(),
-      notes: 'Auto-started 7-day trial on POS setup',
+      notes: `Auto-started 7-day trial (${intendedCode} features)`,
       created_at: new Date().toISOString(),
     };
     await createCafe(record);
@@ -1278,7 +1285,14 @@ app.post('/api/admin/leads/:id/provision-trial', requireAdmin, requireRole('foun
   if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
   const plans = await listPlans();
-  const trialPlan = plans.find((p) => p.code === 'trial') || DEFAULT_PLANS[0];
+  const rawIntended = String((req.body && (req.body.plan || req.body.intended_plan)) || lead.plan || 'starter')
+    .trim()
+    .toLowerCase();
+  const intendedCode = ['starter', 'pro', 'enterprise'].includes(rawIntended) ? rawIntended : 'starter';
+  const targetPlan =
+    plans.find((p) => p.code === intendedCode) ||
+    plans.find((p) => p.code === 'starter') ||
+    DEFAULT_PLANS[1];
   const cafeRecord = {
     id: `cafe-${crypto.randomUUID().slice(0, 8)}`,
     cafe_name: lead.business_name,
@@ -1294,16 +1308,16 @@ app.post('/api/admin/leads/:id/provision-trial', requireAdmin, requireRole('foun
     store_id: generateStoreId(lead.business_name),
     sync_secret: crypto.randomBytes(12).toString('hex'),
     machine_id: null,
-    max_terminals: 1,
+    max_terminals: Number(targetPlan.max_terminals || 1),
     monthly_price: 0,
-    features_json: JSON.stringify(trialPlan.features || {}),
+    features_json: JSON.stringify(targetPlan.features || {}),
     suspend_reason: null,
-    expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     app_version: null,
     orders_today: 0,
     sales_today: 0,
     last_seen_at: null,
-    notes: `Provisioned 14-day trial from lead ${lead.id}`,
+    notes: `Provisioned 7-day trial (${intendedCode} features) from lead ${lead.id}`,
     created_at: new Date().toISOString(),
   };
   await createCafe(cafeRecord);

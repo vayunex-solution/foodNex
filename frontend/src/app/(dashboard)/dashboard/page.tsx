@@ -517,6 +517,30 @@ export default function DashboardPage() {
     }
   };
 
+  const exportMonthlyCaGst = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const month = (selectedDate || new Date().toISOString().slice(0, 10)).slice(0, 7);
+      const res = await api.get(`/reports/ca-gst-export?month=${encodeURIComponent(month)}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `foodnex-ca-gst-report-${month}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(`CA GST Report (${month}) downloaded`);
+    } catch {
+      toast.error(tCommon('downloadFailed'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const exportDailyInvoices = async () => {
     if (isExporting) return;
     setIsExporting(true);
@@ -941,6 +965,10 @@ export default function DashboardPage() {
               <DropdownMenuItem onSelect={() => exportDailyInvoices()}>
                 <FileText size={14} />
                 {t('exportInvoicesPdf')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportMonthlyCaGst()}>
+                <FileSpreadsheet size={14} />
+                CA Monthly GST Report (Excel / CSV)
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>{t('exportCustomerSales')}</DropdownMenuLabel>

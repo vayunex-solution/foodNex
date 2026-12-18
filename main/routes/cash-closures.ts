@@ -43,6 +43,7 @@ import {
 } from '../db';
 import { requirePermission } from '../services/authorization';
 import * as whatsapp from '../services/whatsapp';
+import { triggerShiftCloseBackup } from '../services/google-drive';
 import { nextZNumber } from '../db';
 import { getTenantCurrency } from '../services/refund';
 import { openSessionsBlockingDayClose } from '../services/cash-day-close-guards';
@@ -1644,6 +1645,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
       whatsapp.releaseClaimedDayCloseZReportAttempt?.(preclaimedMessageId);
       console.warn('[CashClosures] Automatic Z-report WhatsApp dispatch error:', err);
     }
+    void triggerShiftCloseBackup();
   } catch (error: any) {
     res.locals.postHogError = error;
     const uncommittedClaim = claimedZReport as whatsapp.ClaimedDayCloseZReportAttempt | null;

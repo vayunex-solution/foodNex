@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: '%s | FoodNex by Vayunex Solution',
   },
   description:
-    'FoodNex is an offline-first Restaurant & Hotel POS Software by Vayunex Solution. Built for Indian & global cafes, restaurants & hotels with Thermal ESC/POS Printing, Dynamic UPI QR, 4G/5G Table & Room QR Ordering, AI Menu Import, KDS, and Direct WhatsApp Billing.',
+    'FoodNex is an offline-first Restaurant & Hotel POS Software by Vayunex Solution. Built for Indian & global cafes, restaurants & hotels with Bina Internet Billing, Thermal Printing, Dynamic UPI QR, Mobile Table & Room QR Ordering, 1-Click Menu Setup, Instant Kitchen Alert, and Direct WhatsApp Billing.',
   keywords: [
     'FoodNex',
     'FoodNex POS',
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     siteName: 'FoodNex POS',
     title: 'FoodNex — Smart Restaurant & Cafe Operating System | By Vayunex Solution',
     description:
-      'Offline-first Windows POS with Thermal Printing, Dynamic UPI QR, 4G/5G Table & Room QR Ordering, AI Menu Import, KDS & Direct WhatsApp Billing.',
+      'Bina Internet Windows POS with Thermal Printing, Dynamic UPI QR, Mobile Table & Room QR Ordering, 1-Click Menu Setup, Instant Kitchen Alert & Direct WhatsApp Billing.',
     images: [{ url: '/icon-512.png', width: 512, height: 512, alt: 'FoodNex POS Logo' }],
   },
   twitter: {
@@ -92,16 +92,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         operatingSystem: 'Windows 10, Windows 11 (64-bit)',
         softwareVersion: '3.14.13',
         description:
-          'Offline-first restaurant, cafe, and hotel room-service POS with ESC/POS thermal printing, dynamic UPI QR, 4G/5G Cloud QR ordering, AI menu import, KDS, and direct WhatsApp billing.',
+          'Bina Internet restaurant, cafe, and hotel room-service POS with thermal printing, dynamic UPI QR, Mobile QR ordering, 1-click menu setup, Instant Kitchen Alert, and direct WhatsApp billing.',
         author: { '@id': `${SITE_URL}/#organization` },
         downloadUrl: `${SITE_URL}/download/`,
         featureList: [
-          'Offline-first SQLite billing engine',
-          'ESC/POS 58mm & 80mm thermal printing and KOT',
-          '4G/5G Cloud QR Table & Hotel Room Ordering with category markup',
-          'AI Menu Import from PDF or Photos via ChatGPT JSON',
+          'Bina Internet counter billing & GST reports',
+          '58mm & 80mm thermal printing and KOT',
+          'Mobile QR Table & Hotel Room Ordering with category markup',
+          '1-Click Menu Setup from PDF or Photos',
           'Dynamic UPI QR payment generation',
-          'Real-time WebSocket KDS and counter voice alerts',
+          'Instant Kitchen Alert (KDS) and counter voice alerts',
           'Direct WhatsApp bill delivery',
           'Inventory and staff attendance tracking',
         ],

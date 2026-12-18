@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -189,7 +189,6 @@ function QrOrderContent() {
     }
   });
   const [signInOpen, setSignInOpen] = useState(false);
-  const [signInStep, setSignInStep] = useState<'google' | 'details'>('google');
   const [openHistoryAfterSignIn, setOpenHistoryAfterSignIn] = useState(false);
   const [formName, setFormName] = useState('');
   const [formPhone, setFormPhone] = useState('');
@@ -205,7 +204,7 @@ function QrOrderContent() {
       return '';
     }
   });
-  const [checkoutEmail, setCheckoutEmail] = useState(() => {
+  const [checkoutEmail] = useState(() => {
     if (typeof window === 'undefined') return '';
     try {
       const raw = window.localStorage.getItem('foodnex_qr_guest_profile');
@@ -216,9 +215,6 @@ function QrOrderContent() {
     }
   });
   const [checkoutOptIn, setCheckoutOptIn] = useState(true);
-  const [gsiReady, setGsiReady] = useState(false);
-  const modalGoogleBtnRef = useRef<HTMLDivElement | null>(null);
-  const checkoutGoogleBtnRef = useRef<HTMLDivElement | null>(null);
   const [savingGuest, setSavingGuest] = useState(false);
   const [guestFormError, setGuestFormError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -440,108 +436,6 @@ function QrOrderContent() {
     );
   };
 
-  const googleClientId = menu?.store?.google_client_id || '';
-
-  const handleGoogleCredential = useCallback((credential: string) => {
-    try {
-      const parts = credential.split('.');
-      if (parts.length < 2) return;
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const jsonStr = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map((c) => `%${`00${c.charCodeAt(0).toString(16)}`.slice(-2)}`)
-          .join(''),
-      );
-      const payload = JSON.parse(jsonStr) as { name?: string; email?: string };
-      const gName = typeof payload.name === 'string' ? payload.name.trim() : '';
-      const gEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-      if (gName) {
-        setFormName(gName);
-        setGuestName((prev: string) => prev || gName);
-      }
-      if (gEmail) {
-        setFormEmail(gEmail);
-        setCheckoutEmail(gEmail);
-      }
-      setSignInStep('details');
-    } catch {
-      setSignInStep('details');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!googleClientId || typeof window === 'undefined') return;
-    const win = window as unknown as {
-      google?: {
-        accounts?: {
-          id?: {
-            initialize: (cfg: { client_id: string; callback: (r: { credential: string }) => void }) => void;
-            renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
-          };
-        };
-      };
-    };
-    if (win.google?.accounts?.id) {
-      const t = window.setTimeout(() => setGsiReady(true), 0);
-      return () => window.clearTimeout(t);
-    }
-    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (existing) {
-      const onLoad = () => setGsiReady(true);
-      existing.addEventListener('load', onLoad);
-      return () => existing.removeEventListener('load', onLoad);
-    }
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = () => setGsiReady(true);
-    document.head.appendChild(script);
-  }, [googleClientId]);
-
-  useEffect(() => {
-    if (!gsiReady || !googleClientId) return;
-    const win = window as unknown as {
-      google?: {
-        accounts?: {
-          id?: {
-            initialize: (cfg: { client_id: string; callback: (r: { credential: string }) => void }) => void;
-            renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
-          };
-        };
-      };
-    };
-    const gsi = win.google?.accounts?.id;
-    if (!gsi) return;
-    gsi.initialize({
-      client_id: googleClientId,
-      callback: (res) => {
-        if (res?.credential) handleGoogleCredential(res.credential);
-      },
-    });
-    if (signInOpen && signInStep === 'google' && modalGoogleBtnRef.current) {
-      modalGoogleBtnRef.current.innerHTML = '';
-      gsi.renderButton(modalGoogleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'pill',
-        width: 320,
-      });
-    }
-    if (cartOpen && !guestProfile && checkoutGoogleBtnRef.current) {
-      checkoutGoogleBtnRef.current.innerHTML = '';
-      gsi.renderButton(checkoutGoogleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'pill',
-        width: 320,
-      });
-    }
-  }, [gsiReady, googleClientId, signInOpen, signInStep, cartOpen, guestProfile, handleGoogleCredential]);
-
   const submitOrder = async (): Promise<boolean> => {
     if (!token || cart.length === 0) return false;
     const effectivePhone = (guestProfile?.phone || checkoutPhone).trim();
@@ -549,10 +443,6 @@ function QrOrderContent() {
     const effectiveEmail = (guestProfile?.email || checkoutEmail).trim().toLowerCase();
     const effectiveOptIn = guestProfile ? guestProfile.whatsapp_opt_in : checkoutOptIn;
 
-    if (googleClientId && !effectiveEmail) {
-      setSubmitError('Please sign in with Google first before placing your order.');
-      return false;
-    }
     if (!effectivePhone || effectivePhone.replace(/\D/g, '').length < 10) {
       setSubmitError('Please enter your 10-digit WhatsApp / mobile number to place the order.');
       return false;
@@ -627,7 +517,6 @@ function QrOrderContent() {
     setFormEmail(guestProfile?.email || '');
     setFormWhatsappOptIn(guestProfile ? guestProfile.whatsapp_opt_in : true);
     setGuestFormError(null);
-    setSignInStep(guestProfile ? 'details' : 'google');
     setSignInOpen(true);
   };
 
@@ -1366,52 +1255,40 @@ function QrOrderContent() {
                 </div>
               ) : (
                 <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/50 p-3.5">
-                  {googleClientId ? (
-                    <div className="flex flex-col items-center gap-1.5">
-                      <div className="text-xs font-bold text-[#111D4A]">
-                        {checkoutEmail ? 'Step 1 Complete ✓' : 'Step 1: Sign in with Google to order *'}
-                      </div>
-                      <div ref={checkoutGoogleBtnRef} className="min-h-[40px]" />
-                      {checkoutEmail && (
-                        <span className="text-[11px] font-semibold text-emerald-700">
-                          Google connected: {checkoutEmail}
-                        </span>
-                      )}
+                  {menu?.table?.location_type === 'room' && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                      Room {menu.table.number} · Auto-selected
                     </div>
-                  ) : null}
-                  {(!googleClientId || Boolean(checkoutEmail)) && (
-                    <>
-                      <div className="text-xs font-bold text-[#111D4A]">
-                        {googleClientId ? 'Step 2: Enter your WhatsApp number *' : 'Enter your WhatsApp number *'}
-                      </div>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <input
-                          type="tel"
-                          required
-                          value={checkoutPhone}
-                          onChange={(e) => setCheckoutPhone(e.target.value)}
-                          placeholder="WhatsApp / Mobile Number *"
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={guestName}
-                          onChange={(e) => setGuestName(e.target.value)}
-                          placeholder="Your name"
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
-                        />
-                      </div>
-                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={checkoutOptIn}
-                          onChange={(e) => setCheckoutOptIn(e.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span>Send me order updates, bills &amp; offers on <strong>WhatsApp</strong></span>
-                      </label>
-                    </>
                   )}
+                  <div className="text-xs font-bold text-[#111D4A]">
+                    Enter your Name &amp; 10-digit Mobile Number *
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder={menu?.table?.location_type === 'room' ? 'Guest name' : 'Your name'}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                    />
+                    <input
+                      type="tel"
+                      required
+                      value={checkoutPhone}
+                      onChange={(e) => setCheckoutPhone(e.target.value)}
+                      placeholder="10-digit Mobile / WhatsApp *"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checkoutOptIn}
+                      onChange={(e) => setCheckoutOptIn(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Send me order updates &amp; bill on <strong>WhatsApp</strong></span>
+                  </label>
                 </div>
               )}
 
@@ -1447,10 +1324,9 @@ function QrOrderContent() {
               )}
 
               {(() => {
-                const needGoogle = Boolean(googleClientId && !guestProfile && !checkoutEmail);
                 const phoneDigits = (guestProfile?.phone || checkoutPhone).replace(/\D/g, '').length;
                 const needPhone = phoneDigits < 10;
-                const blocked = submitting || needGoogle || needPhone;
+                const blocked = submitting || needPhone;
                 return (
                   <button
                     type="button"
@@ -1466,11 +1342,9 @@ function QrOrderContent() {
                   >
                     {submitting
                       ? 'Sending Order to Kitchen...'
-                      : needGoogle
-                        ? 'Sign in with Google above to Order'
-                        : needPhone
-                          ? 'Enter 10-digit WhatsApp Number to Order'
-                          : `Confirm & Place Order · ${currencySymbol}${cartSubtotal.toFixed(2)}`}
+                      : needPhone
+                        ? 'Enter 10-digit Mobile Number to Order'
+                        : `Confirm & Place Order · ${currencySymbol}${cartSubtotal.toFixed(2)}`}
                   </button>
                 );
               })()}
@@ -1612,12 +1486,10 @@ function QrOrderContent() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-[#111D4A]">
-                  {signInStep === 'google' ? 'Sign in to View Order History' : 'Your Guest & WhatsApp Details'}
+                  Your Guest &amp; WhatsApp Details
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {signInStep === 'google'
-                    ? 'Continue with Google to save your order history and receive WhatsApp bill updates.'
-                    : 'Confirm your name & WhatsApp number so we can link your orders and send updates.'}
+                  Confirm your name &amp; 10-digit WhatsApp number so we can link your orders and send updates.
                 </p>
               </div>
               <button
@@ -1630,36 +1502,6 @@ function QrOrderContent() {
               </button>
             </div>
 
-            {signInStep === 'google' ? (
-              <div className="space-y-3 pt-1">
-                {googleClientId ? (
-                  <div className="flex justify-center py-1">
-                    <div ref={modalGoogleBtnRef} className="min-h-[44px]" />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSignInStep('details')}
-                    className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-xs hover:bg-slate-50 active:scale-[0.99] transition-all"
-                  >
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-                    </svg>
-                    Continue with Google
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSignInStep('details')}
-                  className="w-full text-center text-xs font-semibold text-[#2563EB] hover:underline"
-                >
-                  Or enter Name &amp; WhatsApp Number directly →
-                </button>
-              </div>
-            ) : (
               <form onSubmit={handleSaveGuestProfile} className="space-y-3">
                 <div className="space-y-1">
                   <label className="block text-xs font-bold text-slate-700">Your Name *</label>
@@ -1719,7 +1561,6 @@ function QrOrderContent() {
                   {savingGuest ? 'Saving...' : 'Save & Continue'}
                 </button>
               </form>
-            )}
           </div>
         </div>
       )}

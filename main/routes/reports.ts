@@ -2160,4 +2160,125 @@ router.get(
   },
 );
 
+router.get(
+  '/ca-gst-export',
+  requirePermission('reports.view'),
+  (req: Request, res: Response) => {
+    const db = getDatabase();
+    const monthParam =
+      typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month.trim())
+        ? req.query.month.trim()
+        : new Date().toISOString().slice(0, 7);
+
+    const rows = db
+      .prepare(
+        `SELECT b.bill_number, b.subtotal, b.discount_amount, b.tax_amount, b.tax_breakdown,
+                b.total, b.payment_details, b.created_at,
+                c.name AS customer_name, c.gstin AS customer_gstin
+         FROM bills b
+         LEFT JOIN customers c ON c.id = b.customer_id
+         WHERE b.payment_status = 'paid'
+           AND strftime('%Y-%m', b.created_at, 'localtime') = ?
+         ORDER BY b.created_at ASC, b.id ASC`,
+      )
+      .all(monthParam) as Array<{
+      bill_number: string;
+      subtotal: number;
+      discount_amount: number;
+      tax_amount: number;
+      tax_breakdown?: string | null;
+      total: number;
+      payment_details?: string | null;
+      created_at: string;
+      customer_name?: string | null;
+      customer_gstin?: string | null;
+    }>;
+
+    const csvEscape = (v: unknown) => {
+      const s = String(v ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    const lines = [
+      [
+        'Date',
+        'Invoice No',
+        'Customer Name',
+        'Customer GSTIN',
+        'Taxable Amount',
+        'CGST',
+        'SGST',
+        'Total',
+        'Payment Mode',
+      ].join(','),
+    ];
+
+    for (const r of rows) {
+      const taxable = Math.max(0, Number(r.subtotal || 0) - Number(r.discount_amount || 0));
+      const totalTax = Number(r.tax_amount || 0);
+      let cgst = 0;
+      let sgst = 0;
+      if (r.tax_breakdown) {
+        try {
+          const parsed = JSON.parse(r.tax_breakdown);
+          if (Array.isArray(parsed)) {
+            for (const item of parsed) {
+              const nm = String(item?.name || item?.tax_name || '').toUpperCase();
+              const amt = Number(item?.amount || item?.tax_amount || 0);
+              if (nm.includes('CGST')) cgst += amt;
+              else if (nm.includes('SGST')) sgst += amt;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (cgst === 0 && sgst === 0 && totalTax > 0) {
+        cgst = Number((totalTax / 2).toFixed(2));
+        sgst = Number((totalTax - cgst).toFixed(2));
+      }
+
+      let paymentMode = 'Cash';
+      if (r.payment_details) {
+        try {
+          const pd = JSON.parse(r.payment_details);
+          if (Array.isArray(pd) && pd.length > 0) {
+            const modes = Array.from(
+              new Set(
+                pd
+                  .filter((p) => Number(p?.amount || 0) > 0)
+                  .map((p) => String(p?.method || p?.name || 'Other').toUpperCase()),
+              ),
+            );
+            if (modes.length > 0) paymentMode = modes.join(' + ');
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      lines.push(
+        [
+          csvEscape(String(r.created_at || '').slice(0, 10)),
+          csvEscape(r.bill_number),
+          csvEscape(r.customer_name || 'Walk-in'),
+          csvEscape(r.customer_gstin || ''),
+          taxable.toFixed(2),
+          cgst.toFixed(2),
+          sgst.toFixed(2),
+          Number(r.total || 0).toFixed(2),
+          csvEscape(paymentMode),
+        ].join(','),
+      );
+    }
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="foodnex-ca-gst-report-${monthParam}.csv"`,
+    );
+    res.send('\uFEFF' + lines.join('\r\n'));
+  },
+);
+
 export const reportRoutes = router;

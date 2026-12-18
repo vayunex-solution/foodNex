@@ -182,6 +182,7 @@ interface AiMenuImportModalProps {
 }
 
 export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImportModalProps) {
+  const [showSupportImport, setShowSupportImport] = useState(false);
   const [jsonText, setJsonText] = useState('');
   const [updateExisting, setUpdateExisting] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -253,14 +254,50 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-brand" />
-            AI Menu Import (PDF / Photo → ChatGPT → FoodNex)
+            1-Click Menu Setup
           </DialogTitle>
           <DialogDescription>
-            Convert any restaurant menu PDF or photo into your full POS catalog in 2 quick steps.
+            Send your menu photo or PDF to our onboarding team for free 10-minute setup, or use Support Import below.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Free Done-For-You Menu Setup (10 Minutes)
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                WhatsApp your menu photo or PDF to our team — we configure categories, variants &amp; GST rates for you.
+              </p>
+            </div>
+            <a
+              href="https://wa.me/918950026466?text=Hi%20FoodNex%20Team%2C%20please%20help%20setup%20my%20restaurant%20menu."
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              Send Menu on WhatsApp
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-border pt-3">
+            <span className="text-xs text-muted-foreground">
+              Support / Admin Bulk Menu File Import
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowSupportImport((v) => !v)}
+            >
+              {showSupportImport ? 'Hide Support Import' : 'Open Support Import'}
+            </Button>
+          </div>
+
+          {showSupportImport && (
+          <>
           {/* Step 1: ChatGPT Prompt */}
           <div className="rounded-xl border border-border bg-muted/40 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -381,12 +418,15 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
               </div>
             </div>
           )}
+          </>
+          )}
         </div>
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            Close
           </Button>
+          {showSupportImport && (
           <Button
             type="button"
             disabled={importing || parsed.categories.length === 0 || Boolean(parsed.error)}
@@ -396,6 +436,7 @@ export function AiMenuImportModal({ open, onOpenChange, onImported }: AiMenuImpo
               ? 'Importing...'
               : `Import ${parsed.totalItems > 0 ? `${parsed.totalItems} Items` : 'Menu'}`}
           </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

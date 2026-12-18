@@ -1,8 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { requirePermission } from '../services/authorization';
-import { getDatabase, getSettingValue } from '../db';
-import { parsePhoneE164 } from '../lib/phone';
-import * as whatsapp from '../services/whatsapp';
+import { getDatabase } from '../db';
 
 const router = Router();
 
@@ -62,66 +60,11 @@ router.get(
 router.post(
   '/whatsapp-send',
   requirePermission('whatsapp.use'),
-  async (req: Request, res: Response) => {
-    const body = (req.body || {}) as { customer_ids?: unknown[]; message?: string };
-    const message = typeof body.message === 'string' ? body.message.trim() : '';
-    const ids = Array.isArray(body.customer_ids)
-      ? Array.from(new Set(body.customer_ids.map((id) => String(id || '').trim()).filter(Boolean)))
-      : [];
-
-    if (!message) {
-      return res.status(400).json({ error: 'Campaign message is required' });
-    }
-    if (ids.length === 0 || ids.length > 100) {
-      return res.status(400).json({ error: 'Select between 1 and 100 opted-in contacts' });
-    }
-
-    const status = whatsapp.getStatus();
-    if (status.state !== 'connected') {
-      return res.status(400).json({
-        error: 'WhatsApp is not connected. Connect WhatsApp first or export CSV.',
-      });
-    }
-
-    const db = getDatabase();
-    const country = getSettingValue('country') || getSettingValue('tenant_country') || 'IN';
-    const placeholders = ids.map(() => '?').join(',');
-    const rows = db
-      .prepare(
-        `SELECT id, name, phone, COALESCE(whatsapp_opt_in, 0) AS whatsapp_opt_in
-         FROM customers
-         WHERE id IN (${placeholders}) AND phone IS NOT NULL AND TRIM(phone) != ''`,
-      )
-      .all(...ids) as Array<{ id: string; name: string; phone: string; whatsapp_opt_in: number }>;
-
-    const userId = (req as { user?: { userId?: string } }).user?.userId ?? null;
-    let sent = 0;
-    let failed = 0;
-
-    for (const row of rows) {
-      if (Number(row.whatsapp_opt_in) !== 1) {
-        failed++;
-        continue;
-      }
-      const parsedPhone = parsePhoneE164(row.phone, country);
-      if (!parsedPhone) {
-        failed++;
-        continue;
-      }
-      const personalized = message.replace(/\{\{name\}\}/gi, row.name || 'Guest');
-      const result = await whatsapp.sendMessage({
-        phoneE164: parsedPhone.e164,
-        body: personalized,
-        billId: null,
-        customerId: row.id,
-        kind: 'manual_reply',
-        userId,
-      });
-      if (result.ok) sent++;
-      else failed++;
-    }
-
-    res.json({ ok: true, sent, failed });
+  async (_req: Request, res: Response) => {
+    return res.status(403).json({
+      error:
+        'Bulk promotional WhatsApp blasts are disabled on unofficial WhatsApp Web to protect your business number from permanent ban. Use 1-to-1 WhatsApp Bills, Day-End Owner Summary, or Export CSV for Official WhatsApp Cloud API.',
+    });
   },
 );
 

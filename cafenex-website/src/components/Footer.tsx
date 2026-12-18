@@ -40,7 +40,7 @@ export function Footer() {
               href="#pos-modules"
               className="text-[13px] text-slate-400 hover:text-white transition-colors"
             >
-              AI Menu Import (JSON)
+              1-Click Menu Setup
             </a>
             <a
               href="#plans"

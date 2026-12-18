@@ -4025,6 +4025,29 @@ export function formatStoredZReportWhatsAppMessage(
     rawMethods = [];
   }
 
+  let totalDiscountAmount = 0;
+  let cancelledOrdersCount = 0;
+  try {
+    const discRow = db
+      .prepare(
+        "SELECT COALESCE(SUM(discount_amount), 0) AS total_discount FROM orders WHERE created_at >= ? AND created_at <= ? AND status != 'cancelled'",
+      )
+      .get(closure.period_start, closure.period_end) as { total_discount?: number } | undefined;
+    totalDiscountAmount = Number(discRow?.total_discount || 0);
+  } catch {
+    totalDiscountAmount = 0;
+  }
+  try {
+    const cancelRow = db
+      .prepare(
+        "SELECT COUNT(*) AS cancelled_count FROM orders WHERE updated_at >= ? AND updated_at <= ? AND status = 'cancelled'",
+      )
+      .get(closure.period_start, closure.period_end) as { cancelled_count?: number } | undefined;
+    cancelledOrdersCount = Number(cancelRow?.cancelled_count || 0);
+  } catch {
+    cancelledOrdersCount = 0;
+  }
+
   const periodStart = formatZReportDateTime(closure.period_start, locale, timezone, preferences);
   const periodEnd = formatZReportDateTime(closure.period_end, locale, timezone, preferences);
   const period = `${periodStart} - ${periodEnd}`;
@@ -4056,6 +4079,8 @@ export function formatStoredZReportWhatsAppMessage(
       `• ${printLabel(language, 'dashboard.refunds')}: ${fmtMoney(closure.refunded_cents)}`,
       `• ${printLabel(language, 'dashboard.netCollections')}: ${fmtMoney(closure.net_collected_cents)}`,
       `• ${printLabel(language, 'dashboard.billsCount').replace('{count}', fmtNum(closure.bill_count))}`,
+      `• Total Discounts: ${formatMoney(totalDiscountAmount, currency, locale, preferences)}`,
+      `• Cancelled Bills: ${fmtNum(cancelledOrdersCount)}`,
       '',
       `💳 *${printLabel(language, 'dashboard.paymentBreakdown')}*`,
     ];
