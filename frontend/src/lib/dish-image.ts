@@ -1,5 +1,7 @@
 const CURATED_DISH_IMAGES: Array<[RegExp, string]> = [
-  [/paneer|tikka|kadai|shahi|butter masala|palak/i, 'https://images.unsplash.com/photo-1631452180519-c014fe946bc8?auto=format&fit=crop&w=320&q=80'],
+  [/paneer|tikka|kadai|shahi|butter masala|palak/i, 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=320&q=80'],
+  [/egg|omelette|bhurji|boiled/i, 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=320&q=80'],
+  [/manchurian|chilli|gobi|pakoda|spring roll|crispy/i, 'https://images.unsplash.com/photo-1585032226651-759b368d7246?auto=format&fit=crop&w=320&q=80'],
   [/biryani|pulao|fried rice|rice/i, 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=320&q=80'],
   [/chicken|tandoori|afghani|kebab|wings/i, 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=320&q=80'],
   [/pizza|margherita|pepperoni|farmhouse/i, 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=320&q=80'],
@@ -26,8 +28,7 @@ export function buildAiDishImageUrl(dishName: string): string {
   for (const [pattern, url] of CURATED_DISH_IMAGES) {
     if (pattern.test(clean)) return url;
   }
-  const prompt = `${clean} gourmet restaurant dish food photography studio lighting`;
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=320&height=320&nologo=true`;
+  return 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=320&q=80';
 }
 
 export function getDishImageUrl(dishName: string, imageUrl?: string | null): string {
