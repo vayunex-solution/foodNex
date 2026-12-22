@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
+  BedDouble,
   LayoutDashboard,
   ShoppingCart,
   ClipboardList,
@@ -80,6 +81,7 @@ interface NavItem {
 
 // null = show for all business types
 const ALL_NAV_ITEMS: NavItem[] = [
+  { href: '/hotel', labelKey: 'pos', label: 'HotelNex PMS', icon: BedDouble, permission: 'pos.use', businessTypes: null },
   { href: '/pos', labelKey: 'pos', icon: ShoppingCart, permission: 'pos.use', businessTypes: null },
   {
     href: '/dashboard',
@@ -170,6 +172,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
 
 export default function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, currentTenant, logout, lock } = useAuthStore();
   const { tablesRequired, kdsEnabled, whatsappEnabled, setKdsEnabled, setWhatsappEnabled } =
     usePosSettingsStore();
@@ -224,6 +227,12 @@ export default function AppSidebar() {
   const tSettings = useTranslations('settings');
   const { mode: themeMode, cycle: cycleThemeMode } = useThemeModeToggle();
   const [licenseFeatures, setLicenseFeatures] = useState<Record<string, boolean> | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<'pos' | 'hotel'>(() => {
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem('foodnex_workspace_mode') === 'hotel' ? 'hotel' : 'pos';
+    }
+    return 'pos';
+  });
   const [licensePlanInfo, setLicensePlanInfo] = useState<{
     plan: string;
     status: string;
@@ -265,8 +274,43 @@ export default function AppSidebar() {
         : tSettings('themeSystem');
   const ThemeModeIcon = themeModeIcon;
 
+  const hasPos = licenseFeatures ? licenseFeatures.pos !== false : true;
+  const hasHotel = licenseFeatures ? licenseFeatures.rooms === true : true;
+  const isHybrid = hasPos && hasHotel;
+  const isHotelOnly = !hasPos && hasHotel;
+  const activeMode: 'pos' | 'hotel' = isHotelOnly
+    ? 'hotel'
+    : !hasHotel
+      ? 'pos'
+      : pathname?.startsWith('/hotel')
+        ? 'hotel'
+        : workspaceMode;
+
+  useEffect(() => {
+    if (isHotelOnly && (pathname === '/pos' || pathname === '/')) {
+      router.replace('/hotel');
+    }
+  }, [isHotelOnly, pathname, router]);
+
+  const switchMode = (next: 'pos' | 'hotel') => {
+    setWorkspaceMode(next);
+    try {
+      window.localStorage.setItem('foodnex_workspace_mode', next);
+    } catch {
+      // ignore storage errors
+    }
+    router.push(next === 'hotel' ? '/hotel' : '/pos');
+    closeMobile();
+  };
+
   const businessType = currentTenant?.business_type || 'restaurant';
+  const HOTEL_MODE_HREFS = new Set(['/hotel', '/whatsapp', '/expenses', '/customers', '/staff', '/settings']);
   const navItems = ALL_NAV_ITEMS.filter((item) => {
+    if (activeMode === 'hotel') {
+      if (!HOTEL_MODE_HREFS.has(item.href)) return false;
+    } else if (item.href === '/hotel') {
+      return false;
+    }
     if (item.href === '/tables' && !tablesRequired) return false;
     // Hide KDS settings navigation when KDS is disabled.
     if (item.href === '/settings?tab=kds' && !kdsEnabled) return false;
@@ -373,12 +417,40 @@ export default function AppSidebar() {
                     )}
                   </div>
                   <span className="text-[10px] text-muted-foreground truncate">
-                    FoodNex · Vayunex Solution
+                    {activeMode === 'hotel' ? 'HotelNex · Vayunex Solution' : 'FoodNex · Vayunex Solution'}
                   </span>
                 </div>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          {isHybrid && (
+            <SidebarMenuItem className="px-2 pt-1 group-data-[collapsible=icon]:hidden">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => switchMode('pos')}
+                  className={`rounded-md px-2 py-1 transition-colors cursor-pointer ${
+                    activeMode === 'pos'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  FoodNex POS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('hotel')}
+                  className={`rounded-md px-2 py-1 transition-colors cursor-pointer ${
+                    activeMode === 'hotel'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  HotelNex
+                </button>
+              </div>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarHeader>
 

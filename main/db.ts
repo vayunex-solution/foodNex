@@ -10686,6 +10686,74 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 139,
+    name: 'add_hotel_pms_tables',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS hotel_rooms (
+          id TEXT PRIMARY KEY,
+          room_number TEXT NOT NULL UNIQUE,
+          floor TEXT DEFAULT 'Ground Floor',
+          room_type TEXT DEFAULT 'Deluxe',
+          base_rate REAL NOT NULL DEFAULT 1500,
+          hourly_rate REAL NOT NULL DEFAULT 600,
+          max_occupancy INTEGER NOT NULL DEFAULT 2,
+          status TEXT NOT NULL DEFAULT 'available',
+          notes TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS hotel_stays (
+          id TEXT PRIMARY KEY,
+          stay_number TEXT NOT NULL UNIQUE,
+          room_id TEXT NOT NULL,
+          room_number TEXT NOT NULL,
+          guest_name TEXT NOT NULL,
+          guest_phone TEXT NOT NULL,
+          guest_email TEXT DEFAULT NULL,
+          id_proof_type TEXT DEFAULT 'Aadhaar',
+          id_proof_number TEXT DEFAULT NULL,
+          company_gstin TEXT DEFAULT NULL,
+          adults INTEGER NOT NULL DEFAULT 1,
+          children INTEGER NOT NULL DEFAULT 0,
+          stay_type TEXT NOT NULL DEFAULT 'night',
+          check_in_at TEXT NOT NULL,
+          expected_check_out_at TEXT NOT NULL,
+          actual_check_out_at TEXT DEFAULT NULL,
+          room_rate REAL NOT NULL DEFAULT 1500,
+          nights_or_hours REAL NOT NULL DEFAULT 1,
+          gst_rate REAL NOT NULL DEFAULT 12,
+          tax_amount REAL NOT NULL DEFAULT 0,
+          discount_amount REAL NOT NULL DEFAULT 0,
+          advance_paid REAL NOT NULL DEFAULT 0,
+          payment_mode TEXT DEFAULT 'cash',
+          status TEXT NOT NULL DEFAULT 'checked_in',
+          notes TEXT DEFAULT NULL,
+          created_by TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS hotel_folio_charges (
+          id TEXT PRIMARY KEY,
+          stay_id TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'other',
+          description TEXT NOT NULL,
+          amount REAL NOT NULL DEFAULT 0,
+          gst_amount REAL NOT NULL DEFAULT 0,
+          order_id TEXT DEFAULT NULL,
+          created_by TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_hotel_stays_status ON hotel_stays(status);
+        CREATE INDEX IF NOT EXISTS idx_hotel_stays_room ON hotel_stays(room_id);
+        CREATE INDEX IF NOT EXISTS idx_hotel_folio_stay ON hotel_folio_charges(stay_id);
+      `);
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(
