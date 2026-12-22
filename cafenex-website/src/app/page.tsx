@@ -337,7 +337,32 @@ export default function HomePage() {
               <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
                 <div className="flex flex-col gap-4">
                   <div>
-                    <h3 className="text-xl font-bold text-[#111D4A]">Starter FoodNex</h3>
+                    <h3 className="text-xl font-bold text-[#111D4A]">7-Day Free Trial</h3>
+                    <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
+                      ₹0 <span className="text-sm font-normal text-slate-600">/ 7 days</span>
+                    </p>
+                  </div>
+                  <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Modules Unlocked
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Auto-starts after Setup
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 POS Terminal
+                    </li>
+                  </ul>
+                </div>
+                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-center text-sm font-semibold transition-colors cursor-pointer">
+                  Start 7-Day Plan Trial
+                </BookDemoButton>
+              </article>
+
+              <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <h3 className="text-xl font-bold text-[#111D4A]">Starter POS</h3>
                     <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
                       ₹4,999 <span className="text-sm font-normal text-slate-600">/ year</span>
                     </p>
@@ -356,34 +381,6 @@ export default function HomePage() {
                 </div>
                 <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-sm font-semibold transition-colors cursor-pointer">
                   Choose Starter
-                </BookDemoButton>
-              </article>
-
-              <article className="h-full bg-white border border-blue-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-xl font-bold text-[#111D4A]">HotelNex PMS</h3>
-                    <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-blue-100 text-[#1E3A8A] shrink-0">
-                      Hotels Only
-                    </span>
-                  </div>
-                  <p className="text-3xl font-extrabold text-[#111D4A]">
-                    ₹6,999 <span className="text-sm font-normal text-slate-600">/ year</span>
-                  </p>
-                  <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Live Room Rack + 24h &amp; Hourly Stay
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Auto 12%/18% Hotel GST + Police Register
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> WhatsApp Check-Out Bill (1 PC)
-                    </li>
-                  </ul>
-                </div>
-                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-sm font-semibold transition-colors cursor-pointer">
-                  Choose HotelNex
                 </BookDemoButton>
               </article>
 
@@ -417,21 +414,18 @@ export default function HomePage() {
 
               <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
                 <div className="flex flex-col gap-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-xl font-bold text-[#111D4A]">Enterprise Hybrid</h3>
-                    <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                      POS + Hotel
-                    </span>
+                  <div>
+                    <h3 className="text-xl font-bold text-[#111D4A]">Enterprise Hotel</h3>
+                    <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
+                      ₹14,999 <span className="text-sm font-normal text-slate-600">/ year</span>
+                    </p>
                   </div>
-                  <p className="text-3xl font-extrabold text-[#111D4A]">
-                    ₹14,999 <span className="text-sm font-normal text-slate-600">/ year</span>
-                  </p>
                   <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1-Click Toggle: FoodNex ⇄ HotelNex
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Hotel Room QR + Auto Markup
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Unified Room Folio (Room + Food) + Room QR
+                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Pro + Theft Audit &amp; Auto Cloud Backup
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
@@ -439,7 +433,7 @@ export default function HomePage() {
                   </ul>
                 </div>
                 <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-sm font-semibold transition-colors cursor-pointer">
-                  Request Hybrid
+                  Request Enterprise
                 </BookDemoButton>
               </article>
             </div>

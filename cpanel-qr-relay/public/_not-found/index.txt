@@ -1,49 +1,50 @@
 1:"$Sreact.fragment"
 2:"$Sreact.suspense"
-3:"static/chunks/8409-6373923c44c3aac5.js"
-4:"static/chunks/9271-ba159fbc318c819c.js"
-5:"static/chunks/9261-b63ad18dbc0fd5ce.js"
-6:"static/chunks/2507-d28a826e0850fe45.js"
-7:"static/chunks/8718-588d6a0b92ebac91.js"
-8:"static/chunks/716-22e62998147c0ff2.js"
-9:"static/chunks/6268-2e07095f7268bcce.js"
-a:"static/chunks/948-3cfbc6ee865fe089.js"
-b:"static/chunks/2718-ffa5121d878b713b.js"
-c:"static/chunks/900-083d36710dbd3b79.js"
-d:"static/chunks/9557-ceff45e46448c49b.js"
-e:"static/chunks/9050-6666c79e98cf4408.js"
-f:"static/chunks/503-dcf063daa35fcb63.js"
-10:"static/chunks/9440-1baeb0fc130504d6.js"
-11:"static/chunks/app/layout-c28727b6b7529f97.js"
-12:"PostHogBootstrap"
-13:I[16003,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"$12"]
-14:I[43112,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"I18nProvider"]
-15:I[57153,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"default"]
-16:I[62928,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"default"]
-17:I[37493,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"HtmlLangSync"]
-18:I[47063,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"ThemeSync"]
-19:"NumberInputWheelGuard"
-1a:I[32024,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"$19"]
-1b:I[79440,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"default"]
-1c:I[57121,[],""]
-1d:I[74581,[],""]
-1e:"DirectionalToaster"
-1f:I[78651,["8409","$3","9271","$4","9261","$5","2507","$6","8718","$7","716","$8","6268","$9","948","$a","2718","$b","900","$c","9557","$d","9050","$e","503","$f","9440","$10","7177","$11"],"$1e"]
-23:I[90484,[],"OutletBoundary"]
-25:"ViewportBoundary"
-26:I[90484,[],"$25"]
-28:"MetadataBoundary"
-29:I[90484,[],"$28"]
-2b:"static/chunks/app/global-error-a78956d66a4448d4.js"
-2c:I[26719,["503","$f","4219","$2b"],"default"]
+3:"static/chunks/9271-ba159fbc318c819c.js"
+4:"static/chunks/8409-6373923c44c3aac5.js"
+5:"static/chunks/2507-d28a826e0850fe45.js"
+6:"static/chunks/9261-b63ad18dbc0fd5ce.js"
+7:"static/chunks/7148-589877ac42654b74.js"
+8:"static/chunks/1752-730b4d3c631f1551.js"
+9:"static/chunks/716-22e62998147c0ff2.js"
+a:"static/chunks/6268-c121e6fe06624525.js"
+b:"static/chunks/948-3cfbc6ee865fe089.js"
+c:"static/chunks/2718-ffa5121d878b713b.js"
+d:"static/chunks/900-083d36710dbd3b79.js"
+e:"static/chunks/9557-ceff45e46448c49b.js"
+f:"static/chunks/9050-6666c79e98cf4408.js"
+10:"static/chunks/503-dcf063daa35fcb63.js"
+11:"static/chunks/9440-1baeb0fc130504d6.js"
+12:"static/chunks/app/layout-2f8c7c342d9759b7.js"
+13:"PostHogBootstrap"
+14:I[16003,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"$13"]
+15:I[43112,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"I18nProvider"]
+16:I[57153,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"default"]
+17:I[62928,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"default"]
+18:I[37493,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"HtmlLangSync"]
+19:I[47063,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"ThemeSync"]
+1a:"NumberInputWheelGuard"
+1b:I[32024,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"$1a"]
+1c:I[79440,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"default"]
+1d:I[57121,[],""]
+1e:I[74581,[],""]
+1f:"DirectionalToaster"
+20:I[78651,["9271","$3","8409","$4","2507","$5","9261","$6","7148","$7","1752","$8","716","$9","6268","$a","948","$b","2718","$c","900","$d","9557","$e","9050","$f","503","$10","9440","$11","7177","$12"],"$1f"]
+24:I[90484,[],"OutletBoundary"]
+26:"ViewportBoundary"
+27:I[90484,[],"$26"]
+29:"MetadataBoundary"
+2a:I[90484,[],"$29"]
+2c:"static/chunks/app/global-error-a78956d66a4448d4.js"
+2d:I[26719,["503","$10","4219","$2c"],"default"]
 :HL["/_next/static/css/0966f23c4e65f3bf.css","style"]
-:HL["/_next/static/css/f7868e594a08aa01.css","style"]
-21:X
-22:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],null,["$","$L23",null,{"children":["$","$2",null,{"name":"Next.MetadataOutlet","children":"$@24"}]}]]}],"p":false,"v":null}}]]
-20:[["children",{"s":"_not-found","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L1c",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L1d",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$21"},"c":"$Q22"}]]
-0:{"P":null,"c":["","_not-found",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/0966f23c4e65f3bf.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/css/f7868e594a08aa01.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":[["$","head",null,{"children":["$","script",null,{"dangerouslySetInnerHTML":{"__html":"(function(){try{var p=new URLSearchParams(location.search).get('theme');var t=(p==='dark'||p==='light')?p:localStorage.getItem('flo-theme-resolved');if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();"}}]}],["$","body",null,{"className":"__variable_1f9804 __variable_a06275 antialiased","children":[["$","$2",null,{"fallback":null,"children":["$","$L13",null,{}]}],["$","$L14",null,{"children":[["$","$L15",null,{}],["$","$L16",null,{}],["$","$L17",null,{}],["$","$L18",null,{}],["$","$L1a",null,{}],["$","$L1b",null,{"children":["$","$L1c",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L1d",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L1f",null,{}]]}],["$","script",null,{"dangerouslySetInnerHTML":{"__html":"\n              if ('serviceWorker' in navigator) {\n                window.addEventListener('load', () => {\n                  navigator.serviceWorker.register('/sw.js').catch(() => {});\n                });\n              }\n            "}}]]}]]}]]}],"p":false,"v":null},"c":"$Q20"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L26",null,{"children":"$L27"}],["$","$L29",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$2",null,{"name":"Next.Metadata","children":"$L2a"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$2c",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","l":"$undefined","p":"$undefined","d":"$undefined","b":"WV3dWRb9GtXZYcoIV5LNl"}
-21:C
-27:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"}],["$","meta","2",{"name":"theme-color","content":"#111D4A"}]]
-2d:I[86869,[],"IconMark"]
-24:null
-2a:[["$","title","0",{"children":"FoodNex | Vayunex Solution"}],["$","meta","1",{"name":"description","content":"FoodNex Smart Cafe & Restaurant POS by Vayunex Solution"}],["$","link","2",{"rel":"manifest","href":"/manifest.json","crossOrigin":"$undefined"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"FoodNex"}],["$","meta","5",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","link","6",{"rel":"icon","href":"/favicon.ico?168c444707ea41fe","type":"image/x-icon","sizes":"32x32"}],["$","link","7",{"rel":"icon","href":"/favicon.ico","sizes":"any"}],["$","link","8",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","9",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","10",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L2d","11",{}]]
+:HL["/_next/static/css/745bfe62498b47f0.css","style"]
+22:X
+23:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],null,["$","$L24",null,{"children":["$","$2",null,{"name":"Next.MetadataOutlet","children":"$@25"}]}]]}],"p":false,"v":null}}]]
+21:[["children",{"s":"_not-found","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L1d",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L1e",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$22"},"c":"$Q23"}]]
+0:{"P":null,"c":["","_not-found",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/0966f23c4e65f3bf.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/css/745bfe62498b47f0.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":[["$","head",null,{"children":["$","script",null,{"dangerouslySetInnerHTML":{"__html":"(function(){try{var p=new URLSearchParams(location.search).get('theme');var t=(p==='dark'||p==='light')?p:localStorage.getItem('flo-theme-resolved');if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();"}}]}],["$","body",null,{"className":"__variable_1f9804 __variable_a06275 antialiased","children":[["$","$2",null,{"fallback":null,"children":["$","$L14",null,{}]}],["$","$L15",null,{"children":[["$","$L16",null,{}],["$","$L17",null,{}],["$","$L18",null,{}],["$","$L19",null,{}],["$","$L1b",null,{}],["$","$L1c",null,{"children":["$","$L1d",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L1e",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L20",null,{}]]}],["$","script",null,{"dangerouslySetInnerHTML":{"__html":"\n              if ('serviceWorker' in navigator) {\n                window.addEventListener('load', () => {\n                  navigator.serviceWorker.register('/sw.js').catch(() => {});\n                });\n              }\n            "}}]]}]]}]]}],"p":false,"v":null},"c":"$Q21"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L27",null,{"children":"$L28"}],["$","$L2a",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$2",null,{"name":"Next.Metadata","children":"$L2b"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$2d",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","l":"$undefined","p":"$undefined","d":"$undefined","b":"pVKmxsf6q_191mqtuAvzZ"}
+22:C
+28:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"}],["$","meta","2",{"name":"theme-color","content":"#111D4A"}]]
+2e:I[86869,[],"IconMark"]
+25:null
+2b:[["$","title","0",{"children":"FoodNex | Vayunex Solution"}],["$","meta","1",{"name":"description","content":"FoodNex Smart Cafe & Restaurant POS by Vayunex Solution"}],["$","link","2",{"rel":"manifest","href":"/manifest.json","crossOrigin":"$undefined"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"FoodNex"}],["$","meta","5",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","link","6",{"rel":"icon","href":"/favicon.ico?168c444707ea41fe","type":"image/x-icon","sizes":"32x32"}],["$","link","7",{"rel":"icon","href":"/favicon.ico","sizes":"any"}],["$","link","8",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","9",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","10",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L2e","11",{}]]

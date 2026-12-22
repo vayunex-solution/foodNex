@@ -57,47 +57,37 @@ const DEFAULT_PLANS = [
     monthly_price: 0,
     yearly_price: 0,
     max_terminals: 1,
-    features: { pos: true, qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
+    features: { qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
   {
     id: 'plan-starter',
     code: 'starter',
-    name: 'Starter FoodNex POS (Yearly)',
+    name: 'Starter POS (Yearly)',
     monthly_price: 0,
     yearly_price: 4999,
     max_terminals: 1,
-    features: { pos: true, qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
-    is_active: 1,
-  },
-  {
-    id: 'plan-hotel',
-    code: 'hotel',
-    name: 'HotelNex PMS Only (Yearly)',
-    monthly_price: 0,
-    yearly_price: 6999,
-    max_terminals: 1,
-    features: { pos: false, qr_ordering: false, rooms: true, whatsapp: true, marketing: false, ai_menu: false, kds: false, inventory: false },
+    features: { qr_ordering: false, rooms: false, whatsapp: false, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
   {
     id: 'plan-pro',
     code: 'pro',
-    name: 'Pro FoodNex + QR + WhatsApp (Yearly)',
+    name: 'Pro Cafe + QR + WhatsApp (Yearly)',
     monthly_price: 0,
     yearly_price: 8999,
     max_terminals: 1,
-    features: { pos: true, qr_ordering: true, rooms: false, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
+    features: { qr_ordering: true, rooms: false, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
   {
     id: 'plan-enterprise',
     code: 'enterprise',
-    name: 'Enterprise Hybrid: FoodNex + HotelNex (Yearly)',
+    name: 'Enterprise Hotel & Multi-Outlet (Yearly)',
     monthly_price: 0,
     yearly_price: 14999,
     max_terminals: 1,
-    features: { pos: true, qr_ordering: true, rooms: true, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
+    features: { qr_ordering: true, rooms: true, whatsapp: true, marketing: false, ai_menu: true, kds: true, inventory: true },
     is_active: 1,
   },
 ];
@@ -953,7 +943,7 @@ app.post('/api/public/trial/start', async (req, res) => {
 
     const plans = await listPlans();
     const rawIntended = String(intended_plan || requestedPlan || 'starter').trim().toLowerCase();
-    const intendedCode = ['starter', 'hotel', 'pro', 'enterprise'].includes(rawIntended) ? rawIntended : 'starter';
+    const intendedCode = ['starter', 'pro', 'enterprise'].includes(rawIntended) ? rawIntended : 'starter';
     const targetPlan =
       plans.find((p) => p.code === intendedCode) ||
       plans.find((p) => p.code === 'starter') ||
