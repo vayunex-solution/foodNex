@@ -1,8 +1,60 @@
 import { Router, Request, Response } from 'express';
 import { requirePermission } from '../services/authorization';
-import { getDatabase } from '../db';
+import { getDatabase, getSettingValue } from '../db';
+import { parsePhoneE164 } from '../lib/phone';
+import * as whatsapp from '../services/whatsapp';
 
 const router = Router();
+
+const MAX_CAMPAIGN_BATCH = 50;
+const MIN_DELAY_MS = 18_000;
+const MAX_DELAY_MS = 42_000;
+const BATCH_PAUSE_EVERY = 10;
+const BATCH_PAUSE_MIN_MS = 60_000;
+const BATCH_PAUSE_MAX_MS = 90_000;
+
+interface CampaignState {
+  id: string;
+  status: 'running' | 'completed' | 'stopped' | 'error';
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  current_name: string | null;
+  current_index: number;
+  next_send_at: string | null;
+  delay_mode: string;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+  recent_logs: Array<{ name: string; phone: string; status: 'sent' | 'failed' | 'skipped'; detail?: string; at: string }>;
+}
+
+let activeCampaign: CampaignState | null = null;
+let stopRequested = false;
+
+function randomBetween(minMs: number, maxMs: number): number {
+  return Math.floor(minMs + Math.random() * (maxMs - minMs));
+}
+
+function sleepInterruptible(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const step = 500;
+    let elapsed = 0;
+    const timer = setInterval(() => {
+      elapsed += step;
+      if (stopRequested || elapsed >= ms) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, step);
+  });
+}
+
+function renderPersonalizedMessage(template: string, guestName: string): string {
+  const safeName = guestName && guestName.trim() ? guestName.trim() : 'Guest';
+  return template.replace(/\{\{\s*name\s*\}\}/gi, safeName).trim();
+}
 
 interface AudienceRow {
   id: string;
@@ -57,13 +109,197 @@ router.get(
   },
 );
 
+router.get(
+  '/whatsapp-campaign/status',
+  requirePermission('whatsapp.use'),
+  (_req: Request, res: Response) => {
+    res.json({ campaign: activeCampaign });
+  },
+);
+
+router.post(
+  '/whatsapp-campaign/stop',
+  requirePermission('whatsapp.use'),
+  (_req: Request, res: Response) => {
+    if (!activeCampaign || activeCampaign.status !== 'running') {
+      return res.json({ ok: true, campaign: activeCampaign });
+    }
+    stopRequested = true;
+    activeCampaign.status = 'stopped';
+    activeCampaign.next_send_at = null;
+    activeCampaign.finished_at = new Date().toISOString();
+    return res.json({ ok: true, campaign: activeCampaign });
+  },
+);
+
+router.post(
+  '/whatsapp-campaign/start',
+  requirePermission('whatsapp.use'),
+  async (req: Request, res: Response) => {
+    if (activeCampaign && activeCampaign.status === 'running') {
+      return res.status(409).json({
+        error: 'A WhatsApp campaign is already running in the background.',
+        campaign: activeCampaign,
+      });
+    }
+
+    const waStatus = whatsapp.getStatus();
+    if (waStatus.state !== 'connected') {
+      return res.status(400).json({
+        error: 'WhatsApp is not connected. Please connect WhatsApp first.',
+      });
+    }
+
+    const rawIds = Array.isArray(req.body?.customer_ids) ? req.body.customer_ids : [];
+    const messageTemplate = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (!messageTemplate) {
+      return res.status(400).json({ error: 'Campaign message cannot be empty.' });
+    }
+    if (rawIds.length === 0) {
+      return res.status(400).json({ error: 'Select at least 1 opted-in guest.' });
+    }
+
+    const uniqueIds = Array.from(new Set(rawIds.map((id: unknown) => String(id).trim()).filter(Boolean))).slice(
+      0,
+      MAX_CAMPAIGN_BATCH,
+    );
+
+    const db = getDatabase();
+    const placeholders = uniqueIds.map(() => '?').join(',');
+    const targets = db
+      .prepare(
+        `SELECT id, name, phone
+         FROM customers
+         WHERE id IN (${placeholders})
+           AND COALESCE(is_active, 1) = 1
+           AND COALESCE(whatsapp_opt_in, 0) = 1
+           AND phone IS NOT NULL
+           AND TRIM(phone) != ''`,
+      )
+      .all(...uniqueIds) as Array<{ id: string; name: string; phone: string }>;
+
+    if (targets.length === 0) {
+      return res.status(400).json({
+        error: 'No eligible WhatsApp opted-in contacts with valid phone numbers found in selection.',
+      });
+    }
+
+    const defaultCountry = String(getSettingValue('country_code') || 'IN').toUpperCase();
+    const userId = (req as { user?: { userId?: string } }).user?.userId ?? null;
+
+    stopRequested = false;
+    const campaign: CampaignState = {
+      id: `cmp_${Date.now()}`,
+      status: 'running',
+      total: targets.length,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      current_name: targets[0]?.name || null,
+      current_index: 0,
+      next_send_at: new Date().toISOString(),
+      delay_mode: 'Human-Like (18-42s + 10-msg break)',
+      error: null,
+      started_at: new Date().toISOString(),
+      finished_at: null,
+      recent_logs: [],
+    };
+    activeCampaign = campaign;
+
+    void (async () => {
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          if (stopRequested) break;
+
+          const target = targets[i];
+          campaign.current_index = i + 1;
+          campaign.current_name = target.name || target.phone;
+
+          const currentWa = whatsapp.getStatus();
+          if (currentWa.state !== 'connected') {
+            campaign.status = 'error';
+            campaign.error = 'WhatsApp disconnected mid-campaign. Paused for number safety.';
+            break;
+          }
+
+          const parsed = parsePhoneE164(target.phone, defaultCountry);
+          if (!parsed) {
+            campaign.skipped += 1;
+            campaign.recent_logs.unshift({
+              name: target.name || 'Guest',
+              phone: target.phone,
+              status: 'skipped',
+              detail: 'Invalid phone format',
+              at: new Date().toISOString(),
+            });
+            campaign.recent_logs = campaign.recent_logs.slice(0, 15);
+            continue;
+          }
+
+          const body = renderPersonalizedMessage(messageTemplate, target.name);
+          const result = await whatsapp.sendMessage({
+            phoneE164: parsed.e164,
+            body,
+            billId: null,
+            customerId: target.id,
+            kind: 'auto_followup',
+            userId,
+          });
+
+          if (result.ok) {
+            campaign.sent += 1;
+            campaign.recent_logs.unshift({
+              name: target.name || 'Guest',
+              phone: parsed.e164,
+              status: 'sent',
+              at: new Date().toISOString(),
+            });
+          } else {
+            campaign.failed += 1;
+            campaign.recent_logs.unshift({
+              name: target.name || 'Guest',
+              phone: parsed.e164,
+              status: 'failed',
+              detail: result.error || result.reason || 'Send failed',
+              at: new Date().toISOString(),
+            });
+          }
+          campaign.recent_logs = campaign.recent_logs.slice(0, 15);
+
+          if (stopRequested || i === targets.length - 1) break;
+
+          const isBatchBreak = (i + 1) % BATCH_PAUSE_EVERY === 0;
+          const waitMs = isBatchBreak
+            ? randomBetween(BATCH_PAUSE_MIN_MS, BATCH_PAUSE_MAX_MS)
+            : randomBetween(MIN_DELAY_MS, MAX_DELAY_MS);
+
+          campaign.next_send_at = new Date(Date.now() + waitMs).toISOString();
+          await sleepInterruptible(waitMs);
+        }
+
+        if (campaign.status === 'running') {
+          campaign.status = stopRequested ? 'stopped' : 'completed';
+        }
+      } catch (err) {
+        campaign.status = 'error';
+        campaign.error = err instanceof Error ? err.message : 'Unexpected campaign error';
+      } finally {
+        campaign.next_send_at = null;
+        campaign.finished_at = new Date().toISOString();
+      }
+    })();
+
+    return res.status(202).json({ ok: true, campaign });
+  },
+);
+
 router.post(
   '/whatsapp-send',
   requirePermission('whatsapp.use'),
   async (_req: Request, res: Response) => {
     return res.status(403).json({
       error:
-        'Bulk promotional WhatsApp blasts are disabled on unofficial WhatsApp Web to protect your business number from permanent ban. Use 1-to-1 WhatsApp Bills, Day-End Owner Summary, or Export CSV for Official WhatsApp Cloud API.',
+        'Instant bulk blasts are disabled. Use the Human-Like Safe Campaign runner (/marketing/whatsapp-campaign/start) instead.',
     });
   },
 );

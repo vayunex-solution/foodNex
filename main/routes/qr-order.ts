@@ -105,8 +105,20 @@ function isQrDeviceBlocked(deviceId: string): boolean {
   return getBlockedQrDevices().some((d) => d.device_id === clean);
 }
 
-function isQrTablePinRequired(): boolean {
+function isQrPinRequiredForLocation(locationType?: string | null): boolean {
+  if (locationType === 'room') {
+    return getSettingValue('qr_room_pin_enabled') === 'true';
+  }
+  if (locationType === 'office') {
+    return getSettingValue('qr_office_pin_enabled') === 'true';
+  }
   return getSettingValue('qr_table_pin_enabled') === 'true';
+}
+
+function getPinLocationLabel(locationType?: string | null): string {
+  if (locationType === 'room') return 'Room Standee';
+  if (locationType === 'office') return 'Office Standee';
+  return 'Dine-In Table';
 }
 
 function isQrTablePinValid(pin: string, table?: TableRow | null): boolean {
@@ -129,6 +141,15 @@ export function rotateTableQrPin(tableId: string): string {
   return nextPin;
 }
 
+function isTablePinFixed(tableId: string): boolean {
+  try {
+    const parsed = JSON.parse(getSettingValue('qr_fixed_pin_table_ids') || '[]');
+    return Array.isArray(parsed) && parsed.map(String).includes(String(tableId));
+  } catch {
+    return false;
+  }
+}
+
 export function ensureTableQrPinFresh(table: TableRow): boolean {
   const currentPin = (table.qr_pin || '').trim();
   if (!currentPin) {
@@ -136,8 +157,12 @@ export function ensureTableQrPinFresh(table: TableRow): boolean {
     table.qr_pin_rotated_at = now();
     return true;
   }
-  if (getSettingValue('qr_table_pin_enabled') !== 'true') return false;
-  const schedule = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
+  if (isTablePinFixed(table.id)) return false;
+  const isStandeeLocation = table.location_type === 'room' || table.location_type === 'office';
+  if (!isQrPinRequiredForLocation(table.location_type)) return false;
+  const schedule = isStandeeLocation
+    ? (getSettingValue('qr_standee_pin_rotation') || 'fixed').trim()
+    : (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
   if (schedule !== 'daily' && schedule !== 'weekly' && schedule !== 'monthly') return false;
   const rotatedAtRaw = (table.qr_pin_rotated_at || '').trim();
   const rotatedAtMs = rotatedAtRaw ? Date.parse(rotatedAtRaw) : 0;
@@ -161,17 +186,19 @@ function productRequiresKitchen(product: { requires_kitchen?: unknown }): boolea
     : Number(product.requires_kitchen) !== 0;
 }
 
-function loadActiveTableOrder(tableId: string) {
+function loadActiveTableOrder(tableId: string, deviceId?: string) {
+  const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (!cleanDevice) return null;
   const db = getDatabase();
   const order = parseRowJson(
     db
       .prepare(
         `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
          FROM orders
-         WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
+         WHERE table_id = ? AND qr_device_id = ? AND status NOT IN ('completed', 'cancelled')
          ORDER BY id DESC LIMIT 1`,
       )
-      .get(tableId) as any,
+      .get(tableId, cleanDevice) as any,
   );
   if (!order) return null;
   const items = attachEffectiveAddons(
@@ -186,7 +213,9 @@ function loadActiveTableOrder(tableId: string) {
   return { ...order, items };
 }
 
-function loadRecentTerminalTableOrder(tableId: string) {
+function loadRecentTerminalTableOrder(tableId: string, deviceId?: string) {
+  const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (!cleanDevice) return null;
   const db = getDatabase();
   const order = parseRowJson(
     db
@@ -194,11 +223,12 @@ function loadRecentTerminalTableOrder(tableId: string) {
         `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
          FROM orders
          WHERE table_id = ?
+           AND qr_device_id = ?
            AND status IN ('completed', 'cancelled')
            AND created_at >= datetime('now', '-30 minutes')
          ORDER BY id DESC LIMIT 1`,
       )
-      .get(tableId) as any,
+      .get(tableId, cleanDevice) as any,
   );
   if (!order) return null;
   const items = attachEffectiveAddons(
@@ -282,8 +312,14 @@ export function upsertQrGuest(
   };
 }
 
-function loadTableOrderHistory(tableId: string, guestPhone?: string, guestEmail?: string) {
+function loadTableOrderHistory(
+  tableId: string,
+  guestPhone?: string,
+  guestEmail?: string,
+  deviceId?: string,
+) {
   const db = getDatabase();
+  const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
   const rawPhone = typeof guestPhone === 'string' ? guestPhone.trim() : '';
   const country = getSettingValue('country') || getSettingValue('tenant_country') || 'IN';
   const cleanPhone = (rawPhone ? parsePhoneE164(rawPhone, country)?.e164 : null) || rawPhone;
@@ -304,27 +340,27 @@ function loadTableOrderHistory(tableId: string, guestPhone?: string, guestEmail?
     }
   }
 
-  const orders =
-    customerIds.length > 0
-      ? (db
-          .prepare(
-            `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-             FROM orders
-             WHERE (table_id = ? AND date(created_at) = date('now'))
-                OR customer_id IN (${customerIds.map(() => '?').join(',')})
-             ORDER BY id DESC LIMIT 20`,
-          )
-          .all(tableId, ...customerIds)
-          .map(parseRowJson) as any[])
-      : (db
-          .prepare(
-            `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-             FROM orders
-             WHERE table_id = ? AND date(created_at) = date('now')
-             ORDER BY id DESC LIMIT 10`,
-          )
-          .all(tableId)
-          .map(parseRowJson) as any[]);
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (cleanDevice) {
+    conditions.push('(table_id = ? AND qr_device_id = ?)');
+    params.push(tableId, cleanDevice);
+  }
+  if (customerIds.length > 0) {
+    conditions.push(`customer_id IN (${customerIds.map(() => '?').join(',')})`);
+    params.push(...customerIds);
+  }
+  if (conditions.length === 0) return [];
+
+  const orders = db
+    .prepare(
+      `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE ${conditions.join(' OR ')}
+       ORDER BY id DESC LIMIT 20`,
+    )
+    .all(...params)
+    .map(parseRowJson) as any[];
   return orders.map((order) => ({
     ...order,
     items: db
@@ -633,7 +669,9 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
     };
   });
 
-  const activeOrder = loadActiveTableOrder(table.id);
+  const reqDeviceId =
+    typeof req.query.device_id === 'string' ? req.query.device_id.trim().slice(0, 128) : '';
+  const activeOrder = loadActiveTableOrder(table.id, reqDeviceId);
   const upi = getUpiSettings();
   let upiQrDataUrl: string | null = null;
   let upiUri: string | null = null;
@@ -665,7 +703,7 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
       upi_vpa: upi.vpa || null,
       upi_payee_name: upi.payeeName || null,
       google_client_id: getSettingValue('qr_google_client_id') || process.env.GOOGLE_CLIENT_ID || null,
-      require_table_pin: isQrTablePinRequired(),
+      require_table_pin: isQrPinRequiredForLocation(table.location_type),
       device_blocked:
         typeof req.query.device_id === 'string' ? isQrDeviceBlocked(req.query.device_id) : false,
     },
@@ -685,11 +723,12 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
           upi_qr_data_url: upiQrDataUrl,
         }
       : null,
-    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
+    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id, reqDeviceId),
     order_history: loadTableOrderHistory(
       table.id,
       typeof req.query.guest_phone === 'string' ? req.query.guest_phone : undefined,
       typeof req.query.guest_email === 'string' ? req.query.guest_email : undefined,
+      reqDeviceId,
     ),
   });
 }));
@@ -706,15 +745,18 @@ router.get('/:token/status', qrReadLimit, (req: Request, res: Response) => {
     void syncQrCloudOnce();
   }
   res.setHeader('Cache-Control', 'no-store');
-  const activeOrder = loadActiveTableOrder(table.id);
+  const reqDeviceIdStatus =
+    typeof req.query.device_id === 'string' ? req.query.device_id.trim().slice(0, 128) : '';
+  const activeOrder = loadActiveTableOrder(table.id, reqDeviceIdStatus);
   res.json({
     table: { id: table.id, number: table.number, status: table.status },
     active_order: activeOrder,
-    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id),
+    recent_order: activeOrder ? null : loadRecentTerminalTableOrder(table.id, reqDeviceIdStatus),
     order_history: loadTableOrderHistory(
       table.id,
       typeof req.query.guest_phone === 'string' ? req.query.guest_phone : undefined,
       typeof req.query.guest_email === 'string' ? req.query.guest_email : undefined,
+      reqDeviceIdStatus,
     ),
   });
 });
@@ -760,7 +802,7 @@ router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
   res.json({
     ok: true,
     guest,
-    order_history: loadTableOrderHistory(table.id, phone, email),
+    order_history: loadTableOrderHistory(table.id, phone, email, deviceId),
   });
 });
 
@@ -793,9 +835,13 @@ router.post(
     if (!isTrustedCloudForward && ensureTableQrPinFresh(table)) {
       void syncQrCloudOnce();
     }
-    if (!isTrustedCloudForward && isQrTablePinRequired() && !isQrTablePinValid(tablePin, table)) {
+    if (
+      !isTrustedCloudForward &&
+      isQrPinRequiredForLocation(table.location_type) &&
+      !isQrTablePinValid(tablePin, table)
+    ) {
       return res.status(403).json({
-        error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
+        error: `Invalid or missing ${getPinLocationLabel(table.location_type)} PIN. Please check the QR standee or ask staff.`,
       });
     }
 
@@ -1009,27 +1055,30 @@ router.post(
         customer: null,
       });
 
-      const existingActive = db
-        .prepare(
-          `SELECT id, order_number, status, subtotal, tax_amount, total, service_charge, packaging_charge
-           FROM orders
-           WHERE table_id = ?
-             AND status NOT IN ('completed', 'cancelled')
-             AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')
-           ORDER BY id DESC LIMIT 1`,
-        )
-        .get(table.id) as
-        | {
-            id: number;
-            order_number: string;
-            status: string;
-            subtotal: number;
-            tax_amount: number;
-            total: number;
-            service_charge: number;
-            packaging_charge: number;
-          }
-        | undefined;
+      const existingActive = deviceId
+        ? (db
+            .prepare(
+              `SELECT id, order_number, status, subtotal, tax_amount, total, service_charge, packaging_charge
+               FROM orders
+               WHERE table_id = ?
+                 AND qr_device_id = ?
+                 AND status NOT IN ('completed', 'cancelled')
+                 AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')
+               ORDER BY id DESC LIMIT 1`,
+            )
+            .get(table.id, deviceId) as
+            | {
+                id: number;
+                order_number: string;
+                status: string;
+                subtotal: number;
+                tax_amount: number;
+                total: number;
+                service_charge: number;
+                packaging_charge: number;
+              }
+            | undefined)
+        : undefined;
 
       const isAppend = Boolean(existingActive);
       const orderNumber = existingActive ? existingActive.order_number : generateOrderNumber();
@@ -1280,6 +1329,9 @@ router.post(
       });
       cloudSync.recordOrderChanged(result.orderId, 'order.created');
       if (
+        table.location_type !== 'room' &&
+        table.location_type !== 'office' &&
+        !isTablePinFixed(table.id) &&
         getSettingValue('qr_table_pin_enabled') === 'true' &&
         (getSettingValue('qr_table_pin_rotation') || '').trim() === 'per_order'
       ) {

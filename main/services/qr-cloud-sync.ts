@@ -235,8 +235,11 @@ function buildCloudSnapshot(storeId: string) {
     .all() as Array<Record<string, unknown>>;
 
   const pinRotation = (getSettingValue('qr_table_pin_rotation') || 'manual').trim();
+  const standeePinRotation = (getSettingValue('qr_standee_pin_rotation') || 'fixed').trim();
   const pinEnabled = getSettingValue('qr_table_pin_enabled') === 'true';
-  const periodMs =
+  const roomPinEnabled = getSettingValue('qr_room_pin_enabled') === 'true';
+  const officePinEnabled = getSettingValue('qr_office_pin_enabled') === 'true';
+  const tablePeriodMs =
     pinRotation === 'daily'
       ? 24 * 60 * 60 * 1000
       : pinRotation === 'weekly'
@@ -244,11 +247,30 @@ function buildCloudSnapshot(storeId: string) {
         : pinRotation === 'monthly'
           ? 30 * 24 * 60 * 60 * 1000
           : 0;
+  const standeePeriodMs = standeePinRotation === 'monthly' ? 30 * 24 * 60 * 60 * 1000 : 0;
+  let fixedPinTableIds = new Set<string>();
+  try {
+    const parsedFixed = JSON.parse(getSettingValue('qr_fixed_pin_table_ids') || '[]');
+    if (Array.isArray(parsedFixed)) {
+      fixedPinTableIds = new Set(parsedFixed.map((x) => String(x)));
+    }
+  } catch {
+    fixedPinTableIds = new Set();
+  }
   for (const t of tables) {
+    const locType = String(t.location_type || 'table');
+    const isStandee = locType === 'room' || locType === 'office';
+    const isLocPinEnabled =
+      locType === 'room' ? roomPinEnabled : locType === 'office' ? officePinEnabled : pinEnabled;
+    const periodMs = isStandee ? standeePeriodMs : tablePeriodMs;
     const cur = String(t.qr_pin || '').trim();
     const rotAt = t.qr_pin_rotated_at ? Date.parse(String(t.qr_pin_rotated_at)) : 0;
+    const isFixedPin = fixedPinTableIds.has(String(t.id));
     const dueForSchedule =
-      pinEnabled && periodMs > 0 && (!Number.isFinite(rotAt) || Date.now() - rotAt >= periodMs);
+      !isFixedPin &&
+      isLocPinEnabled &&
+      periodMs > 0 &&
+      (!Number.isFinite(rotAt) || Date.now() - rotAt >= periodMs);
     if (!cur || dueForSchedule) {
       const nextPin = String(Math.floor(1000 + Math.random() * 9000));
       const ts = new Date().toISOString();
@@ -418,6 +440,44 @@ function buildCloudSnapshot(storeId: string) {
     }));
   }
 
+  const activeOrdersByDevice: Record<string, unknown> = {};
+  const recentOrdersByDevice: Record<string, unknown> = {};
+  const orderHistoryByDevice: Record<string, Array<Record<string, unknown>>> = {};
+  const deviceOrders = db
+    .prepare(
+      `SELECT id, table_id, qr_device_id, order_number, status, subtotal, tax_amount, total, order_source,
+              estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE qr_device_id IS NOT NULL AND TRIM(qr_device_id) != ''
+         AND created_at >= datetime('now', '-7 days')
+       ORDER BY id DESC
+       LIMIT 200`,
+    )
+    .all() as Array<Record<string, unknown>>;
+  for (const row of deviceOrders) {
+    const devId = String(row.qr_device_id || '').trim();
+    if (!devId) continue;
+    const items = db
+      .prepare(
+        'SELECT id, product_id, product_name, quantity, unit_price, subtotal, total, status FROM order_items WHERE order_id = ? ORDER BY rowid ASC',
+      )
+      .all(row.id);
+    const entry = { ...row, items };
+    const status = String(row.status || '');
+    if (status !== 'completed' && status !== 'cancelled') {
+      if (!activeOrdersByDevice[devId]) activeOrdersByDevice[devId] = entry;
+    } else if (!recentOrdersByDevice[devId]) {
+      const createdMs = row.created_at ? Date.parse(String(row.created_at)) : 0;
+      if (Number.isFinite(createdMs) && Date.now() - createdMs <= 30 * 60 * 1000) {
+        recentOrdersByDevice[devId] = entry;
+      }
+    }
+    if (!orderHistoryByDevice[devId]) orderHistoryByDevice[devId] = [];
+    if (orderHistoryByDevice[devId].length < 15) {
+      orderHistoryByDevice[devId].push(entry);
+    }
+  }
+
   const orderHistoryByGuest: Record<string, Array<Record<string, unknown>>> = {};
   const recentGuestOrders = db
     .prepare(
@@ -502,6 +562,8 @@ function buildCloudSnapshot(storeId: string) {
     }
   }
   const requireTablePin = getSettingValue('qr_table_pin_enabled') === 'true';
+  const requireRoomPin = getSettingValue('qr_room_pin_enabled') === 'true';
+  const requireOfficePin = getSettingValue('qr_office_pin_enabled') === 'true';
   const maxPendingPerDevice = Math.max(
     1,
     Number.parseInt(getSettingValue('qr_max_pending_per_device') || '3', 10) || 3,
@@ -515,6 +577,8 @@ function buildCloudSnapshot(storeId: string) {
       currency_symbol: currencySymbol,
       qr_ordering_enabled: qrOrderingEnabled,
       require_table_pin: requireTablePin,
+      require_room_pin: requireRoomPin,
+      require_office_pin: requireOfficePin,
       blocked_devices: blockedDeviceIds,
       max_pending_per_device: maxPendingPerDevice,
       upi_vpa: upi.vpa || '',
@@ -527,6 +591,9 @@ function buildCloudSnapshot(storeId: string) {
     active_orders_by_table: activeOrdersByTable,
     recent_orders_by_table: recentOrdersByTable,
     order_history_by_table: orderHistoryByTable,
+    active_orders_by_device: activeOrdersByDevice,
+    recent_orders_by_device: recentOrdersByDevice,
+    order_history_by_device: orderHistoryByDevice,
     order_history_by_guest: orderHistoryByGuest,
     mobile_owner: buildMobileOwnerSnapshot(db, businessName, currencySymbol),
     synced_at: new Date().toISOString(),

@@ -215,8 +215,12 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   qr_ordering_enabled: 'true',
   qr_ordering_auto_kds: 'true',
   qr_table_pin_enabled: 'false',
+  qr_room_pin_enabled: 'false',
+  qr_office_pin_enabled: 'false',
   qr_table_pin: '',
   qr_table_pin_rotation: 'manual',
+  qr_standee_pin_rotation: 'fixed',
+  qr_fixed_pin_table_ids: '[]',
   qr_table_pin_rotated_at: '',
   qr_blocked_devices: '[]',
   qr_max_pending_per_device: '3',
@@ -2106,8 +2110,12 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'qr_ordering_enabled',
   'qr_ordering_auto_kds',
   'qr_table_pin_enabled',
+  'qr_room_pin_enabled',
+  'qr_office_pin_enabled',
   'qr_table_pin',
   'qr_table_pin_rotation',
+  'qr_standee_pin_rotation',
+  'qr_fixed_pin_table_ids',
   'qr_table_pin_rotated_at',
   'qr_blocked_devices',
   'qr_max_pending_per_device',
@@ -2499,6 +2507,8 @@ router.put(
         req.params.key === 'qr_ordering_enabled' ||
         req.params.key === 'qr_ordering_auto_kds' ||
         req.params.key === 'qr_table_pin_enabled' ||
+        req.params.key === 'qr_room_pin_enabled' ||
+        req.params.key === 'qr_office_pin_enabled' ||
         req.params.key === 'mobile_owner_enabled'
       ) {
         if (req.params.key === 'multi_counter_enabled') {

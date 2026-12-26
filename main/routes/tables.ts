@@ -1017,12 +1017,23 @@ router.post(
     const tables = db.prepare('SELECT id FROM tables WHERE is_active = 1').all() as Array<{
       id: string;
     }>;
+    let fixedIds = new Set<string>();
+    try {
+      const rawFixed = db
+        .prepare("SELECT value FROM settings WHERE key = 'qr_fixed_pin_table_ids'")
+        .get() as { value?: string } | undefined;
+      const parsed = JSON.parse(rawFixed?.value || '[]');
+      if (Array.isArray(parsed)) fixedIds = new Set(parsed.map((x) => String(x)));
+    } catch {
+      fixedIds = new Set();
+    }
     const ts = now();
     const stmt = db.prepare(
       'UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ?, updated_at = ? WHERE id = ?',
     );
     const updatedPins: Record<string, string> = {};
     for (const t of tables) {
+      if (fixedIds.has(String(t.id))) continue;
       const pin = String(Math.floor(1000 + Math.random() * 9000));
       stmt.run(pin, ts, ts, t.id);
       updatedPins[t.id] = pin;
@@ -1050,6 +1061,60 @@ router.post(
     ).run(pin, ts, ts, table.id);
     void syncQrCloudOnce();
     res.json({ ok: true, id: table.id, qr_pin: pin, qr_pin_rotated_at: ts });
+  },
+);
+
+router.post(
+  '/:id/pin-mode',
+  requirePermission('tables.manage'),
+  (req: Request, res: Response) => {
+    const db = getDatabase();
+    const table = db.prepare('SELECT id, qr_pin FROM tables WHERE id = ?').get(req.params.id) as
+      | { id: string; qr_pin?: string | null }
+      | undefined;
+    if (!table) {
+      return res.status(404).json({ error: 'Table not found' });
+    }
+    const mode = req.body?.mode === 'fixed' ? 'fixed' : 'auto';
+    const customPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    if (customPin && !/^\d{4,8}$/.test(customPin)) {
+      return res.status(400).json({ error: 'PIN must be 4 to 8 digits.' });
+    }
+
+    let fixedIds: string[] = [];
+    try {
+      const row = db
+        .prepare("SELECT value FROM settings WHERE key = 'qr_fixed_pin_table_ids'")
+        .get() as { value?: string } | undefined;
+      const parsed = JSON.parse(row?.value || '[]');
+      if (Array.isArray(parsed)) fixedIds = parsed.map((x) => String(x));
+    } catch {
+      fixedIds = [];
+    }
+
+    const nextSet = new Set(fixedIds);
+    if (mode === 'fixed') {
+      nextSet.add(String(table.id));
+    } else {
+      nextSet.delete(String(table.id));
+    }
+    const nextList = Array.from(nextSet);
+
+    db.prepare(
+      "INSERT INTO settings (key, value) VALUES ('qr_fixed_pin_table_ids', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(JSON.stringify(nextList));
+
+    let nextPin = table.qr_pin || null;
+    if (customPin) {
+      const ts = now();
+      db.prepare(
+        'UPDATE tables SET qr_pin = ?, qr_pin_rotated_at = ?, updated_at = ? WHERE id = ?',
+      ).run(customPin, ts, ts, table.id);
+      nextPin = customPin;
+    }
+
+    void syncQrCloudOnce();
+    res.json({ ok: true, id: table.id, mode, qr_pin: nextPin, fixed_table_ids: nextList });
   },
 );
 

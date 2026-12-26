@@ -26,6 +26,10 @@ import {
   QrCode,
   Loader2,
   RotateCcw,
+  Send,
+  ShieldCheck,
+  Square,
+  Sparkles,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Ltr } from '@/components/layout/Ltr';
@@ -54,6 +58,29 @@ interface AudienceSummary {
 
 type SegmentFilter = 'all' | 'whatsapp' | 'email' | 'qr';
 
+interface CampaignState {
+  id: string;
+  status: 'running' | 'completed' | 'stopped' | 'error';
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  current_name: string | null;
+  current_index: number;
+  next_send_at: string | null;
+  delay_mode: string;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+  recent_logs: Array<{
+    name: string;
+    phone: string;
+    status: 'sent' | 'failed' | 'skipped';
+    detail?: string;
+    at: string;
+  }>;
+}
+
 export default function MarketingPage() {
   const { formatDateTime: fmt } = useFormatDate();
   const [contacts, setContacts] = useState<MarketingContact[]>([]);
@@ -67,6 +94,25 @@ export default function MarketingPage() {
   const [segment, setSegment] = useState<SegmentFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [campaignMessage, setCampaignMessage] = useState(
+    'Hi {{name}}, thank you for visiting us! Show this message on your next visit for a special treat.',
+  );
+  const [startingCampaign, setStartingCampaign] = useState(false);
+  const [stoppingCampaign, setStoppingCampaign] = useState(false);
+  const [campaign, setCampaign] = useState<CampaignState | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const loadCampaignStatus = useCallback(async () => {
+    try {
+      const { data } = await api.get('/marketing/whatsapp-campaign/status');
+      if (data?.campaign) {
+        setCampaign(data.campaign);
+      }
+    } catch {
+      // Ignore polling error if user lacks whatsapp.use permission
+    }
+  }, []);
 
   const loadAudience = useCallback(async () => {
     setLoading(true);
@@ -84,9 +130,24 @@ export default function MarketingPage() {
   useEffect(() => {
     const t = window.setTimeout(() => {
       void loadAudience();
+      void loadCampaignStatus();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadAudience]);
+  }, [loadAudience, loadCampaignStatus]);
+
+  useEffect(() => {
+    if (campaign?.status !== 'running') return;
+    const poll = window.setInterval(() => {
+      void loadCampaignStatus();
+    }, 2000);
+    const tick = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(poll);
+      window.clearInterval(tick);
+    };
+  }, [campaign?.status, loadCampaignStatus]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -154,6 +215,65 @@ export default function MarketingPage() {
     toast.success(`Copied ${emails.length} emails for campaign`);
   };
 
+  const selectedOptedInIds = useMemo(() => {
+    const optedSet = new Set(
+      contacts.filter((c) => Number(c.whatsapp_opt_in) === 1 && Boolean(c.phone)).map((c) => c.id),
+    );
+    return selectedIds.filter((id) => optedSet.has(id));
+  }, [contacts, selectedIds]);
+
+  const startSafeCampaign = async () => {
+    const idsToSend = selectedOptedInIds;
+    if (idsToSend.length === 0) {
+      toast.error('Select at least 1 WhatsApp Opted-In guest first');
+      return;
+    }
+    if (!campaignMessage.trim()) {
+      toast.error('Please enter a campaign message');
+      return;
+    }
+    setStartingCampaign(true);
+    try {
+      const { data } = await api.post('/marketing/whatsapp-campaign/start', {
+        customer_ids: idsToSend,
+        message: campaignMessage.trim(),
+      });
+      if (data?.campaign) {
+        setCampaign(data.campaign);
+        setComposerOpen(false);
+        toast.success('Safe background campaign started! You can switch tabs freely.');
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Failed to start WhatsApp campaign';
+      toast.error(msg);
+    } finally {
+      setStartingCampaign(false);
+    }
+  };
+
+  const stopSafeCampaign = async () => {
+    setStoppingCampaign(true);
+    try {
+      const { data } = await api.post('/marketing/whatsapp-campaign/stop');
+      if (data?.campaign) setCampaign(data.campaign);
+      toast.success('Campaign stopped');
+    } catch {
+      toast.error('Could not stop campaign');
+    } finally {
+      setStoppingCampaign(false);
+    }
+  };
+
+  const processedCount = campaign ? campaign.sent + campaign.failed + campaign.skipped : 0;
+  const progressPct =
+    campaign && campaign.total > 0 ? Math.min(100, Math.round((processedCount / campaign.total) * 100)) : 0;
+  const nextSendSeconds =
+    campaign?.status === 'running' && campaign.next_send_at
+      ? Math.max(0, Math.ceil((new Date(campaign.next_send_at).getTime() - nowMs) / 1000))
+      : 0;
+
   return (
     <div className="space-y-4 p-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -170,6 +290,17 @@ export default function MarketingPage() {
             {loading ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
             Refresh
           </Button>
+          <Button variant="outline" size="sm" onClick={selectAllOptedIn}>
+            <CheckCircle2 className="size-4" /> Select Opted-In
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setComposerOpen((prev) => !prev)}
+            disabled={campaign?.status === 'running'}
+          >
+            <Send className="size-4" /> WhatsApp Safe Campaign
+            {selectedOptedInIds.length > 0 ? ` (${selectedOptedInIds.length})` : ''}
+          </Button>
           <Button variant="outline" size="sm" onClick={copyEmails}>
             <Mail className="size-4" /> Copy Emails
           </Button>
@@ -179,9 +310,198 @@ export default function MarketingPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-        <strong>Number Safety Active:</strong> Bulk promotional WhatsApp blasts are disabled on unofficial WhatsApp Web to prevent your business number from getting banned. Direct <strong>1-to-1 Bills</strong> and <strong>Day-End Owner Summary</strong> work normally; use <strong>Export CSV</strong> for Official WhatsApp Cloud API broadcasts.
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <strong className="inline-flex items-center gap-1">
+          <ShieldCheck className="size-3.5" /> Human-Like Anti-Ban Mode Active:
+        </strong>{' '}
+        Campaigns run safely in the background with randomized <strong>18–42s delays</strong>, a{' '}
+        <strong>60–90s break every 10 messages</strong>, and a <strong>50 opted-in guest batch cap</strong> so your WhatsApp number stays safe. You can switch tabs while it runs.
       </div>
+
+      {campaign && (
+        <Card className="border-primary/30 bg-primary/[0.02]">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-1">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {campaign.status === 'running' ? (
+                    <Loader2 className="size-4 animate-spin text-primary" />
+                  ) : (
+                    <MessageCircle className="size-4 text-emerald-600" />
+                  )}
+                  WhatsApp Background Campaign
+                  <Badge
+                    variant={
+                      campaign.status === 'running'
+                        ? 'default'
+                        : campaign.status === 'completed'
+                          ? 'secondary'
+                          : 'destructive'
+                    }
+                  >
+                    {campaign.status === 'running'
+                      ? 'Running in Background'
+                      : campaign.status === 'completed'
+                        ? 'Completed'
+                        : campaign.status === 'stopped'
+                          ? 'Stopped'
+                          : 'Paused / Error'}
+                  </Badge>
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {campaign.delay_mode} • Started {fmt(campaign.started_at)}
+                  {campaign.error ? ` • ${campaign.error}` : ''}
+                </CardDescription>
+              </div>
+              {campaign.status === 'running' && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => void stopSafeCampaign()}
+                  disabled={stoppingCampaign}
+                >
+                  <Square className="size-3.5" /> Stop Campaign
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>
+                  Progress: {processedCount} / {campaign.total} guests ({progressPct}%)
+                </span>
+                <span className="text-muted-foreground">
+                  {campaign.status === 'running' && campaign.current_name
+                    ? `Current: ${campaign.current_name}${nextSendSeconds > 0 ? ` • Next send in ${nextSendSeconds}s` : ' • Sending...'}`
+                    : campaign.finished_at
+                      ? `Finished ${fmt(campaign.finished_at)}`
+                      : ''}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="rounded-md border bg-background p-2">
+                <div className="text-muted-foreground">Sent</div>
+                <div className="text-base font-semibold text-emerald-600">{campaign.sent}</div>
+              </div>
+              <div className="rounded-md border bg-background p-2">
+                <div className="text-muted-foreground">Failed</div>
+                <div className="text-base font-semibold text-red-600">{campaign.failed}</div>
+              </div>
+              <div className="rounded-md border bg-background p-2">
+                <div className="text-muted-foreground">Skipped</div>
+                <div className="text-base font-semibold text-amber-600">{campaign.skipped}</div>
+              </div>
+              <div className="rounded-md border bg-background p-2">
+                <div className="text-muted-foreground">Remaining</div>
+                <div className="text-base font-semibold">
+                  {Math.max(0, campaign.total - processedCount)}
+                </div>
+              </div>
+            </div>
+
+            {campaign.recent_logs.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {campaign.recent_logs.slice(0, 6).map((log, idx) => (
+                  <Badge key={`${log.phone}-${idx}`} variant="outline" className="text-[11px] font-normal">
+                    {log.status === 'sent' ? '✅' : log.status === 'skipped' ? '⏭️' : '❌'} {log.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {composerOpen && (
+        <Card className="border-emerald-200 dark:border-emerald-900/50">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="size-4 text-emerald-600" /> Compose Safe WhatsApp Campaign
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Selected: <strong>{selectedOptedInIds.length}</strong> opted-in guest(s) (max 50 per batch). Use{' '}
+              <code>{'{{name}}'}</code> to personalize every message naturally.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setCampaignMessage(
+                    'Hi {{name}}, weekend special is live! Visit us today or scan your table QR for 10% off on your order.',
+                  )
+                }
+              >
+                Weekend Offer
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setCampaignMessage(
+                    'Hello {{name}}, thank you for dining with us recently! We would love to welcome you back soon.',
+                  )
+                }
+              >
+                Thank You Note
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCampaignMessage((prev) => `${prev} {{name}}`)}
+              >
+                + Insert {'{{name}}'}
+              </Button>
+            </div>
+
+            <textarea
+              value={campaignMessage}
+              onChange={(e) => setCampaignMessage(e.target.value)}
+              rows={3}
+              placeholder="Write a friendly, personalized message using {{name}}..."
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Estimated time for {selectedOptedInIds.length} guests: ~
+                {Math.max(1, Math.round((selectedOptedInIds.length * 30) / 60))} min (human-like pacing).
+              </p>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => void startSafeCampaign()}
+                  disabled={startingCampaign || selectedOptedInIds.length === 0}
+                >
+                  {startingCampaign ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Send className="size-4" />
+                  )}
+                  Start Safe Campaign ({selectedOptedInIds.length})
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>

@@ -50,10 +50,13 @@ export function PaymentMethodsSettings({
   const [qrOrderingEnabled, setQrOrderingEnabled] = useState(true);
   const [qrOrderingAutoKds, setQrOrderingAutoKds] = useState(true);
   const [qrTablePinEnabled, setQrTablePinEnabled] = useState(false);
+  const [qrRoomPinEnabled, setQrRoomPinEnabled] = useState(false);
+  const [qrOfficePinEnabled, setQrOfficePinEnabled] = useState(false);
   const [qrTablePin, setQrTablePin] = useState('');
   const [qrTablePinRotation, setQrTablePinRotation] = useState<
     'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly'
   >('manual');
+  const [qrStandeePinRotation, setQrStandeePinRotation] = useState<'fixed' | 'monthly'>('fixed');
   const [qrBlockedDevices, setQrBlockedDevices] = useState<
     Array<{ device_id: string; label?: string; reason?: string; blocked_at?: string }>
   >([]);
@@ -120,12 +123,17 @@ export function PaymentMethodsSettings({
     setQrOrderingEnabled(allSettings.qr_ordering_enabled !== 'false');
     setQrOrderingAutoKds(allSettings.qr_ordering_auto_kds !== 'false');
     setQrTablePinEnabled(allSettings.qr_table_pin_enabled === 'true');
+    setQrRoomPinEnabled(allSettings.qr_room_pin_enabled === 'true');
+    setQrOfficePinEnabled(allSettings.qr_office_pin_enabled === 'true');
     setQrTablePin(allSettings.qr_table_pin || '');
     const rot = allSettings.qr_table_pin_rotation;
     setQrTablePinRotation(
       rot === 'per_order' || rot === 'daily' || rot === 'weekly' || rot === 'monthly'
         ? rot
         : 'manual',
+    );
+    setQrStandeePinRotation(
+      allSettings.qr_standee_pin_rotation === 'monthly' ? 'monthly' : 'fixed',
     );
     try {
       const parsedBlocked = JSON.parse(allSettings.qr_blocked_devices || '[]');
@@ -623,30 +631,90 @@ export function PaymentMethodsSettings({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-border/60 space-y-2.5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-semibold text-foreground">
-                    Anti-Fake QR: Require Dine-In Table PIN
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Stops remote fake orders from old QR photos. Guests enter this 4-digit PIN (change daily/weekly).
-                  </div>
+            <div className="pt-3 border-t border-border/60 space-y-3">
+              <div>
+                <div className="text-xs font-semibold text-foreground">
+                  Anti-Fake QR: Location-Type Wise PIN Protection
                 </div>
-                <input
-                  type="checkbox"
-                  disabled={!isAdmin}
-                  checked={qrTablePinEnabled}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setQrTablePinEnabled(next);
-                    if (next && !qrTablePin.trim()) {
-                      setQrTablePin(String(Math.floor(1000 + Math.random() * 9000)));
-                    }
-                  }}
-                  className="size-4 accent-primary cursor-pointer"
-                />
+                <div className="text-[11px] text-muted-foreground">
+                  Control PIN requirement separately for Dine-In Tables, Hotel Rooms, and Offices / Cabins.
+                </div>
               </div>
+
+              <div className="grid gap-2 sm:grid-cols-3">
+                <label className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-foreground">Dine-In Tables</div>
+                    <div className="text-[11px] text-muted-foreground">Require Table PIN</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isAdmin}
+                    checked={qrTablePinEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setQrTablePinEnabled(next);
+                      if (next && !qrTablePin.trim()) {
+                        setQrTablePin(String(Math.floor(1000 + Math.random() * 9000)));
+                      }
+                    }}
+                    className="size-4 accent-primary cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-foreground">Hotel Rooms</div>
+                    <div className="text-[11px] text-muted-foreground">Require Room PIN</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isAdmin}
+                    checked={qrRoomPinEnabled}
+                    onChange={(e) => setQrRoomPinEnabled(e.target.checked)}
+                    className="size-4 accent-primary cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-foreground">Offices / Cabins</div>
+                    <div className="text-[11px] text-muted-foreground">Require Office PIN</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!isAdmin}
+                    checked={qrOfficePinEnabled}
+                    onChange={(e) => setQrOfficePinEnabled(e.target.checked)}
+                    className="size-4 accent-primary cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {(qrRoomPinEnabled || qrOfficePinEnabled) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/70 bg-blue-50/40 px-3 py-2 dark:border-blue-900/50 dark:bg-blue-950/20">
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">
+                      Room &amp; Office Standee PIN Mode
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Fixed PIN stays printed on the cabin/room QR standee (1-click rotate anytime in Tables).
+                    </div>
+                  </div>
+                  <select
+                    disabled={!isAdmin}
+                    value={qrStandeePinRotation}
+                    onChange={(e) =>
+                      setQrStandeePinRotation(e.target.value as 'fixed' | 'monthly')
+                    }
+                    className="px-2.5 py-1.5 text-xs font-medium border rounded-lg bg-background"
+                  >
+                    <option value="fixed">Fixed Standee PIN (1-Click Rotate)</option>
+                    <option value="monthly">Auto-change: Every Month (Monthly)</option>
+                  </select>
+                </div>
+              )}
+
               {qrTablePinEnabled && (
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -760,11 +828,20 @@ export function PaymentMethodsSettings({
                   await api.put('/settings/qr_table_pin_enabled', {
                     value: String(qrTablePinEnabled),
                   });
+                  await api.put('/settings/qr_room_pin_enabled', {
+                    value: String(qrRoomPinEnabled),
+                  });
+                  await api.put('/settings/qr_office_pin_enabled', {
+                    value: String(qrOfficePinEnabled),
+                  });
                   await api.put('/settings/qr_table_pin', {
                     value: qrTablePin.trim(),
                   });
                   await api.put('/settings/qr_table_pin_rotation', {
                     value: qrTablePinRotation,
+                  });
+                  await api.put('/settings/qr_standee_pin_rotation', {
+                    value: qrStandeePinRotation,
                   });
                   await api.put('/settings/qr_table_pin_rotated_at', {
                     value: new Date().toISOString(),
@@ -778,6 +855,7 @@ export function PaymentMethodsSettings({
                   await api.put('/settings/qr_cloud_sync_secret', {
                     value: qrCloudSyncSecret.trim(),
                   });
+                  await api.post('/public/qr-order/sync-cloud').catch(() => {});
                   toast.success('UPI & QR Ordering settings saved');
                 } catch (err: unknown) {
                   const errResp =

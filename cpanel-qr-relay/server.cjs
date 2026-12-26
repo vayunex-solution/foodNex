@@ -190,13 +190,38 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
     return res.status(404).json({ error: 'Invalid or expired table QR code.' });
   }
 
+  const reqDeviceId = typeof req.query.device_id === 'string' ? req.query.device_id.trim() : '';
+  const deviceActive =
+    reqDeviceId && snapshot.active_orders_by_device && snapshot.active_orders_by_device[reqDeviceId];
   let activeOrder =
-    (snapshot.active_orders_by_table && snapshot.active_orders_by_table[String(table.id)]) || null;
-  const recentOrder = activeOrder
-    ? null
-    : (snapshot.recent_orders_by_table && snapshot.recent_orders_by_table[String(table.id)]) || null;
-  const tableHistory =
-    (snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+    deviceActive && String(deviceActive.table_id) === String(table.id) ? deviceActive : null;
+  if (!activeOrder && reqDeviceId) {
+    const pendingList = readJson(path.join(storeDir(storeId), 'pending-orders.json'), []);
+    const myPending = Array.isArray(pendingList)
+      ? pendingList.find(
+          (o) =>
+            o &&
+            String(o.device_id || '') === reqDeviceId &&
+            String(o.table_id || '') === String(table.id),
+        )
+      : null;
+    if (myPending && myPending.preview_order) {
+      activeOrder = myPending.preview_order;
+    }
+  }
+  const deviceRecent =
+    !activeOrder &&
+    reqDeviceId &&
+    snapshot.recent_orders_by_device &&
+    snapshot.recent_orders_by_device[reqDeviceId];
+  const recentOrder =
+    deviceRecent && String(deviceRecent.table_id) === String(table.id) ? deviceRecent : null;
+  const deviceHistory =
+    (reqDeviceId &&
+      snapshot.order_history_by_device &&
+      Array.isArray(snapshot.order_history_by_device[reqDeviceId]) &&
+      snapshot.order_history_by_device[reqDeviceId]) ||
+    [];
   const guestPhone = typeof req.query.guest_phone === 'string' ? req.query.guest_phone.trim() : '';
   const guestEmail =
     typeof req.query.guest_email === 'string' ? req.query.guest_email.trim().toLowerCase() : '';
@@ -206,7 +231,7 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
     ...(guestEmail && Array.isArray(guestMap[guestEmail]) ? guestMap[guestEmail] : []),
   ];
   const seenIds = new Set();
-  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+  const orderHistory = [...guestOrders, ...deviceHistory].filter((o) => {
     const key = String(o.id);
     if (seenIds.has(key)) return false;
     seenIds.add(key);
@@ -261,13 +286,21 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       upi_vpa: snapshot.store?.upi_vpa || null,
       upi_payee_name: snapshot.store?.upi_payee_name || null,
       google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
-      require_table_pin: Boolean(snapshot.store?.require_table_pin),
+      require_table_pin:
+        table.location_type === 'room'
+          ? Boolean(snapshot.store?.require_room_pin)
+          : table.location_type === 'office'
+            ? Boolean(snapshot.store?.require_office_pin)
+            : Boolean(snapshot.store?.require_table_pin),
       device_blocked: isDeviceBlocked,
     },
     table: {
       id: table.id,
       number: table.number,
-      location_type: table.location_type === 'room' ? 'room' : 'table',
+      location_type:
+        table.location_type === 'room' || table.location_type === 'office'
+          ? table.location_type
+          : 'table',
       capacity: table.capacity || 4,
       status: table.status || 'available',
     },
@@ -286,13 +319,38 @@ app.get('/api/public/qr-order/:token/status', (req, res) => {
   if (!table) {
     return res.status(404).json({ error: 'Invalid or expired table QR code.' });
   }
-  const activeOrder =
-    (snapshot.active_orders_by_table && snapshot.active_orders_by_table[String(table.id)]) || null;
-  const recentOrder = activeOrder
-    ? null
-    : (snapshot.recent_orders_by_table && snapshot.recent_orders_by_table[String(table.id)]) || null;
-  const tableHistory =
-    (snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+  const reqDeviceId = typeof req.query.device_id === 'string' ? req.query.device_id.trim() : '';
+  const deviceActive =
+    reqDeviceId && snapshot.active_orders_by_device && snapshot.active_orders_by_device[reqDeviceId];
+  let activeOrder =
+    deviceActive && String(deviceActive.table_id) === String(table.id) ? deviceActive : null;
+  if (!activeOrder && reqDeviceId) {
+    const pendingList = readJson(path.join(storeDir(storeId), 'pending-orders.json'), []);
+    const myPending = Array.isArray(pendingList)
+      ? pendingList.find(
+          (o) =>
+            o &&
+            String(o.device_id || '') === reqDeviceId &&
+            String(o.table_id || '') === String(table.id),
+        )
+      : null;
+    if (myPending && myPending.preview_order) {
+      activeOrder = myPending.preview_order;
+    }
+  }
+  const deviceRecent =
+    !activeOrder &&
+    reqDeviceId &&
+    snapshot.recent_orders_by_device &&
+    snapshot.recent_orders_by_device[reqDeviceId];
+  const recentOrder =
+    deviceRecent && String(deviceRecent.table_id) === String(table.id) ? deviceRecent : null;
+  const deviceHistory =
+    (reqDeviceId &&
+      snapshot.order_history_by_device &&
+      Array.isArray(snapshot.order_history_by_device[reqDeviceId]) &&
+      snapshot.order_history_by_device[reqDeviceId]) ||
+    [];
   const guestPhone = typeof req.query.guest_phone === 'string' ? req.query.guest_phone.trim() : '';
   const guestEmail =
     typeof req.query.guest_email === 'string' ? req.query.guest_email.trim().toLowerCase() : '';
@@ -302,7 +360,7 @@ app.get('/api/public/qr-order/:token/status', (req, res) => {
     ...(guestEmail && Array.isArray(guestMap[guestEmail]) ? guestMap[guestEmail] : []),
   ];
   const seenIds = new Set();
-  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+  const orderHistory = [...guestOrders, ...deviceHistory].filter((o) => {
     const key = String(o.id);
     if (seenIds.has(key)) return false;
     seenIds.add(key);
@@ -337,11 +395,23 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
       error: 'This device has been blocked from placing QR orders by the restaurant.',
     });
   }
-  if (snapshot.store?.require_table_pin) {
+  const isLocPinRequired =
+    table.location_type === 'room'
+      ? Boolean(snapshot.store?.require_room_pin)
+      : table.location_type === 'office'
+        ? Boolean(snapshot.store?.require_office_pin)
+        : Boolean(snapshot.store?.require_table_pin);
+  if (isLocPinRequired) {
     const expectedPin = String(table.qr_pin || '').trim();
     if (expectedPin && tablePin !== expectedPin) {
+      const locLabel =
+        table.location_type === 'room'
+          ? 'Room Standee'
+          : table.location_type === 'office'
+            ? 'Office Standee'
+            : 'Dine-In Table';
       return res.status(403).json({
-        error: 'Invalid or missing Dine-In Table PIN. Please ask staff for today’s PIN.',
+        error: `Invalid or missing ${locLabel} PIN. Please check the QR standee or ask staff.`,
       });
     }
   }
@@ -461,14 +531,19 @@ app.post('/api/public/qr-order/:token/guest', (req, res) => {
   writeJson(guestsPath, pendingGuests);
 
   const guestMap = (snapshot && snapshot.order_history_by_guest) || {};
-  const tableHistory =
-    (snapshot && snapshot.order_history_by_table && snapshot.order_history_by_table[String(table.id)]) || [];
+  const deviceHistory =
+    (deviceId &&
+      snapshot &&
+      snapshot.order_history_by_device &&
+      Array.isArray(snapshot.order_history_by_device[deviceId]) &&
+      snapshot.order_history_by_device[deviceId]) ||
+    [];
   const guestOrders = [
     ...(phone && Array.isArray(guestMap[phone]) ? guestMap[phone] : []),
     ...(email && Array.isArray(guestMap[email]) ? guestMap[email] : []),
   ];
   const seenIds = new Set();
-  const orderHistory = [...guestOrders, ...tableHistory].filter((o) => {
+  const orderHistory = [...guestOrders, ...deviceHistory].filter((o) => {
     const key = String(o.id);
     if (seenIds.has(key)) return false;
     seenIds.add(key);

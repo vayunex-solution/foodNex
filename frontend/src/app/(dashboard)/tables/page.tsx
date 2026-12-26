@@ -347,9 +347,14 @@ export default function TablesPage() {
   >([]);
   const [qrSecurityOpen, setQrSecurityOpen] = useState(false);
   const [qrPinEnabled, setQrPinEnabled] = useState(false);
+  const [qrRoomPinEnabled, setQrRoomPinEnabled] = useState(false);
+  const [qrOfficePinEnabled, setQrOfficePinEnabled] = useState(false);
   const [qrPinRotation, setQrPinRotation] = useState<
     'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly'
   >('manual');
+  const [qrStandeePinRotation, setQrStandeePinRotation] = useState<'fixed' | 'monthly'>('fixed');
+  const [fixedPinTableIds, setFixedPinTableIds] = useState<string[]>([]);
+  const [togglingPinModeId, setTogglingPinModeId] = useState<string | null>(null);
   const [qrBlockedDevices, setQrBlockedDevices] = useState<
     Array<{ device_id: string; label?: string; reason?: string; blocked_at?: string }>
   >([]);
@@ -538,12 +543,21 @@ export default function TablesPage() {
       const { data } = await api.get('/settings');
       const s = (data?.settings || {}) as Record<string, string>;
       setQrPinEnabled(s.qr_table_pin_enabled === 'true');
+      setQrRoomPinEnabled(s.qr_room_pin_enabled === 'true');
+      setQrOfficePinEnabled(s.qr_office_pin_enabled === 'true');
       const rot = s.qr_table_pin_rotation;
       setQrPinRotation(
         rot === 'per_order' || rot === 'daily' || rot === 'weekly' || rot === 'monthly'
           ? rot
           : 'manual',
       );
+      setQrStandeePinRotation(s.qr_standee_pin_rotation === 'monthly' ? 'monthly' : 'fixed');
+      try {
+        const parsedFixed = JSON.parse(s.qr_fixed_pin_table_ids || '[]');
+        setFixedPinTableIds(Array.isArray(parsedFixed) ? parsedFixed.map(String) : []);
+      } catch {
+        setFixedPinTableIds([]);
+      }
       try {
         const parsed = JSON.parse(s.qr_blocked_devices || '[]');
         setQrBlockedDevices(Array.isArray(parsed) ? parsed : []);
@@ -969,11 +983,15 @@ export default function TablesPage() {
                   void loadQrSecuritySettings();
                   setQrSecurityOpen(true);
                 }}
-                className={qrPinEnabled ? 'border-amber-400 text-amber-700 dark:text-amber-300' : ''}
+                className={
+                  qrPinEnabled || qrRoomPinEnabled || qrOfficePinEnabled
+                    ? 'border-amber-400 text-amber-700 dark:text-amber-300'
+                    : ''
+                }
               >
                 <ShieldCheck size={16} className="me-1.5" />
                 QR Security
-                {qrPinEnabled && (
+                {(qrPinEnabled || qrRoomPinEnabled || qrOfficePinEnabled) && (
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                     PIN ON
                   </span>
@@ -1409,48 +1427,142 @@ export default function TablesPage() {
                               </button>
                             )}
                             {Boolean(table.is_active) &&
-                              Boolean((table as Table & { qr_pin?: string | null }).qr_pin) && (
-                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
-                                  PIN: {(table as Table & { qr_pin?: string | null }).qr_pin}
-                                  {canManageTables && (
+                              Boolean((table as Table & { qr_pin?: string | null }).qr_pin) && (() => {
+                                const currentPin = String(
+                                  (table as Table & { qr_pin?: string | null }).qr_pin || '',
+                                );
+                                const isFixed = fixedPinTableIds.includes(String(table.id));
+                                return (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
                                     <button
                                       type="button"
-                                      title="Change PIN for this table"
-                                      disabled={rotatingPinTableId === table.id}
+                                      disabled={!canManageTables || togglingPinModeId === table.id}
+                                      title={
+                                        canManageTables
+                                          ? 'Click to set a custom Fixed PIN'
+                                          : 'Location QR PIN'
+                                      }
                                       onClick={async () => {
-                                        setRotatingPinTableId(table.id);
+                                        if (!canManageTables) return;
+                                        const entered = window.prompt(
+                                          `Enter custom Fixed PIN (4-8 digits) for ${table.name}:`,
+                                          currentPin,
+                                        );
+                                        if (!entered) return;
+                                        const clean = entered.trim();
+                                        if (!/^\d{4,8}$/.test(clean)) {
+                                          toast.error('PIN must be 4 to 8 digits');
+                                          return;
+                                        }
+                                        setTogglingPinModeId(table.id);
                                         try {
                                           const { data } = await api.post(
-                                            `/tables/${table.id}/rotate-pin`,
+                                            `/tables/${table.id}/pin-mode`,
+                                            { mode: 'fixed', pin: clean },
                                           );
                                           setTables((prev) =>
                                             prev.map((item) =>
                                               item.id === table.id
-                                                ? ({ ...item, qr_pin: data.qr_pin } as Table)
+                                                ? ({ ...item, qr_pin: data.qr_pin || clean } as Table)
                                                 : item,
                                             ),
                                           );
-                                          toast.success(
-                                            `${table.name} PIN changed to ${data.qr_pin}`,
-                                          );
+                                          if (Array.isArray(data.fixed_table_ids)) {
+                                            setFixedPinTableIds(data.fixed_table_ids.map(String));
+                                          }
+                                          toast.success(`${table.name} Fixed PIN set to ${clean}`);
                                         } catch {
-                                          toast.error('Failed to change table PIN');
+                                          toast.error('Failed to update custom PIN');
                                         } finally {
-                                          setRotatingPinTableId(null);
+                                          setTogglingPinModeId(null);
                                         }
                                       }}
-                                      className="ml-0.5 rounded p-0.5 hover:bg-amber-200/70 dark:hover:bg-amber-900/60"
+                                      className="hover:underline"
                                     >
-                                      <RefreshCw
-                                        size={10}
-                                        className={
-                                          rotatingPinTableId === table.id ? 'animate-spin' : ''
-                                        }
-                                      />
+                                      PIN: {currentPin}
                                     </button>
-                                  )}
-                                </span>
-                              )}
+                                    {canManageTables && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          title="Generate new random PIN"
+                                          disabled={rotatingPinTableId === table.id}
+                                          onClick={async () => {
+                                            setRotatingPinTableId(table.id);
+                                            try {
+                                              const { data } = await api.post(
+                                                `/tables/${table.id}/rotate-pin`,
+                                              );
+                                              setTables((prev) =>
+                                                prev.map((item) =>
+                                                  item.id === table.id
+                                                    ? ({ ...item, qr_pin: data.qr_pin } as Table)
+                                                    : item,
+                                                ),
+                                              );
+                                              toast.success(
+                                                `${table.name} PIN changed to ${data.qr_pin}`,
+                                              );
+                                            } catch {
+                                              toast.error('Failed to change table PIN');
+                                            } finally {
+                                              setRotatingPinTableId(null);
+                                            }
+                                          }}
+                                          className="ml-0.5 rounded p-0.5 hover:bg-amber-200/70 dark:hover:bg-amber-900/60"
+                                        >
+                                          <RefreshCw
+                                            size={10}
+                                            className={
+                                              rotatingPinTableId === table.id ? 'animate-spin' : ''
+                                            }
+                                          />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={togglingPinModeId === table.id}
+                                          title={
+                                            isFixed
+                                              ? 'Fixed PIN (click to switch to Auto Rotate)'
+                                              : 'Auto Rotate (click to Lock as Fixed PIN)'
+                                          }
+                                          onClick={async () => {
+                                            const nextMode = isFixed ? 'auto' : 'fixed';
+                                            setTogglingPinModeId(table.id);
+                                            try {
+                                              const { data } = await api.post(
+                                                `/tables/${table.id}/pin-mode`,
+                                                { mode: nextMode },
+                                              );
+                                              if (Array.isArray(data.fixed_table_ids)) {
+                                                setFixedPinTableIds(
+                                                  data.fixed_table_ids.map(String),
+                                                );
+                                              }
+                                              toast.success(
+                                                nextMode === 'fixed'
+                                                  ? `${table.name} PIN locked as Fixed`
+                                                  : `${table.name} switched to Auto Rotate`,
+                                              );
+                                            } catch {
+                                              toast.error('Failed to update PIN mode');
+                                            } finally {
+                                              setTogglingPinModeId(null);
+                                            }
+                                          }}
+                                          className={`ml-0.5 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors ${
+                                            isFixed
+                                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                              : 'bg-amber-200/70 text-amber-900 hover:bg-amber-300/80 dark:bg-amber-900/60 dark:text-amber-200'
+                                          }`}
+                                        >
+                                          {isFixed ? 'Fixed' : 'Auto'}
+                                        </button>
+                                      </>
+                                    )}
+                                  </span>
+                                );
+                              })()}
                             {Boolean(
                               (
                                 table.activeOrder as
@@ -2125,22 +2237,64 @@ export default function TablesPage() {
             </div>
 
             <div className="space-y-4 overflow-y-auto pr-1">
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div className="rounded-lg border border-border p-3 space-y-2.5">
                 <div>
                   <div className="text-sm font-semibold text-foreground">
-                    Require Per-Table Dine-In PIN
+                    Location-Type Wise PIN Protection
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    Every table has its own unique 4-digit PIN shown on its card. Guests must enter
-                    it before placing a QR order.
+                    Every location has its own unique 4-digit PIN shown on its card. Toggle PIN
+                    requirement independently for Tables, Rooms, and Offices.
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={qrPinEnabled}
-                  onChange={(e) => setQrPinEnabled(e.target.checked)}
-                  className="size-4 accent-primary cursor-pointer"
-                />
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs cursor-pointer">
+                    <span className="font-semibold">Dine-In Tables</span>
+                    <input
+                      type="checkbox"
+                      checked={qrPinEnabled}
+                      onChange={(e) => setQrPinEnabled(e.target.checked)}
+                      className="size-4 accent-primary cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs cursor-pointer">
+                    <span className="font-semibold">Hotel Rooms</span>
+                    <input
+                      type="checkbox"
+                      checked={qrRoomPinEnabled}
+                      onChange={(e) => setQrRoomPinEnabled(e.target.checked)}
+                      className="size-4 accent-primary cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs cursor-pointer">
+                    <span className="font-semibold">Offices / Cabins</span>
+                    <input
+                      type="checkbox"
+                      checked={qrOfficePinEnabled}
+                      onChange={(e) => setQrOfficePinEnabled(e.target.checked)}
+                      className="size-4 accent-primary cursor-pointer"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border p-3 space-y-2">
+                <label className="block text-xs font-semibold text-foreground">
+                  Room &amp; Office Standee PIN Mode
+                </label>
+                <select
+                  value={qrStandeePinRotation}
+                  onChange={(e) =>
+                    setQrStandeePinRotation(e.target.value as 'fixed' | 'monthly')
+                  }
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                >
+                  <option value="fixed">Fixed Standee PIN (1-Click Rotate only)</option>
+                  <option value="monthly">Auto-change: Every Month (Monthly)</option>
+                </select>
+                <div className="text-[11px] text-muted-foreground">
+                  Rooms &amp; Offices keep a fixed/monthly standee PIN so staff/guests don&apos;t need a new PIN every order.
+                </div>
               </div>
 
               <div className="rounded-lg border border-border p-3 space-y-2">
@@ -2250,8 +2404,17 @@ export default function TablesPage() {
                     await api.put('/settings/qr_table_pin_enabled', {
                       value: String(qrPinEnabled),
                     });
+                    await api.put('/settings/qr_room_pin_enabled', {
+                      value: String(qrRoomPinEnabled),
+                    });
+                    await api.put('/settings/qr_office_pin_enabled', {
+                      value: String(qrOfficePinEnabled),
+                    });
                     await api.put('/settings/qr_table_pin_rotation', {
                       value: qrPinRotation,
+                    });
+                    await api.put('/settings/qr_standee_pin_rotation', {
+                      value: qrStandeePinRotation,
                     });
                     await api.post('/public/qr-order/sync-cloud').catch(() => {});
                     toast.success('QR Security settings saved!');
