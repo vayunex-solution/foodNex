@@ -99,7 +99,7 @@ interface MenuResponse {
   table: {
     id: string;
     number: string;
-    location_type?: 'table' | 'room';
+    location_type?: 'table' | 'room' | 'office';
     capacity: number;
     status: string;
   };
@@ -667,12 +667,16 @@ function QrOrderContent() {
                   className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                     menu.table.location_type === 'room'
                       ? 'bg-sky-100 text-sky-900'
-                      : 'bg-amber-100 text-amber-900'
+                      : menu.table.location_type === 'office'
+                        ? 'bg-purple-100 text-purple-900'
+                        : 'bg-amber-100 text-amber-900'
                   }`}
                 >
                   {menu.table.location_type === 'room'
                     ? `Room ${menu.table.number} · Room Service`
-                    : `Table ${menu.table.number} · Dine-In`}
+                    : menu.table.location_type === 'office'
+                      ? `Office ${menu.table.number} · Office Delivery`
+                      : `Table ${menu.table.number} · Dine-In`}
                 </span>
                 <span className="text-xs text-blue-100 whitespace-nowrap">Powered by FoodNex</span>
               </div>
@@ -1258,9 +1262,9 @@ function QrOrderContent() {
                 </div>
               ) : (
                 <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/50 p-3.5">
-                  {menu?.table?.location_type === 'room' && (
+                  {(menu?.table?.location_type === 'room' || menu?.table?.location_type === 'office') && (
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                      Room {menu.table.number} · Auto-selected
+                      {menu.table.location_type === 'room' ? 'Room' : 'Office'} {menu.table.number} · Auto-selected
                     </div>
                   )}
                   <div className="text-xs font-bold text-[#111D4A]">
@@ -1271,7 +1275,13 @@ function QrOrderContent() {
                       type="text"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      placeholder={menu?.table?.location_type === 'room' ? 'Guest name' : 'Your name'}
+                      placeholder={
+                        menu?.table?.location_type === 'room'
+                          ? 'Guest name'
+                          : menu?.table?.location_type === 'office'
+                            ? 'Your name / cabin'
+                            : 'Your name'
+                      }
                       className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
                     />
                     <input
@@ -1578,7 +1588,12 @@ function QrOrderContent() {
                 </span>
                 <div>
                   <h2 className="text-base font-extrabold text-slate-900">
-                    Call Waiter · {menu.table.location_type === 'room' ? 'Room' : 'Table'}{' '}
+                    Call Waiter ·{' '}
+                    {menu.table.location_type === 'room'
+                      ? 'Room'
+                      : menu.table.location_type === 'office'
+                        ? 'Office'
+                        : 'Table'}{' '}
                     {menu.table.number}
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -1665,7 +1680,13 @@ function QrOrderContent() {
                     return;
                   }
                   setWaiterCallMsg(
-                    `Waiter notified for ${menu.table.location_type === 'room' ? 'Room' : 'Table'} ${menu.table.number}!`,
+                    `Waiter notified for ${
+                      menu.table.location_type === 'room'
+                        ? 'Room'
+                        : menu.table.location_type === 'office'
+                          ? 'Office'
+                          : 'Table'
+                    } ${menu.table.number}!`,
                   );
                 } catch {
                   setWaiterCallErr('Network error. Please try again.');

@@ -239,7 +239,12 @@ router.get('/all-qr', requirePermission('tables.view'), async (_req: Request, re
       results.push({
         table_id: table.id,
         table_number: table.number,
-        location_type: table.location_type === 'room' ? 'room' : 'table',
+        location_type:
+          table.location_type === 'room'
+            ? 'room'
+            : table.location_type === 'office'
+              ? 'office'
+              : 'table',
         capacity: table.capacity,
         qr_token: qrToken,
         qr_url: qrUrl,
@@ -399,7 +404,8 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     // Accept `number` (schema column) or `name` (legacy frontend field)
     const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type } =
       req.body;
-    const normalizedLocationType = location_type === 'room' ? 'room' : 'table';
+    const normalizedLocationType =
+      location_type === 'room' ? 'room' : location_type === 'office' ? 'office' : 'table';
     const tableNumber = normalizeTableNumber(number ?? name);
 
     if (!tableNumber) {
@@ -546,8 +552,17 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
 
 router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Response) => {
   try {
-    const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id } =
-      req.body;
+    const {
+      number,
+      name,
+      capacity,
+      floor,
+      section,
+      position_x,
+      position_y,
+      kitchen_station_id,
+      location_type,
+    } = req.body;
     const has = (key: string) => Object.prototype.hasOwnProperty.call(req.body, key);
     const hasTableNumber = has('number') || has('name');
     const tableNumber = hasTableNumber
@@ -600,6 +615,18 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       }
     }
 
+    const normalizedLocationType = has('location_type')
+      ? location_type === 'room'
+        ? 'room'
+        : location_type === 'office'
+          ? 'office'
+          : 'table'
+      : table.location_type === 'room'
+        ? 'room'
+        : table.location_type === 'office'
+          ? 'office'
+          : 'table';
+
     db.prepare(`
       UPDATE tables SET
         number = ?,
@@ -609,6 +636,7 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
         position_x = ?,
         position_y = ?,
         kitchen_station_id = ?,
+        location_type = ?,
         updated_at = ?
       WHERE id = ?
     `).run(
@@ -619,6 +647,7 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       normalizedX,
       normalizedY,
       has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,
+      normalizedLocationType,
       now(),
       req.params.id,
     );

@@ -455,7 +455,7 @@ router.post('/:token/call-waiter', qrWriteLimit, (req: Request, res: Response) =
         id: string;
         table_id: string;
         table_number: string;
-        location_type: 'table' | 'room';
+        location_type: 'table' | 'room' | 'office';
         reason: string;
         guest_name: string;
         created_at: string;
@@ -467,7 +467,12 @@ router.post('/:token/call-waiter', qrWriteLimit, (req: Request, res: Response) =
 
   const callId = `wc-${crypto.randomUUID()}`;
   const createdAt = now();
-  const locType = table.location_type === 'room' ? 'room' : 'table';
+  const locType: 'table' | 'room' | 'office' =
+    table.location_type === 'room'
+      ? 'room'
+      : table.location_type === 'office'
+        ? 'office'
+        : 'table';
   db.prepare(
     `INSERT INTO qr_waiter_calls (id, table_id, table_number, location_type, reason, guest_name, device_id, status, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
@@ -477,7 +482,7 @@ router.post('/:token/call-waiter', qrWriteLimit, (req: Request, res: Response) =
     id: callId,
     table_id: table.id,
     table_number: table.number,
-    location_type: locType as 'table' | 'room',
+    location_type: locType,
     reason,
     guest_name: guestName,
     created_at: createdAt,
@@ -645,7 +650,7 @@ router.get('/:token', qrReadLimit, asyncHandler(async (req: Request, res: Respon
     table: {
       id: table.id,
       number: table.number,
-      location_type: table.location_type === 'room' ? 'room' : 'table',
+      location_type: table.location_type === 'room' ? 'room' : table.location_type === 'office' ? 'office' : 'table',
       capacity: table.capacity,
       status: table.status,
     },
@@ -1246,7 +1251,7 @@ router.post(
         order_id: result.orderId,
         order_number: String(result.payload.order?.order_number || ''),
         table_number: table.number,
-        location_type: table.location_type === 'room' ? 'room' : 'table',
+        location_type: table.location_type === 'room' ? 'room' : table.location_type === 'office' ? 'office' : 'table',
         floor: table.floor || null,
         item_count: Array.isArray(result.payload.order?.items) ? result.payload.order.items.length : 1,
         total: Number(result.payload.order?.total || 0),

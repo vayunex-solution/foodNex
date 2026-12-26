@@ -12,7 +12,7 @@ interface IncomingQrAlert {
   order_id: string;
   order_number: string;
   table_number: string;
-  location_type?: 'table' | 'room';
+  location_type?: 'table' | 'room' | 'office';
   floor?: string | null;
   item_count: number;
   total: number;
@@ -22,7 +22,7 @@ interface IncomingWaiterCall {
   id: string;
   table_id: string;
   table_number: string;
-  location_type?: 'table' | 'room';
+  location_type?: 'table' | 'room' | 'office';
   reason: string;
   guest_name: string;
   created_at: string;
@@ -32,20 +32,20 @@ interface OverdueOrder {
   id: string;
   order_number: string;
   table_number: string;
-  location_type?: 'table' | 'room';
+  location_type?: 'table' | 'room' | 'office';
   floor?: string | null;
   overdue_minutes: number;
 }
 
 function formatLocationLabel(
   tableNumber: string,
-  locationType?: 'table' | 'room' | string,
+  locationType?: 'table' | 'room' | 'office' | string,
   floor?: string | null,
   fallback = 'Counter',
 ): string {
   if (!tableNumber) return fallback;
-  const prefix = locationType === 'room' ? 'Room' : 'Table';
-  if (locationType === 'room' && floor) {
+  const prefix = locationType === 'room' ? 'Room' : locationType === 'office' ? 'Office' : 'Table';
+  if ((locationType === 'room' || locationType === 'office') && floor) {
     return `${prefix} ${tableNumber} (${floor})`;
   }
   return `${prefix} ${tableNumber}`;
@@ -201,8 +201,9 @@ export default function QrOrderAlertOverlay() {
           | { number?: unknown; location_type?: unknown; floor?: unknown }
           | undefined;
         const tableNum = String(order.table_number || nestedTable?.number || '');
-        const locationType: 'table' | 'room' =
-          nestedTable?.location_type === 'room' || order.location_type === 'room' ? 'room' : 'table';
+        const rawLocType = nestedTable?.location_type ?? order.location_type;
+        const locationType: 'table' | 'room' | 'office' =
+          rawLocType === 'room' ? 'room' : rawLocType === 'office' ? 'office' : 'table';
         const floor =
           typeof nestedTable?.floor === 'string'
             ? nestedTable.floor
@@ -310,7 +311,7 @@ export default function QrOrderAlertOverlay() {
               order_id?: string | number;
               order_number?: string;
               table_number?: string;
-              location_type?: 'table' | 'room';
+              location_type?: 'table' | 'room' | 'office';
               floor?: string | null;
               item_count?: number;
               total?: number;
@@ -320,7 +321,12 @@ export default function QrOrderAlertOverlay() {
                 order_id: String(msg.order_id),
                 order_number: String(msg.order_number || ''),
                 table_number: String(msg.table_number || ''),
-                location_type: msg.location_type === 'room' ? 'room' : 'table',
+                location_type:
+                  msg.location_type === 'room'
+                    ? 'room'
+                    : msg.location_type === 'office'
+                      ? 'office'
+                      : 'table',
                 floor: msg.floor || null,
                 item_count: Number(msg.item_count || 1),
                 total: Number(msg.total || 0),
@@ -417,7 +423,9 @@ export default function QrOrderAlertOverlay() {
                   const tag = o.table_number
                     ? o.location_type === 'room'
                       ? `Room ${o.table_number}`
-                      : `Table ${o.table_number}`
+                      : o.location_type === 'office'
+                        ? `Office ${o.table_number}`
+                        : `Table ${o.table_number}`
                     : o.order_number;
                   return `${tag} +${o.overdue_minutes}m`;
                 })

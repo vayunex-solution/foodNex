@@ -1014,7 +1014,7 @@ export function notifyQrOrderReceived(payload: {
   order_id: string | number;
   order_number: string;
   table_number: string;
-  location_type?: 'table' | 'room';
+  location_type?: 'table' | 'room' | 'office';
   floor?: string | null;
   item_count: number;
   total: number;
@@ -1040,7 +1040,7 @@ export function notifyWaiterCall(payload: {
   id: string;
   table_id: string;
   table_number: string;
-  location_type?: 'table' | 'room';
+  location_type?: 'table' | 'room' | 'office';
   reason: string;
   guest_name: string;
   created_at: string;

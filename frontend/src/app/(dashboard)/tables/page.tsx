@@ -339,7 +339,7 @@ export default function TablesPage() {
     capacity: '4',
     floor: 'Ground',
     section: '',
-    location_type: 'table' as 'table' | 'room',
+    location_type: 'table' as 'table' | 'room' | 'office',
   });
   const [roomPricingOpen, setRoomPricingOpen] = useState(false);
   const [roomCategories, setRoomCategories] = useState<
@@ -462,7 +462,7 @@ export default function TablesPage() {
       const { data } = await api.get('/tables/all-qr');
       const items = (data?.tables || []) as Array<{
         table_number: string;
-        location_type?: 'table' | 'room';
+        location_type?: 'table' | 'room' | 'office';
         qr_url: string;
         qr_data_url: string;
       }>;
@@ -477,13 +477,15 @@ export default function TablesPage() {
           (t) => `
           <div class="card">
             <div class="brand">${storeName}</div>
-            <h2>${t.location_type === 'room' ? 'Room' : 'Table'} ${t.table_number}</h2>
+            <h2>${t.location_type === 'room' ? 'Room' : t.location_type === 'office' ? 'Office' : 'Table'} ${t.table_number}</h2>
             <p class="sub">${
               t.location_type === 'room'
                 ? 'Scan QR for Room Service Menu'
-                : 'Scan QR to View Menu &amp; Order'
+                : t.location_type === 'office'
+                  ? 'Scan QR for Office Delivery'
+                  : 'Scan QR to View Menu &amp; Order'
             }</p>
-            <img src="${t.qr_data_url}" alt="${t.location_type === 'room' ? 'Room' : 'Table'} ${t.table_number} QR" />
+            <img src="${t.qr_data_url}" alt="${t.location_type === 'room' ? 'Room' : t.location_type === 'office' ? 'Office' : 'Table'} ${t.table_number} QR" />
             <div class="url">${t.qr_url}</div>
             <div class="foot">Powered by FoodNex · Vayunex Solution</div>
           </div>`,
@@ -667,7 +669,9 @@ export default function TablesPage() {
     setEditingTable(table);
     setNewFloorMode(false);
     setNewFloorInput('');
-    const loc = (table as Table & { location_type?: string }).location_type === 'room' ? 'room' : 'table';
+    const rawLoc = (table as Table & { location_type?: string }).location_type;
+    const loc: 'table' | 'room' | 'office' =
+      rawLoc === 'room' ? 'room' : rawLoc === 'office' ? 'office' : 'table';
     setForm({
       name: table.name,
       capacity: String(table.capacity),
@@ -1219,7 +1223,12 @@ export default function TablesPage() {
                                   onClick={() => openEdit(table)}
                                   className="text-xs text-muted-foreground hover:text-foreground font-medium inline-flex items-center gap-1"
                                 >
-                                  <Pencil size={12} /> {tTables('editTable')}
+                                  <Pencil size={12} />{' '}
+                                  {(table as Table & { location_type?: string }).location_type === 'room'
+                                    ? 'Edit room'
+                                    : (table as Table & { location_type?: string }).location_type === 'office'
+                                      ? 'Edit office'
+                                      : tTables('editTable')}
                                 </button>
                                 <button
                                   type="button"
@@ -1559,11 +1568,11 @@ export default function TablesPage() {
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Location Type
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, location_type: 'table' })}
-                    className={`rounded-lg border py-2 text-sm font-semibold transition-colors ${
+                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
                       form.location_type === 'table'
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border text-muted-foreground hover:bg-muted'
@@ -1574,13 +1583,24 @@ export default function TablesPage() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, location_type: 'room' })}
-                    className={`rounded-lg border py-2 text-sm font-semibold transition-colors ${
+                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
                       form.location_type === 'room'
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border text-muted-foreground hover:bg-muted'
                     }`}
                   >
-                    🛏️ Hotel / Guest Room
+                    🛏️ Hotel Room
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, location_type: 'office' })}
+                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                      form.location_type === 'office'
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    🏢 Office / Cabin
                   </button>
                 </div>
               </div>
@@ -1589,7 +1609,11 @@ export default function TablesPage() {
                   htmlFor="table-form-name"
                   className="block text-sm font-medium text-foreground mb-1"
                 >
-                  {form.location_type === 'room' ? 'Room Number / Name' : tTables('tableName')}
+                  {form.location_type === 'room'
+                    ? 'Room Number / Name'
+                    : form.location_type === 'office'
+                      ? 'Office / Cabin Number'
+                      : tTables('tableName')}
                 </label>
                 <input
                   id="table-form-name"
@@ -1597,7 +1621,11 @@ export default function TablesPage() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder={
-                    form.location_type === 'room' ? 'e.g. 101, Suite 1' : tTables('tableNamePlaceholder')
+                    form.location_type === 'room'
+                      ? 'e.g. 101, Suite 1'
+                      : form.location_type === 'office'
+                        ? 'e.g. Cabin 4, Office 202'
+                        : tTables('tableNamePlaceholder')
                   }
                   className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
                   required
