@@ -269,7 +269,6 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
     };
   });
 
-  const reqDeviceId = typeof req.query.device_id === 'string' ? req.query.device_id.trim() : '';
   const blockedList = Array.isArray(snapshot.store?.blocked_devices)
     ? snapshot.store.blocked_devices
     : [];
