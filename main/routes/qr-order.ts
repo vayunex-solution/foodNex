@@ -336,23 +336,44 @@ function loadTableOrderHistory(tableId: string, guestPhone?: string, guestEmail?
   }));
 }
 
+export const AUTO_CANCEL_TIMEOUT_REASON =
+  'Auto-cancelled: 3-minute acceptance time limit exceeded';
+
 /** Auto-cancel QR orders that were not accepted by the counter within 3 minutes. */
 export function autoCancelExpiredPendingQrOrders(): number {
   const db = getDatabase();
-  const expired = db
+  const pendingRows = db
     .prepare(
-      `SELECT id, table_id FROM orders
+      `SELECT id, table_id, created_at FROM orders
        WHERE order_source IN ('qr_order', 'qr_cloud')
          AND status = 'pending'
-         AND accepted_at IS NULL
-         AND created_at <= datetime('now', '-3 minutes')`,
+         AND accepted_at IS NULL`,
     )
-    .all() as Array<{ id: number; table_id: string | null }>;
+    .all() as Array<{ id: number; table_id: string | null; created_at: string }>;
+
+  const cutoffMs = Date.now() - 180_000;
+  const expired = pendingRows.filter((row) => {
+    const raw = String(row.created_at || '').trim();
+    if (!raw) return false;
+    const hasZone = /Z$|[+-]\d{2}:?\d{2}$/i.test(raw);
+    const iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+    const ms = Date.parse(hasZone ? iso : `${iso}Z`);
+    return Number.isFinite(ms) && ms <= cutoffMs;
+  });
+
   if (expired.length === 0) return 0;
 
   const ts = now();
   const cancelOrder = db.prepare(
-    `UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'pending'`,
+    `UPDATE orders
+     SET status = 'cancelled',
+         cancelled_at = ?,
+         cancellation_reason = ?,
+         updated_at = ?
+     WHERE id = ? AND status = 'pending'`,
+  );
+  const cancelItems = db.prepare(
+    `UPDATE order_items SET status = 'cancelled', updated_at = ? WHERE order_id = ? AND status != 'cancelled'`,
   );
   const countActiveForTable = db.prepare(
     `SELECT COUNT(*) AS cnt FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')`,
@@ -362,7 +383,8 @@ export function autoCancelExpiredPendingQrOrders(): number {
   );
 
   for (const row of expired) {
-    cancelOrder.run(ts, row.id);
+    cancelOrder.run(ts, AUTO_CANCEL_TIMEOUT_REASON, ts, row.id);
+    cancelItems.run(ts, row.id);
     if (row.table_id) {
       const remaining = (countActiveForTable.get(row.table_id) as { cnt: number })?.cnt ?? 0;
       if (remaining === 0) freeTable.run(ts, row.table_id);

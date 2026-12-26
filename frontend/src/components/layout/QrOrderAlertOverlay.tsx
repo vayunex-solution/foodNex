@@ -115,6 +115,7 @@ export default function QrOrderAlertOverlay() {
   const seenQrOrderIdsRef = useRef<Set<string>>(new Set());
   const seenWaiterCallIdsRef = useRef<Set<string>>(new Set());
   const announcedOverdueIdsRef = useRef<Set<string>>(new Set());
+  const announcedAutoCancelIdsRef = useRef<Set<string>>(new Set());
   const mutedRef = useRef(muted);
 
   useEffect(() => {
@@ -123,18 +124,23 @@ export default function QrOrderAlertOverlay() {
 
   // Repeat bell + voice every 6 seconds until staff accepts, dismisses, or mutes
   useEffect(() => {
-    if (alerts.length === 0 || muted) return;
-    const latest = alerts[0];
+    if (alerts.length === 0 || muted) {
+      if (alerts.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
     const repeatTimer = window.setInterval(() => {
       playOrderChime();
-      const locationLabel = formatLocationLabel(
-        latest.table_number,
-        latest.location_type,
-        latest.floor,
-        'counter',
-      );
+      const allLabels = alerts
+        .map((a) => formatLocationLabel(a.table_number, a.location_type, a.floor, 'counter'))
+        .join(', ');
       speakAnnouncement(
-        `Order waiting from ${locationLabel}. ${alerts.length} ${
+        `Order waiting from ${allLabels}. ${alerts.length} ${
           alerts.length === 1 ? 'order' : 'orders'
         } pending.`,
       );
@@ -192,6 +198,11 @@ export default function QrOrderAlertOverlay() {
 
       const nowMs = Date.now();
       const nextOverdue: OverdueOrder[] = [];
+      const pendingQrIds = new Set<string>();
+      const cancelledQrOrders = new Map<
+        string,
+        { order_number: string; label: string; reason: string }
+      >();
 
       for (const order of orders) {
         const oid = String(order.id);
@@ -211,20 +222,28 @@ export default function QrOrderAlertOverlay() {
               ? order.floor
               : null;
 
-        if (
-          status === 'pending' &&
-          (source === 'qr_order' || source === 'qr_cloud') &&
-          !seenQrOrderIdsRef.current.has(oid)
-        ) {
-          triggerAlert({
-            order_id: oid,
-            order_number: String(order.order_number || ''),
-            table_number: tableNum,
-            location_type: locationType,
-            floor,
-            item_count: Array.isArray(order.items) ? order.items.length : 1,
-            total: Number(order.total || 0),
-          });
+        if (status === 'pending' && (source === 'qr_order' || source === 'qr_cloud')) {
+          pendingQrIds.add(oid);
+          if (!seenQrOrderIdsRef.current.has(oid)) {
+            triggerAlert({
+              order_id: oid,
+              order_number: String(order.order_number || ''),
+              table_number: tableNum,
+              location_type: locationType,
+              floor,
+              item_count: Array.isArray(order.items) ? order.items.length : 1,
+              total: Number(order.total || 0),
+            });
+          }
+        } else if (status === 'cancelled' && (source === 'qr_order' || source === 'qr_cloud')) {
+          const reason = String(order.cancellation_reason || '').trim();
+          if (reason) {
+            cancelledQrOrders.set(oid, {
+              order_number: String(order.order_number || ''),
+              label: formatLocationLabel(tableNum, locationType, floor, 'QR'),
+              reason,
+            });
+          }
         }
 
         const prepMins = Number(order.estimated_prep_minutes);
@@ -263,6 +282,24 @@ export default function QrOrderAlertOverlay() {
       }
 
       setOverdueOrders(nextOverdue);
+      setAlerts((prev) => {
+        const remaining: IncomingQrAlert[] = [];
+        for (const a of prev) {
+          if (pendingQrIds.has(a.order_id)) {
+            remaining.push(a);
+          } else {
+            const cancelledInfo = cancelledQrOrders.get(a.order_id);
+            if (cancelledInfo && !announcedAutoCancelIdsRef.current.has(a.order_id)) {
+              announcedAutoCancelIdsRef.current.add(a.order_id);
+              toast.error(
+                `Order #${cancelledInfo.order_number} (${cancelledInfo.label}) cancelled — ${cancelledInfo.reason}`,
+                { duration: 7000 },
+              );
+            }
+          }
+        }
+        return remaining;
+      });
 
       // Also poll pending QR waiter calls as a fallback to WebSocket
       const wcRes = await api.get('/public/qr-order/waiter-calls').catch(() => null);
@@ -438,7 +475,7 @@ export default function QrOrderAlertOverlay() {
 
       {/* Incoming Phone QR Order & Waiter Call Alerts at bottom-right */}
       {(alerts.length > 0 || waiterCalls.length > 0) && (
-        <div className="fixed bottom-10 right-4 z-50 flex flex-col gap-3 w-88 max-w-[calc(100vw-2rem)]">
+        <div className="fixed bottom-10 right-4 z-50 flex flex-col gap-3 w-88 max-w-[calc(100vw-2rem)] max-h-[85vh] overflow-y-auto">
           {waiterCalls.slice(0, 3).map((wc) => (
             <div
               key={wc.id}
@@ -480,7 +517,7 @@ export default function QrOrderAlertOverlay() {
               </Button>
             </div>
           ))}
-          {alerts.slice(0, 3).map((alert) => {
+          {alerts.slice(0, 6).map((alert) => {
             const mins = prepMinutesByOrder[alert.order_id] ?? 15;
             return (
               <div

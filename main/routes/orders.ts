@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
 import { autoPrintReleasedOrderKot } from './printers';
+import { autoCancelExpiredPendingQrOrders } from './qr-order';
 import {
   getDatabase,
   generateOrderNumber,
@@ -725,6 +726,11 @@ router.get(
   requirePermission('orders.read'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const wheres: string[] = [];
       const params: unknown[] = [];
@@ -1574,6 +1580,11 @@ router.get(
   requirePermission('orders.read'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
 
       let limit = 200;
@@ -1673,6 +1684,11 @@ router.get(
   requirePermission('orders.read'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
 
       let limit = 50;
@@ -1838,6 +1854,11 @@ router.get(
   requirePermission('orders.read'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const rawTicket = String(req.params.ticket || '').trim();
       const cleanTicket = rawTicket.replace(/^FLOCAFE-TICKET:/i, '').trim();
@@ -1900,6 +1921,11 @@ router.get(
   requirePermission('orders.read'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const order = parseRowJson(
         db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
@@ -2880,6 +2906,11 @@ router.patch(
   requireAnyPermission('orders.create', 'orders.status.update'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
       if (!actorId) {
@@ -4106,6 +4137,11 @@ router.patch(
   requirePermission('orders.customer.update'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
       if (!order) {
@@ -4431,6 +4467,11 @@ router.patch(
   requirePermission('orders.create'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const nowStr = now();
       const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
@@ -7412,6 +7453,11 @@ router.post(
   requirePermission('orders.status.update'),
   (req: Request, res: Response) => {
     try {
+      try {
+        autoCancelExpiredPendingQrOrders();
+      } catch {
+        // Best-effort cleanup of expired pending QR orders
+      }
       const db = getDatabase();
       const rawMinutes = Number(req.body?.prep_minutes);
       if (!Number.isFinite(rawMinutes) || rawMinutes < 1 || rawMinutes > 180) {
