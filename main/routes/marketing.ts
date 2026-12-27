@@ -184,7 +184,12 @@ router.post(
       });
     }
 
-    const defaultCountry = String(getSettingValue('country_code') || 'IN').toUpperCase();
+    const defaultCountry = String(
+      getSettingValue('country') ||
+        getSettingValue('tenant_country') ||
+        getSettingValue('country_code') ||
+        'IN',
+    ).toUpperCase();
     const userId = (req as { user?: { userId?: string } }).user?.userId ?? null;
 
     stopRequested = false;
@@ -232,7 +237,7 @@ router.post(
               detail: 'Invalid phone format',
               at: new Date().toISOString(),
             });
-            campaign.recent_logs = campaign.recent_logs.slice(0, 15);
+            campaign.recent_logs = campaign.recent_logs.slice(0, 50);
             continue;
           }
 
@@ -256,15 +261,19 @@ router.post(
             });
           } else {
             campaign.failed += 1;
+            const errText =
+              result.error && result.reason && result.error !== result.reason
+                ? `${result.error} (${result.reason})`
+                : result.error || result.reason || 'Send failed';
             campaign.recent_logs.unshift({
               name: target.name || 'Guest',
               phone: parsed.e164,
               status: 'failed',
-              detail: result.error || result.reason || 'Send failed',
+              detail: errText,
               at: new Date().toISOString(),
             });
           }
-          campaign.recent_logs = campaign.recent_logs.slice(0, 15);
+          campaign.recent_logs = campaign.recent_logs.slice(0, 50);
 
           if (stopRequested || i === targets.length - 1) break;
 
@@ -290,6 +299,60 @@ router.post(
     })();
 
     return res.status(202).json({ ok: true, campaign });
+  },
+);
+
+router.post(
+  '/whatsapp-campaign/report',
+  requirePermission('whatsapp.use'),
+  async (_req: Request, res: Response) => {
+    if (!activeCampaign) {
+      return res.status(404).json({ error: 'No recent campaign report found.' });
+    }
+    const storeName = String(getSettingValue('business_name') || 'FoodNex Store');
+    const licenseServerUrl = String(getSettingValue('license_server_url') || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const waStatus = whatsapp.getStatus();
+    const failureCounts: Record<string, number> = {};
+    for (const log of activeCampaign.recent_logs) {
+      if (log.status === 'failed' || log.status === 'skipped') {
+        const key = log.detail || 'Unknown reason';
+        failureCounts[key] = (failureCounts[key] || 0) + 1;
+      }
+    }
+    const report = {
+      store_name: storeName,
+      campaign_id: activeCampaign.id,
+      status: activeCampaign.status,
+      whatsapp_state: waStatus.state,
+      whatsapp_last_error: waStatus.lastError || null,
+      total: activeCampaign.total,
+      sent: activeCampaign.sent,
+      failed: activeCampaign.failed,
+      skipped: activeCampaign.skipped,
+      failure_summary: failureCounts,
+      started_at: activeCampaign.started_at,
+      finished_at: activeCampaign.finished_at,
+      logs: activeCampaign.recent_logs,
+    };
+
+    let sentToAdmin = false;
+    if (licenseServerUrl) {
+      try {
+        const resp = await fetch(`${licenseServerUrl}/api/reports/whatsapp-campaign`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(report),
+          signal: AbortSignal.timeout(5000),
+        });
+        sentToAdmin = resp.ok;
+      } catch {
+        sentToAdmin = false;
+      }
+    }
+
+    return res.json({ ok: true, sent_to_admin: sentToAdmin, report });
   },
 );
 

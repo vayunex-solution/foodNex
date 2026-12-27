@@ -409,12 +409,109 @@ export default function MarketingPage() {
             </div>
 
             {campaign.recent_logs.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {campaign.recent_logs.slice(0, 6).map((log, idx) => (
-                  <Badge key={`${log.phone}-${idx}`} variant="outline" className="text-[11px] font-normal">
-                    {log.status === 'sent' ? '✅' : log.status === 'skipped' ? '⏭️' : '❌'} {log.name}
-                  </Badge>
-                ))}
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    Delivery &amp; Failure Report ({campaign.recent_logs.length})
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={() => {
+                        const headers = ['Name', 'Phone', 'Status', 'Reason', 'Time'];
+                        const rows = campaign.recent_logs.map((l) =>
+                          [
+                            `"${String(l.name || '').replace(/"/g, '""')}"`,
+                            `"${String(l.phone || '').replace(/"/g, '""')}"`,
+                            l.status,
+                            `"${String(l.detail || (l.status === 'sent' ? 'Delivered' : '')).replace(/"/g, '""')}"`,
+                            `"${l.at || ''}"`,
+                          ].join(','),
+                        );
+                        const blob = new Blob([[headers.join(','), ...rows].join('\n')], {
+                          type: 'text/csv;charset=utf-8;',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `whatsapp-campaign-report-${campaign.id}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success('Campaign report CSV downloaded');
+                      }}
+                    >
+                      <Download className="size-3" /> Download Report (CSV)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={async () => {
+                        try {
+                          const { data } = await api.post('/marketing/whatsapp-campaign/report');
+                          if (data?.sent_to_admin) {
+                            toast.success('Report sent to Admin Panel!');
+                          } else {
+                            const r = data?.report;
+                            const lines = [
+                              `WhatsApp Campaign Report (${r?.store_name || 'FoodNex'})`,
+                              `Campaign: ${r?.campaign_id} | Status: ${r?.status}`,
+                              `Sent: ${r?.sent} | Failed: ${r?.failed} | Skipped: ${r?.skipped} / ${r?.total}`,
+                              `WA State: ${r?.whatsapp_state}${r?.whatsapp_last_error ? ` (${r.whatsapp_last_error})` : ''}`,
+                              '',
+                              'Failure Breakdown:',
+                              ...Object.entries(r?.failure_summary || {}).map(
+                                ([reason, count]) => `- ${reason}: ${count}`,
+                              ),
+                            ];
+                            await navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+                            toast.success('Report copied! Paste it in email/WhatsApp support.');
+                          }
+                        } catch {
+                          toast.error('Could not generate campaign report');
+                        }
+                      }}
+                    >
+                      <Mail className="size-3" /> Send / Copy Report
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="max-h-48 overflow-y-auto rounded-md border bg-background divide-y text-xs">
+                  {campaign.recent_logs.map((log, idx) => (
+                    <div
+                      key={`${log.phone}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span>
+                          {log.status === 'sent' ? '✅' : log.status === 'skipped' ? '⏭️' : '❌'}
+                        </span>
+                        <span className="font-medium truncate">{log.name}</span>
+                        <span className="text-muted-foreground font-mono text-[11px]">
+                          {log.phone}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[11px] font-medium ${
+                          log.status === 'failed'
+                            ? 'text-red-600 dark:text-red-400'
+                            : log.status === 'skipped'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {log.status === 'sent'
+                          ? 'Sent'
+                          : log.detail || 'Failed (unknown reason)'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </CardContent>
