@@ -193,14 +193,29 @@ export default function AppSidebar() {
   const [availableUpdate, setAvailableUpdate] = useState<{
     version: string;
     download_url: string;
+    changelog?: string[];
+    mandatory?: boolean;
   } | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [dlState, setDlState] = useState<{
+    status: 'idle' | 'downloading' | 'ready' | 'error';
+    percent: number;
+    downloaded_bytes: number;
+    total_bytes: number;
+    error: string | null;
+  }>({ status: 'idle', percent: 0, downloaded_bytes: 0, total_bytes: 0, error: null });
+  const [launchingInstall, setLaunchingInstall] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     api
-      .get<{ has_update?: boolean; latest_version?: string; download_url?: string }>(
-        '/license/check-update',
-      )
+      .get<{
+        has_update?: boolean;
+        latest_version?: string;
+        download_url?: string;
+        changelog?: string[];
+        mandatory?: boolean;
+      }>('/license/check-update')
       .then((res) => {
         if (cancelled) return;
         if (res.data?.has_update && res.data.latest_version) {
@@ -208,6 +223,8 @@ export default function AppSidebar() {
             version: res.data.latest_version,
             download_url:
               res.data.download_url || 'https://foodnex.vayunexsolution.com/download/',
+            changelog: Array.isArray(res.data.changelog) ? res.data.changelog : [],
+            mandatory: Boolean(res.data.mandatory),
           });
         }
       })
@@ -448,18 +465,174 @@ export default function AppSidebar() {
         <SidebarMenu>
           {availableUpdate && (
             <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip={`Update v${availableUpdate.version} available`}>
-                <a
-                  href={availableUpdate.download_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 font-semibold"
-                >
-                  <Download className="size-4 shrink-0" />
-                  <span className="truncate">Update v{availableUpdate.version} ↗</span>
-                </a>
+              <SidebarMenuButton
+                type="button"
+                tooltip={`Update v${availableUpdate.version} available`}
+                onClick={() => setUpdateModalOpen(true)}
+                className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+              >
+                <Download className="size-4 shrink-0" />
+                <span className="truncate">Update v{availableUpdate.version}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+          )}
+          {availableUpdate && updateModalOpen && (
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
+              <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-foreground">
+                      FoodNex Update v{availableUpdate.version}
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Download and install directly inside FoodNex (no browser needed).
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {availableUpdate.mandatory ? 'Required' : 'Ready'}
+                  </span>
+                </div>
+
+                {Array.isArray(availableUpdate.changelog) &&
+                  availableUpdate.changelog.length > 0 && (
+                    <div className="max-h-36 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-xs space-y-1 text-foreground">
+                      <div className="font-semibold mb-1">What&apos;s New:</div>
+                      {availableUpdate.changelog.map((line, i) => (
+                        <div key={i}>• {line}</div>
+                      ))}
+                    </div>
+                  )}
+
+                {dlState.status === 'downloading' && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs font-medium">
+                      <span>Downloading update… {dlState.percent}%</span>
+                      <span className="text-muted-foreground">
+                        {(dlState.downloaded_bytes / 1048576).toFixed(1)} MB
+                        {dlState.total_bytes > 0
+                          ? ` / ${(dlState.total_bytes / 1048576).toFixed(1)} MB`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                        style={{ width: `${dlState.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {dlState.status === 'ready' && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    Download complete! Click <strong>Install Now</strong> to launch setup.
+                  </div>
+                )}
+
+                {dlState.status === 'error' && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {dlState.error || 'Download failed.'}{' '}
+                    <a
+                      href={availableUpdate.download_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold"
+                    >
+                      Open in browser instead
+                    </a>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  {!availableUpdate.mandatory && dlState.status !== 'downloading' && (
+                    <button
+                      type="button"
+                      onClick={() => setUpdateModalOpen(false)}
+                      className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                    >
+                      Later
+                    </button>
+                  )}
+                  {dlState.status === 'ready' ? (
+                    <button
+                      type="button"
+                      disabled={launchingInstall}
+                      onClick={async () => {
+                        setLaunchingInstall(true);
+                        try {
+                          await api.post('/license/install-update');
+                        } catch {
+                          setLaunchingInstall(false);
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {launchingInstall ? 'Launching Setup…' : 'Install Now'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={dlState.status === 'downloading'}
+                      onClick={async () => {
+                        setDlState({
+                          status: 'downloading',
+                          percent: 0,
+                          downloaded_bytes: 0,
+                          total_bytes: 0,
+                          error: null,
+                        });
+                        try {
+                          await api.post('/license/download-update', {
+                            download_url: availableUpdate.download_url,
+                            version: availableUpdate.version,
+                          });
+                          const poll = window.setInterval(async () => {
+                            try {
+                              const { data } = await api.get('/license/download-update/status');
+                              setDlState({
+                                status: data.status || 'downloading',
+                                percent: Number(data.percent || 0),
+                                downloaded_bytes: Number(data.downloaded_bytes || 0),
+                                total_bytes: Number(data.total_bytes || 0),
+                                error: data.error || null,
+                              });
+                              if (data.status === 'ready') {
+                                window.clearInterval(poll);
+                                setLaunchingInstall(true);
+                                await api.post('/license/install-update').catch(() => {
+                                  setLaunchingInstall(false);
+                                });
+                              } else if (data.status === 'error') {
+                                window.clearInterval(poll);
+                              }
+                            } catch {
+                              // retry next tick
+                            }
+                          }, 700);
+                        } catch (err: unknown) {
+                          const msg =
+                            (err as { response?: { data?: { error?: string } } })?.response?.data
+                              ?.error || 'Could not start download';
+                          setDlState({
+                            status: 'error',
+                            percent: 0,
+                            downloaded_bytes: 0,
+                            total_bytes: 0,
+                            error: msg,
+                          });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Download className="size-3.5" />
+                      {dlState.status === 'downloading'
+                        ? `Downloading ${dlState.percent}%…`
+                        : 'Download & Install Now'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
           <SidebarMenuItem>
             <SidebarMenuButton

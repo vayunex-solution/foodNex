@@ -1,5 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { Readable } from 'node:stream';
 import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../middleware/async-handler';
 import { requirePermission } from '../services/authorization';
@@ -172,5 +175,124 @@ router.post(
     res.status(result.ok ? 200 : 400).json({ ...result, state: getCachedLicenseState() });
   }),
 );
+
+interface UpdateDownloadState {
+  status: 'idle' | 'downloading' | 'ready' | 'error';
+  version: string;
+  download_url: string;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  file_path: string | null;
+  error: string | null;
+}
+
+let activeUpdateDownload: UpdateDownloadState = {
+  status: 'idle',
+  version: '',
+  download_url: '',
+  downloaded_bytes: 0,
+  total_bytes: 0,
+  percent: 0,
+  file_path: null,
+  error: null,
+};
+
+router.get('/download-update/status', (_req: Request, res: Response) => {
+  res.json(activeUpdateDownload);
+});
+
+router.post(
+  '/download-update',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (activeUpdateDownload.status === 'downloading') {
+      return res.status(202).json(activeUpdateDownload);
+    }
+    const rawUrl = String(req.body?.download_url || '').trim();
+    const version = String(req.body?.version || 'latest')
+      .replace(/[^a-zA-Z0-9._-]/g, '')
+      .slice(0, 32);
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      return res.status(400).json({ error: 'Invalid update download URL.' });
+    }
+
+    const safeFile = path.join(os.tmpdir(), `foodnex-update-${version || 'latest'}.exe`);
+    activeUpdateDownload = {
+      status: 'downloading',
+      version,
+      download_url: rawUrl,
+      downloaded_bytes: 0,
+      total_bytes: 0,
+      percent: 0,
+      file_path: safeFile,
+      error: null,
+    };
+
+    void (async () => {
+      try {
+        const resp = await fetch(rawUrl, { redirect: 'follow' });
+        if (!resp.ok || !resp.body) {
+          throw new Error(`Server returned HTTP ${resp.status}`);
+        }
+        const total = Number(resp.headers.get('content-length') || 0);
+        activeUpdateDownload.total_bytes = total;
+        const out = fs.createWriteStream(safeFile);
+        const nodeStream = Readable.fromWeb(resp.body as unknown as import('node:stream/web').ReadableStream);
+        let received = 0;
+
+        await new Promise<void>((resolve, reject) => {
+          nodeStream.on('data', (chunk: Buffer) => {
+            received += chunk.length;
+            activeUpdateDownload.downloaded_bytes = received;
+            activeUpdateDownload.percent =
+              total > 0 ? Math.min(99, Math.round((received / total) * 100)) : 50;
+          });
+          nodeStream.on('error', reject);
+          out.on('error', reject);
+          out.on('finish', () => resolve());
+          nodeStream.pipe(out);
+        });
+
+        activeUpdateDownload.percent = 100;
+        activeUpdateDownload.status = 'ready';
+      } catch (err) {
+        fs.rmSync(safeFile, { force: true });
+        activeUpdateDownload.status = 'error';
+        activeUpdateDownload.error = err instanceof Error ? err.message : 'Download failed';
+      }
+    })();
+
+    return res.status(202).json(activeUpdateDownload);
+  }),
+);
+
+router.post('/install-update', (_req: Request, res: Response) => {
+  const filePath = activeUpdateDownload.file_path;
+  if (
+    activeUpdateDownload.status !== 'ready' ||
+    !filePath ||
+    !filePath.toLowerCase().endsWith('.exe') ||
+    !fs.existsSync(filePath)
+  ) {
+    return res.status(400).json({ error: 'Downloaded installer not found.' });
+  }
+  try {
+    const child = spawn(filePath, [], { detached: true, stdio: 'ignore' });
+    child.unref();
+    res.json({ ok: true, launched: true });
+    try {
+      const electronMod = require('electron') as { app?: { isPackaged?: boolean; quit?: () => void } };
+      if (electronMod?.app?.isPackaged && typeof electronMod.app.quit === 'function') {
+        setTimeout(() => electronMod.app?.quit?.(), 1200);
+      }
+    } catch {
+      // Dev/headless mode
+    }
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Could not launch installer.',
+    });
+  }
+});
 
 export const licenseRoutes = router;
