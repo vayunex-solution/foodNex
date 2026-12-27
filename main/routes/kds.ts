@@ -735,7 +735,7 @@ router.post(
                  (status = 'served' AND created_at <= datetime('now', '-2 hours'))
                  OR created_at <= datetime('now', '-24 hours')
                  OR EXISTS (
-                   SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                   SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.payment_status = 'paid'
                  )
                )`,
           )

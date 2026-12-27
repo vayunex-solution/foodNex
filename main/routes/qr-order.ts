@@ -801,7 +801,7 @@ router.post('/:token/guest', qrWriteLimit, (req: Request, res: Response) => {
        WHERE table_id = ?
          AND order_source = 'qr_order'
          AND status NOT IN ('completed', 'cancelled')
-         AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')`,
+         AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND payment_status = 'paid')`,
     ).run(guest.id, table.id);
   }
   res.json({
@@ -1068,7 +1068,7 @@ router.post(
                WHERE table_id = ?
                  AND qr_device_id = ?
                  AND status NOT IN ('completed', 'cancelled')
-                 AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND status = 'paid')
+                 AND NOT EXISTS (SELECT 1 FROM bills WHERE order_id = orders.id AND payment_status = 'paid')
                ORDER BY id DESC LIMIT 1`,
             )
             .get(table.id, deviceId) as
