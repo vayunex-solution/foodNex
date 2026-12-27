@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requirePermission } from '../services/authorization';
 import { getDatabase, getSettingValue } from '../db';
 import { parsePhoneE164 } from '../lib/phone';
+import { DEFAULT_LICENSE_SERVER_URL } from '../services/license-sync';
 import * as whatsapp from '../services/whatsapp';
 
 const router = Router();
@@ -296,7 +297,9 @@ router.post(
         campaign.next_send_at = null;
         campaign.finished_at = new Date().toISOString();
         if (campaign.failed > 0 || campaign.error) {
-          const licenseServerUrl = String(getSettingValue('license_server_url') || '')
+          const licenseServerUrl = String(
+            getSettingValue('license_server_url') || DEFAULT_LICENSE_SERVER_URL,
+          )
             .trim()
             .replace(/\/+$/, '');
           if (licenseServerUrl) {
@@ -341,7 +344,9 @@ router.post(
       return res.status(404).json({ error: 'No recent campaign report found.' });
     }
     const storeName = String(getSettingValue('business_name') || 'FoodNex Store');
-    const licenseServerUrl = String(getSettingValue('license_server_url') || '')
+    const licenseServerUrl = String(
+      getSettingValue('license_server_url') || DEFAULT_LICENSE_SERVER_URL,
+    )
       .trim()
       .replace(/\/+$/, '');
     const waStatus = whatsapp.getStatus();

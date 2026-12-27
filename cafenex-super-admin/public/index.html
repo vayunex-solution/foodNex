@@ -323,10 +323,15 @@
               <input id="relVersion" placeholder="Latest Version (e.g. 3.14.14)" />
               <input id="relUrl" placeholder="Direct .EXE Download URL" />
             </div>
-            <div style="margin-top:10px;padding:10px;border:1px dashed #94A3B8;border-radius:8px;background:#F8FAFC;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-              <input type="file" id="relExeFile" accept=".exe" style="font-size:12px;" />
-              <button class="btn btn-sm" id="btnUploadExe" onclick="uploadExeRelease()">Upload .EXE Installer</button>
-              <span id="relUploadStatus" style="font-size:12px;color:#475569;"></span>
+            <div style="margin-top:10px;padding:10px;border:1px dashed #94A3B8;border-radius:8px;background:#F8FAFC;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <input type="file" id="relExeFile" accept=".exe" style="font-size:12px;" />
+                <button class="btn btn-sm" id="btnUploadExe" onclick="uploadExeRelease()">Upload .EXE Installer</button>
+                <span id="relUploadStatus" style="font-size:12px;color:#475569;"></span>
+              </div>
+              <div id="relUploadBarWrap" style="display:none;width:100%;height:8px;background:#E2E8F0;border-radius:99px;overflow:hidden;">
+                <div id="relUploadBar" style="width:0%;height:100%;background:#10B981;transition:width .2s;"></div>
+              </div>
             </div>
             <textarea id="relNotes" rows="3" placeholder="What's New (1 feature/fix per line)" style="width:100%;margin-top:10px;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;"></textarea>
             <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:10px;font-size:13px;">
@@ -349,6 +354,13 @@
                   <a id="prevDownloadBtn" href="#" target="_blank" class="btn btn-primary" style="text-decoration:none;">Download Update (.EXE)</a>
                 </div>
               </div>
+            </div>
+            <div style="margin-top:16px;overflow-x:auto;">
+              <h4 style="margin:0 0 8px;font-size:13px;color:var(--navy);">Release &amp; Upload History Logs</h4>
+              <table>
+                <thead><tr><th>Version</th><th>Installer File</th><th>Size</th><th>Old Deleted</th><th>Uploaded By</th><th>Date</th></tr></thead>
+                <tbody id="releaseHistoryRows"></tbody>
+              </table>
             </div>
           </div>
           <div class="card">
@@ -515,6 +527,7 @@
       document.getElementById('pillCafes').textContent = o.total_cafes;
       document.getElementById('pillLeads').textContent = o.open_leads;
       document.getElementById('pillTickets').textContent = o.open_tickets;
+      if (o.open_errors !== undefined) document.getElementById('pillErrors').textContent = o.open_errors;
 
       document.getElementById('overviewKpis').innerHTML = [
         ['Monthly MRR', '₹' + Number(o.mrr).toLocaleString('en-IN'), 'ARR: ₹' + Number(o.arr).toLocaleString('en-IN')],
@@ -797,41 +810,83 @@
     }
 
     async function loadAppRelease() {
-      const res = await api('/api/admin/app-release');
-      const { release: r } = await res.json();
-      if (!r) return;
-      document.getElementById('relVersion').value = r.version || '';
-      document.getElementById('relUrl').value = r.download_url || '';
-      document.getElementById('relNotes').value = Array.isArray(r.changelog) ? r.changelog.join('\n') : '';
-      document.getElementById('relEnabled').checked = Boolean(r.enabled);
-      document.getElementById('relMandatory').checked = Boolean(r.mandatory);
+      const [relRes, histRes] = await Promise.all([
+        api('/api/admin/app-release'),
+        api('/api/admin/release-history'),
+      ]);
+      const { release: r } = await relRes.json();
+      if (r) {
+        document.getElementById('relVersion').value = r.version || '';
+        document.getElementById('relUrl').value = r.download_url || '';
+        document.getElementById('relNotes').value = Array.isArray(r.changelog) ? r.changelog.join('\n') : '';
+        document.getElementById('relEnabled').checked = Boolean(r.enabled);
+        document.getElementById('relMandatory').checked = Boolean(r.mandatory);
+      }
+      const { history } = await histRes.json();
+      document.getElementById('releaseHistoryRows').innerHTML = (!history || history.length === 0)
+        ? '<tr><td colspan="6" style="text-align:center;color:#64748B;">No release uploads logged yet.</td></tr>'
+        : history.map(h => `<tr>
+            <td><strong>v${esc(h.version || '')}</strong></td>
+            <td><code>${esc(h.filename || '')}</code></td>
+            <td>${Math.round((Number(h.size || 0)) / 1048576)} MB</td>
+            <td style="font-size:11px;color:#64748B;">${Array.isArray(h.deleted_old_files) && h.deleted_old_files.length ? esc(h.deleted_old_files.join(', ')) : '—'}</td>
+            <td>${esc(h.uploaded_by || 'admin')}</td>
+            <td style="font-size:11px;">${new Date(h.created_at).toLocaleString('en-IN')}</td>
+          </tr>`).join('');
     }
 
     async function uploadExeRelease() {
       const input = document.getElementById('relExeFile');
       const statusEl = document.getElementById('relUploadStatus');
+      const barWrap = document.getElementById('relUploadBarWrap');
+      const bar = document.getElementById('relUploadBar');
       const btn = document.getElementById('btnUploadExe');
       const file = input.files && input.files[0];
       if (!file) { statusEl.textContent = 'Select a .exe file first.'; statusEl.style.color = '#DC2626'; return; }
       if (!file.name.toLowerCase().endsWith('.exe')) { statusEl.textContent = 'Only .exe files allowed.'; statusEl.style.color = '#DC2626'; return; }
       btn.disabled = true;
+      barWrap.style.display = 'block';
+      bar.style.width = '0%';
       statusEl.style.color = '#475569';
-      statusEl.textContent = 'Uploading ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)...';
+
+      const CHUNK_SIZE = 2 * 1024 * 1024;
+      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+      const uploadId = 'u' + Date.now();
+      const ver = document.getElementById('relVersion').value.trim();
+
       try {
-        const res = await fetch('/api/admin/upload-release?filename=' + encodeURIComponent(file.name), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'x-filename': file.name,
-            ...(token ? { Authorization: 'Bearer ' + token } : {}),
-          },
-          body: file,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-        document.getElementById('relUrl').value = data.download_url;
+        let finalData = null;
+        for (let i = 0; i < totalChunks; i++) {
+          const slice = file.slice(i * CHUNK_SIZE, Math.min(file.size, (i + 1) * CHUNK_SIZE));
+          const pct = Math.round(((i + 1) / totalChunks) * 100);
+          statusEl.textContent = `Uploading ${file.name} — ${pct}% (${i + 1}/${totalChunks})`;
+          const res = await fetch('/api/admin/upload-release?filename=' + encodeURIComponent(file.name), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'x-filename': file.name,
+              'x-upload-id': uploadId,
+              'x-chunk-index': String(i),
+              'x-total-chunks': String(totalChunks),
+              'x-release-version': ver,
+              ...(token ? { Authorization: 'Bearer ' + token } : {}),
+            },
+            body: slice,
+          });
+          const rawText = await res.text();
+          let data = {};
+          try { data = JSON.parse(rawText); } catch { throw new Error('HTTP ' + res.status + ': ' + rawText.slice(0, 120)); }
+          if (!res.ok) throw new Error(data.error || 'Upload failed');
+          bar.style.width = pct + '%';
+          finalData = data;
+        }
+        document.getElementById('relUrl').value = finalData.download_url;
         statusEl.style.color = '#059669';
-        statusEl.textContent = 'Uploaded! URL filled (' + Math.round(data.size / 1048576) + ' MB). Click Publish Update.';
+        const delText = finalData.deleted_old_files && finalData.deleted_old_files.length
+          ? ' | Deleted old: ' + finalData.deleted_old_files.join(', ')
+          : '';
+        statusEl.textContent = `Uploaded (${Math.round(finalData.size / 1048576)} MB)${delText}. Click Publish Update.`;
+        loadAppRelease();
       } catch (e) {
         statusEl.style.color = '#DC2626';
         statusEl.textContent = e.message || 'Upload failed';

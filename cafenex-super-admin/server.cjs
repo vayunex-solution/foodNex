@@ -1071,6 +1071,7 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
       expiring_soon_count: expiringSoon.length,
       open_leads: leads.filter((l) => l.stage === 'new' || l.stage === 'demo_scheduled').length,
       open_tickets: tickets.filter((t) => t.status !== 'resolved').length,
+      open_errors: (readLocalDb().error_logs || []).filter((l) => !l.resolved).length,
     },
     expiring_soon: expiringSoon.slice(0, 10),
     recent_leads: leads.slice(0, 6),
@@ -1714,60 +1715,109 @@ app.put('/api/admin/app-release', requireAdmin, (req, res) => {
 const RELEASES_DIR = path.join(__dirname, 'uploads', 'releases');
 fs.mkdirSync(RELEASES_DIR, { recursive: true });
 
-app.post('/api/admin/upload-release', requireAdmin, (req, res) => {
-  const rawName = String(req.headers['x-filename'] || req.query.filename || 'foodnex-setup.exe');
-  const safeName = rawName
-    .replace(/[^a-zA-Z0-9._-]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 120);
-  if (!safeName.toLowerCase().endsWith('.exe')) {
-    return res.status(400).json({ error: 'Only .exe installer files are allowed.' });
-  }
-  const finalName = safeName.toLowerCase().startsWith('foodnex') ? safeName : `foodnex-${safeName}`;
-  const targetPath = path.join(RELEASES_DIR, finalName);
-  const resolvedTarget = path.resolve(targetPath);
-  if (!resolvedTarget.startsWith(path.resolve(RELEASES_DIR) + path.sep)) {
-    return res.status(400).json({ error: 'Invalid filename.' });
-  }
-
-  const out = fs.createWriteStream(resolvedTarget);
-  let bytesWritten = 0;
-  let aborted = false;
-
-  req.on('data', (chunk) => {
-    bytesWritten += chunk.length;
-  });
-  req.on('error', () => {
-    aborted = true;
-    out.destroy();
-    fs.rmSync(resolvedTarget, { force: true });
-    if (!res.headersSent) res.status(500).json({ error: 'Upload stream failed.' });
-  });
-  out.on('error', () => {
-    aborted = true;
-    fs.rmSync(resolvedTarget, { force: true });
-    if (!res.headersSent) res.status(500).json({ error: 'Could not write installer file.' });
-  });
-  out.on('finish', () => {
-    if (aborted) return;
-    if (bytesWritten === 0) {
-      fs.rmSync(resolvedTarget, { force: true });
-      return res.status(400).json({ error: 'Uploaded file is empty.' });
-    }
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
-    const downloadUrl = `${proto}://${host}/downloads/releases/${encodeURIComponent(finalName)}`;
-    res.json({
-      ok: true,
-      filename: finalName,
-      size: bytesWritten,
-      download_url: downloadUrl,
-      relative_url: `/downloads/releases/${encodeURIComponent(finalName)}`,
-    });
-  });
-  req.pipe(out);
+app.get('/api/admin/release-history', requireAdmin, (_req, res) => {
+  res.json({ history: readLocalDb().release_history || [] });
 });
+
+app.post(
+  '/api/admin/upload-release',
+  requireAdmin,
+  express.raw({ type: '*/*', limit: '10mb' }),
+  async (req, res) => {
+    try {
+      const rawName = String(req.headers['x-filename'] || req.query.filename || 'foodnex-setup.exe');
+      const safeName = rawName
+        .replace(/[^a-zA-Z0-9._-]/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 120);
+      if (!safeName.toLowerCase().endsWith('.exe')) {
+        return res.status(400).json({ error: 'Only .exe installer files are allowed.' });
+      }
+      const finalName = safeName.toLowerCase().startsWith('foodnex') ? safeName : `foodnex-${safeName}`;
+      const targetPath = path.resolve(RELEASES_DIR, finalName);
+      if (!targetPath.startsWith(path.resolve(RELEASES_DIR) + path.sep)) {
+        return res.status(400).json({ error: 'Invalid filename.' });
+      }
+
+      const chunkIndex = Number.parseInt(String(req.headers['x-chunk-index'] || '0'), 10) || 0;
+      const totalChunks = Number.parseInt(String(req.headers['x-total-chunks'] || '1'), 10) || 1;
+      const uploadId = String(req.headers['x-upload-id'] || 'single').replace(/[^a-zA-Z0-9_-]/g, '');
+      const versionTag = String(req.headers['x-release-version'] || '').trim().slice(0, 32);
+      const chunkBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (chunkBuf.length === 0) {
+        return res.status(400).json({ error: 'Empty chunk received.' });
+      }
+
+      const partPath = path.resolve(RELEASES_DIR, `.part-${uploadId}-${finalName}`);
+      if (!partPath.startsWith(path.resolve(RELEASES_DIR) + path.sep)) {
+        return res.status(400).json({ error: 'Invalid upload path.' });
+      }
+
+      if (chunkIndex === 0 && fs.existsSync(partPath)) {
+        fs.rmSync(partPath, { force: true });
+      }
+      fs.appendFileSync(partPath, chunkBuf);
+
+      if (chunkIndex + 1 < totalChunks) {
+        return res.json({
+          ok: true,
+          partial: true,
+          chunk_index: chunkIndex,
+          total_chunks: totalChunks,
+        });
+      }
+
+      const deletedOld = [];
+      for (const existing of fs.readdirSync(RELEASES_DIR)) {
+        if (!existing.startsWith('.part-') && existing.toLowerCase().endsWith('.exe') && existing !== finalName) {
+          fs.rmSync(path.join(RELEASES_DIR, existing), { force: true });
+          deletedOld.push(existing);
+        }
+      }
+      if (fs.existsSync(targetPath)) {
+        fs.rmSync(targetPath, { force: true });
+      }
+      fs.renameSync(partPath, targetPath);
+      const finalSize = fs.statSync(targetPath).size;
+
+      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+      const downloadUrl = `${proto}://${host}/downloads/releases/${encodeURIComponent(finalName)}`;
+
+      const db = readLocalDb();
+      if (!Array.isArray(db.release_history)) db.release_history = [];
+      db.release_history.unshift({
+        id: 'rel_' + Date.now(),
+        version: versionTag || (db.app_release && db.app_release.version) || 'latest',
+        filename: finalName,
+        size: finalSize,
+        download_url: downloadUrl,
+        deleted_old_files: deletedOld,
+        uploaded_by: (req.admin && req.admin.email) || 'admin',
+        created_at: new Date().toISOString(),
+      });
+      db.release_history = db.release_history.slice(0, 100);
+      writeLocalDb(db);
+      await logAudit(req.admin, 'release.upload', 'app_release', finalName, {
+        size: finalSize,
+        deleted_old: deletedOld,
+      });
+
+      return res.json({
+        ok: true,
+        partial: false,
+        filename: finalName,
+        size: finalSize,
+        download_url: downloadUrl,
+        deleted_old_files: deletedOld,
+      });
+    } catch (err) {
+      console.error('[Super Admin] Upload release error:', err);
+      return res.status(500).json({ error: err.message || 'Upload failed' });
+    }
+  },
+);
 
 app.get('/downloads/releases/:filename', (req, res) => {
   const safeName = path.basename(String(req.params.filename || ''));
