@@ -28,6 +28,7 @@ import {
   Clock,
   Download,
   Megaphone,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -488,9 +489,19 @@ export default function AppSidebar() {
                       Download and install directly inside FoodNex (no browser needed).
                     </p>
                   </div>
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    {availableUpdate.mandatory ? 'Required' : 'Ready'}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {availableUpdate.mandatory ? 'Required' : 'Ready'}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Close"
+                      onClick={() => setUpdateModalOpen(false)}
+                      className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {Array.isArray(availableUpdate.changelog) &&
@@ -544,13 +555,13 @@ export default function AppSidebar() {
                 )}
 
                 <div className="flex justify-end gap-2 pt-1">
-                  {!availableUpdate.mandatory && dlState.status !== 'downloading' && (
+                  {!launchingInstall && (
                     <button
                       type="button"
                       onClick={() => setUpdateModalOpen(false)}
                       className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
                     >
-                      Later
+                      {dlState.status === 'downloading' ? 'Hide' : 'Close'}
                     </button>
                   )}
                   {dlState.status === 'ready' ? (
