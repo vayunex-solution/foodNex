@@ -143,10 +143,12 @@ export interface KdsOrder {
   total?: number;
   guest_count?: number | null;
   special_instructions?: string | null;
+  order_source?: string | null;
+  estimated_prep_minutes?: number | null;
   created_at: string;
   updated_at?: string;
   items?: KdsOrderItem[];
-  table?: { name: string } | null;
+  table?: { name: string; location_type?: 'table' | 'room' | 'office'; floor?: string | null } | null;
 }
 
 export interface KdsUser {

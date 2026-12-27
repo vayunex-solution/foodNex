@@ -188,17 +188,18 @@ function productRequiresKitchen(product: { requires_kitchen?: unknown }): boolea
 
 function loadActiveTableOrder(tableId: string, deviceId?: string) {
   const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
-  if (!cleanDevice) return null;
   const db = getDatabase();
+  const sql = cleanDevice
+    ? `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE table_id = ? AND qr_device_id = ? AND status NOT IN ('completed', 'cancelled')
+       ORDER BY id DESC LIMIT 1`
+    : `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE table_id = ? AND qr_device_id IS NULL AND status NOT IN ('completed', 'cancelled')
+       ORDER BY id DESC LIMIT 1`;
   const order = parseRowJson(
-    db
-      .prepare(
-        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-         FROM orders
-         WHERE table_id = ? AND qr_device_id = ? AND status NOT IN ('completed', 'cancelled')
-         ORDER BY id DESC LIMIT 1`,
-      )
-      .get(tableId, cleanDevice) as any,
+    (cleanDevice ? db.prepare(sql).get(tableId, cleanDevice) : db.prepare(sql).get(tableId)) as any,
   );
   if (!order) return null;
   const items = attachEffectiveAddons(
@@ -215,20 +216,24 @@ function loadActiveTableOrder(tableId: string, deviceId?: string) {
 
 function loadRecentTerminalTableOrder(tableId: string, deviceId?: string) {
   const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
-  if (!cleanDevice) return null;
   const db = getDatabase();
+  const sql = cleanDevice
+    ? `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE table_id = ?
+         AND qr_device_id = ?
+         AND status IN ('completed', 'cancelled')
+         AND created_at >= datetime('now', '-30 minutes')
+       ORDER BY id DESC LIMIT 1`
+    : `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+       FROM orders
+       WHERE table_id = ?
+         AND qr_device_id IS NULL
+         AND status IN ('completed', 'cancelled')
+         AND created_at >= datetime('now', '-30 minutes')
+       ORDER BY id DESC LIMIT 1`;
   const order = parseRowJson(
-    db
-      .prepare(
-        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-         FROM orders
-         WHERE table_id = ?
-           AND qr_device_id = ?
-           AND status IN ('completed', 'cancelled')
-           AND created_at >= datetime('now', '-30 minutes')
-         ORDER BY id DESC LIMIT 1`,
-      )
-      .get(tableId, cleanDevice) as any,
+    (cleanDevice ? db.prepare(sql).get(tableId, cleanDevice) : db.prepare(sql).get(tableId)) as any,
   );
   if (!order) return null;
   const items = attachEffectiveAddons(
@@ -1302,7 +1307,7 @@ router.post(
         details: { table_id: table.id, table_number: table.number, guest_name: guestName },
       });
 
-      const createdOrder = loadActiveTableOrder(table.id);
+      const createdOrder = loadActiveTableOrder(table.id, deviceId);
       const responsePayload = { order: createdOrder };
       if (idempotencyKey) {
         db.prepare(

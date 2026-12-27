@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { ChefHat, KeyRound, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-react';
+import { ChefHat, Copy, KeyRound, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { ConnectionMode } from '@/hooks/useKdsConnection';
 import type { KdsViewMode } from '@/hooks/useKdsView';
@@ -129,6 +130,21 @@ export function KdsHeader({
               {t('viewKanban')}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const host =
+                typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost';
+              const url = `http://${host}:3002`;
+              void navigator.clipboard.writeText(url);
+              toast.success(`Kitchen Display URL copied: ${url}`);
+            }}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-muted dark:text-slate-200 ms-1"
+            title="Copy Kitchen Display LAN URL (:3002) for kitchen tablet/TV"
+          >
+            <Copy size={14} /> KDS URL (:3002)
+          </button>
 
           {onOpenCredentials && (
             <button

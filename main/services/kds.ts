@@ -692,6 +692,11 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     if (autoCompletedOrderId) {
       cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
     }
+    if (result.reconciledEvent || autoCompletedOrderId) {
+      void import('./qr-cloud-sync')
+        .then((mod) => mod.syncQrCloudOnce())
+        .catch(() => {});
+    }
 
     client.ws.send(
       JSON.stringify({
@@ -751,7 +756,7 @@ export function buildActiveOrdersSnapshot(
     throw new Error('Could not load station permissions');
 
   let query = `
-    SELECT o.*, t.number as table_name, t.kitchen_station_id
+    SELECT o.*, t.number as table_name, t.kitchen_station_id, t.location_type as table_location_type, t.floor as table_floor
     FROM orders o
     LEFT JOIN tables t ON o.table_id = t.id
     WHERE ${activeOrdersCondition()}
@@ -858,8 +863,23 @@ export function buildActiveOrdersSnapshot(
       items = items.map((item: any) => projectKdsItem(item, restrictedPayload));
 
       // Normalize: frontend expects table.name, query aliases the join as table_name.
-      const table = order.table_name ? { name: order.table_name } : null;
-      return { ...projectKdsOrder(order, restrictedPayload), items, table };
+      const table = order.table_name
+        ? {
+            name: order.table_name,
+            location_type:
+              order.table_location_type === 'room' || order.table_location_type === 'office'
+                ? order.table_location_type
+                : 'table',
+            floor: order.table_floor || null,
+          }
+        : null;
+      return {
+        ...projectKdsOrder(order, restrictedPayload),
+        order_source: order.order_source || null,
+        estimated_prep_minutes: order.estimated_prep_minutes ?? null,
+        items,
+        table,
+      };
     })
     .filter((order: any) => order.items.length > 0);
 

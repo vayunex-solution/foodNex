@@ -123,8 +123,42 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
                       : order.type}
                   </Badge>
                   {order.table?.name && (
-                    <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
+                    <Badge
+                      variant="secondary"
+                      className={
+                        order.table.location_type === 'room'
+                          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200'
+                          : order.table.location_type === 'office'
+                            ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
+                            : ''
+                      }
+                    >
+                      {order.table.location_type === 'room'
+                        ? `Room ${order.table.name}`
+                        : order.table.location_type === 'office'
+                          ? `Office ${order.table.name}`
+                          : t('tableLabel', { name: order.table.name })}
+                      {order.table.floor ? ` (${order.table.floor})` : ''}
+                    </Badge>
                   )}
+                  {order.order_source === 'qr_order' && (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    >
+                      {order.table?.location_type === 'room'
+                        ? 'QR • Room'
+                        : order.table?.location_type === 'office'
+                          ? 'QR • Office'
+                          : 'QR • Dine-In'}
+                    </Badge>
+                  )}
+                  {typeof order.estimated_prep_minutes === 'number' &&
+                    order.estimated_prep_minutes > 0 && (
+                      <Badge variant="outline" className="text-xs font-semibold">
+                        {order.estimated_prep_minutes}m
+                      </Badge>
+                    )}
                 </div>
                 <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
                   <button
