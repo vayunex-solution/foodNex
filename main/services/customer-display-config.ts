@@ -12,7 +12,7 @@ export interface CustomerDisplayConfig {
 
 export const CUSTOMER_DISPLAY_DEFAULTS: CustomerDisplayConfig = {
   statuses: [...CUSTOMER_DISPLAY_STATUSES],
-  order_types: ['takeaway'],
+  order_types: ['takeaway', 'dine_in'],
   refresh_seconds: 3,
   show_updated: true,
 };

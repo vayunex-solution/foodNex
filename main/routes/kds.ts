@@ -718,4 +718,38 @@ router.patch(
   },
 );
 
+router.post(
+  '/clear-stale',
+  requireKdsEnabled,
+  requirePermission('kitchen.use'),
+  (_req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const ts = now();
+      const cleared = withTxn(() => {
+        const resUpdate = db
+          .prepare(
+            `UPDATE orders
+             SET status = 'completed', updated_at = ?
+             WHERE status IN ('pending', 'preparing', 'ready', 'served')
+               AND (
+                 (status = 'served' AND created_at <= datetime('now', '-2 hours'))
+                 OR created_at <= datetime('now', '-24 hours')
+                 OR EXISTS (
+                   SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                 )
+               )`,
+          )
+          .run(ts);
+        return resUpdate.changes;
+      });
+      notifyKdsUpdate();
+      res.json({ ok: true, cleared });
+    } catch (error) {
+      console.error('[API] KDS clear-stale error:', error);
+      res.status(500).json({ error: 'Could not clear stale KDS orders' });
+    }
+  },
+);
+
 export const kdsRoutes = router;

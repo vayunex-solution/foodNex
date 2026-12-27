@@ -247,8 +247,8 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
       <div
         className={`rounded-xl bg-card shadow-sm ring-1 ring-border/50 border-t-4 ${config.border} p-3 flex flex-col`}
       >
-        <div className="flex justify-between items-center mb-2 gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+        <div className="flex flex-wrap justify-between items-start mb-2 gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap flex-1">
             <Ltr as="span" className="font-extrabold text-lg tracking-tight shrink-0">
               #{order.order_number}
             </Ltr>
@@ -263,13 +263,14 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
             {order.table?.name && (
               <Badge
                 variant="secondary"
-                className={
+                title={order.table.name}
+                className={`max-w-[190px] truncate ${
                   order.table.location_type === 'room'
                     ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200'
                     : order.table.location_type === 'office'
                       ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
                       : ''
-                }
+                }`}
               >
                 {order.table.location_type === 'room'
                   ? `Room ${order.table.name}`
@@ -411,13 +412,14 @@ function VoidedColumn({
               {order.table?.name && (
                 <Badge
                   variant="secondary"
-                  className={
+                  title={order.table.name}
+                  className={`max-w-[190px] truncate ${
                     order.table.location_type === 'room'
                       ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200'
                       : order.table.location_type === 'office'
                         ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
                         : ''
-                  }
+                  }`}
                 >
                   {order.table.location_type === 'room'
                     ? `Room ${order.table.name}`

@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
-import { ChefHat, Copy, KeyRound, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
+import { ChefHat, Copy, KeyRound, LogOut, Moon, Sun, Trash2, Wifi, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
+import api from '@/lib/api';
 import { useTranslations } from 'use-intl';
 import type { ConnectionMode } from '@/hooks/useKdsConnection';
 import type { KdsViewMode } from '@/hooks/useKdsView';
@@ -67,6 +68,7 @@ export function KdsHeader({
   const tSettings = useTranslations('settings');
   const mode = useThemeMode((s) => s.mode);
   const selectMode = useThemeMode((s) => s.selectMode);
+  const [clearingStale, setClearingStale] = useState(false);
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeSystemColorScheme(mode, onStoreChange),
     [mode],
@@ -130,6 +132,29 @@ export function KdsHeader({
               {t('viewKanban')}
             </button>
           </div>
+
+          <button
+            type="button"
+            disabled={clearingStale}
+            onClick={async () => {
+              setClearingStale(true);
+              try {
+                const { data } = await api.post('/kds/clear-stale');
+                const cnt = Number(data?.cleared || 0);
+                toast.success(
+                  cnt > 0 ? `Cleared ${cnt} old/paid order(s) from KDS` : 'KDS is already clean!',
+                );
+              } catch {
+                toast.error('Could not clear old KDS orders');
+              } finally {
+                setClearingStale(false);
+              }
+            }}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-muted dark:text-slate-200 ms-1 disabled:opacity-50"
+            title="Clear paid and old (>24h) orders from KDS board"
+          >
+            <Trash2 size={14} /> {clearingStale ? 'Clearing...' : 'Clear Old'}
+          </button>
 
           <button
             type="button"
