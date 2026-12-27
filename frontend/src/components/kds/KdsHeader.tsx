@@ -139,10 +139,29 @@ export function KdsHeader({
             onClick={async () => {
               setClearingStale(true);
               try {
-                const { data } = await api.post('/kds/clear-stale');
-                const cnt = Number(data?.cleared || 0);
+                const isStandalonePort =
+                  typeof window !== 'undefined' && window.location.port === '3002';
+                let clearedCount = 0;
+                if (isStandalonePort) {
+                  const kdsToken =
+                    window.localStorage.getItem('kds_token') ||
+                    window.localStorage.getItem('token') ||
+                    '';
+                  const res = await fetch('/api/kds/clear-stale', {
+                    method: 'POST',
+                    headers: kdsToken ? { Authorization: `Bearer ${kdsToken}` } : {},
+                  });
+                  if (!res.ok) throw new Error('Failed');
+                  const data = await res.json();
+                  clearedCount = Number(data?.cleared || 0);
+                } else {
+                  const { data } = await api.post('/kds/clear-stale');
+                  clearedCount = Number(data?.cleared || 0);
+                }
                 toast.success(
-                  cnt > 0 ? `Cleared ${cnt} old/paid order(s) from KDS` : 'KDS is already clean!',
+                  clearedCount > 0
+                    ? `Cleared ${clearedCount} old/paid order(s) from KDS`
+                    : 'KDS is already clean!',
                 );
               } catch {
                 toast.error('Could not clear old KDS orders');

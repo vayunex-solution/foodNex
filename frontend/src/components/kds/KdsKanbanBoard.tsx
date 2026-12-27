@@ -247,11 +247,36 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
       <div
         className={`rounded-xl bg-card shadow-sm ring-1 ring-border/50 border-t-4 ${config.border} p-3 flex flex-col`}
       >
-        <div className="flex flex-wrap justify-between items-start mb-2 gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap flex-1">
-            <Ltr as="span" className="font-extrabold text-lg tracking-tight shrink-0">
+        <div className="space-y-1.5 mb-2">
+          <div className="flex justify-between items-center gap-2">
+            <Ltr as="span" className="font-extrabold text-base sm:text-lg tracking-tight truncate">
               #{order.order_number}
             </Ltr>
+            <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
+              <button
+                type="button"
+                title="Print KOT"
+                aria-label="Print KOT"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    await api.post('/printers/print-kot', { orderId: order.id });
+                    toast.success(`KOT printed (#${order.order_number})`);
+                  } catch {
+                    toast.error('KOT print failed — check printer in Settings');
+                  }
+                }}
+                className="rounded-md border border-border/70 bg-background/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              >
+                <Printer size={13} />
+              </button>
+              <Clock size={12} />
+              <Ltr>
+                <ElapsedTime dateStr={order.created_at} />
+              </Ltr>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <Badge
               variant="outline"
               className={`${ORDER_TYPE_BADGE_STYLES[order.type] || 'bg-muted text-foreground'} border-transparent dark:border-transparent`}
@@ -297,29 +322,6 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
                 {order.estimated_prep_minutes}m
               </Badge>
             )}
-          </div>
-          <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
-            <button
-              type="button"
-              title="Print KOT"
-              aria-label="Print KOT"
-              onClick={async (e) => {
-                e.stopPropagation();
-                try {
-                  await api.post('/printers/print-kot', { orderId: order.id });
-                  toast.success(`KOT printed (#${order.order_number})`);
-                } catch {
-                  toast.error('KOT print failed — check printer in Settings');
-                }
-              }}
-              className="rounded-md border border-border/70 bg-background/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            >
-              <Printer size={13} />
-            </button>
-            <Clock size={12} />
-            <Ltr>
-              <ElapsedTime dateStr={order.created_at} />
-            </Ltr>
           </div>
         </div>
 

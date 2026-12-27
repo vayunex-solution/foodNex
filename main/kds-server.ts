@@ -383,6 +383,36 @@ export function startKdsServer(): Promise<void> {
       }
     });
 
+    app.post('/api/kds/clear-stale', requireAuth, (_req: Request, res: Response) => {
+      try {
+        const db = getDatabase();
+        const ts = new Date().toISOString();
+        const cleared = db
+          .transaction(() => {
+            return db
+              .prepare(
+                `UPDATE orders
+                 SET status = 'completed', updated_at = ?
+                 WHERE status IN ('pending', 'preparing', 'ready', 'served')
+                   AND (
+                     (status = 'served' AND created_at <= datetime('now', '-2 hours'))
+                     OR created_at <= datetime('now', '-24 hours')
+                     OR EXISTS (
+                       SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                     )
+                   )`,
+              )
+              .run(ts).changes;
+          })
+          .immediate();
+        notifyKdsUpdate();
+        res.json({ ok: true, cleared });
+      } catch (error) {
+        console.error('[KDS Server] clear-stale error:', error);
+        res.status(500).json({ error: 'Could not clear stale KDS orders' });
+      }
+    });
+
     app.get('/api/auth/pin-users', authRateLimit({ max: 600 }), (_req: Request, res: Response) => {
       if (!isKdsEnabled()) {
         return res.status(404).json({ error: 'Not found' });
@@ -673,7 +703,7 @@ export function startKdsServer(): Promise<void> {
           .replace(/\..*$/, '');
 
         let query = `
-          SELECT DISTINCT o.*, t.number as table_number, t.kitchen_station_id
+          SELECT DISTINCT o.*, t.number as table_number, t.kitchen_station_id, t.location_type as table_location_type, t.floor as table_floor
           FROM orders o
           LEFT JOIN tables t ON o.table_id = t.id
           INNER JOIN order_items oi ON oi.order_id = o.id
@@ -764,7 +794,18 @@ export function startKdsServer(): Promise<void> {
 
             return {
               ...projectKdsOrder(order, restrictedKdsPayload),
-              table: order.table_number ? { name: order.table_number } : null,
+              order_source: order.order_source || null,
+              estimated_prep_minutes: order.estimated_prep_minutes ?? null,
+              table: order.table_number
+                ? {
+                    name: order.table_number,
+                    location_type:
+                      order.table_location_type === 'room' || order.table_location_type === 'office'
+                        ? order.table_location_type
+                        : 'table',
+                    floor: order.table_floor || null,
+                  }
+                : null,
               items,
             };
           })
@@ -778,6 +819,36 @@ export function startKdsServer(): Promise<void> {
       } catch (error: any) {
         console.error('[API] Internal error:', error);
         res.status(500).json({ error: 'Internal server error' });
+      }
+    });
+
+    app.post('/api/kds/clear-stale', requireAuth, (_req: Request, res: Response) => {
+      try {
+        const db = getDatabase();
+        const ts = new Date().toISOString();
+        const cleared = db
+          .transaction(() => {
+            return db
+              .prepare(
+                `UPDATE orders
+                 SET status = 'completed', updated_at = ?
+                 WHERE status IN ('pending', 'preparing', 'ready', 'served')
+                   AND (
+                     (status = 'served' AND created_at <= datetime('now', '-2 hours'))
+                     OR created_at <= datetime('now', '-24 hours')
+                     OR EXISTS (
+                       SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                     )
+                   )`,
+              )
+              .run(ts).changes;
+          })
+          .immediate();
+        notifyKdsUpdate();
+        res.json({ ok: true, cleared });
+      } catch (error) {
+        console.error('[KDS Server] clear-stale error:', error);
+        res.status(500).json({ error: 'Could not clear stale KDS orders' });
       }
     });
 
@@ -1003,6 +1074,36 @@ export function startKdsServer(): Promise<void> {
       }
     });
 
+    app.post('/api/kds/clear-stale', requireAuth, (_req: Request, res: Response) => {
+      try {
+        const db = getDatabase();
+        const ts = new Date().toISOString();
+        const cleared = db
+          .transaction(() => {
+            return db
+              .prepare(
+                `UPDATE orders
+                 SET status = 'completed', updated_at = ?
+                 WHERE status IN ('pending', 'preparing', 'ready', 'served')
+                   AND (
+                     (status = 'served' AND created_at <= datetime('now', '-2 hours'))
+                     OR created_at <= datetime('now', '-24 hours')
+                     OR EXISTS (
+                       SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                     )
+                   )`,
+              )
+              .run(ts).changes;
+          })
+          .immediate();
+        notifyKdsUpdate();
+        res.json({ ok: true, cleared });
+      } catch (error) {
+        console.error('[KDS Server] clear-stale error:', error);
+        res.status(500).json({ error: 'Could not clear stale KDS orders' });
+      }
+    });
+
     // Get categories for filtering
     app.get('/api/categories', requireAuth, (req: Request, res: Response) => {
       if (!isKdsEnabled()) {
@@ -1058,6 +1159,36 @@ export function startKdsServer(): Promise<void> {
       } catch (error: any) {
         console.error('[API] Internal error:', error);
         res.status(500).json({ error: 'Internal server error' });
+      }
+    });
+
+    app.post('/api/kds/clear-stale', requireAuth, (_req: Request, res: Response) => {
+      try {
+        const db = getDatabase();
+        const ts = new Date().toISOString();
+        const cleared = db
+          .transaction(() => {
+            return db
+              .prepare(
+                `UPDATE orders
+                 SET status = 'completed', updated_at = ?
+                 WHERE status IN ('pending', 'preparing', 'ready', 'served')
+                   AND (
+                     (status = 'served' AND created_at <= datetime('now', '-2 hours'))
+                     OR created_at <= datetime('now', '-24 hours')
+                     OR EXISTS (
+                       SELECT 1 FROM bills b WHERE b.order_id = orders.id AND b.status = 'paid'
+                     )
+                   )`,
+              )
+              .run(ts).changes;
+          })
+          .immediate();
+        notifyKdsUpdate();
+        res.json({ ok: true, cleared });
+      } catch (error) {
+        console.error('[KDS Server] clear-stale error:', error);
+        res.status(500).json({ error: 'Could not clear stale KDS orders' });
       }
     });
 
