@@ -1711,6 +1711,76 @@ app.put('/api/admin/app-release', requireAdmin, (req, res) => {
   res.json({ ok: true, release: db.app_release });
 });
 
+const RELEASES_DIR = path.join(__dirname, 'uploads', 'releases');
+fs.mkdirSync(RELEASES_DIR, { recursive: true });
+
+app.post('/api/admin/upload-release', requireAdmin, (req, res) => {
+  const rawName = String(req.headers['x-filename'] || req.query.filename || 'foodnex-setup.exe');
+  const safeName = rawName
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 120);
+  if (!safeName.toLowerCase().endsWith('.exe')) {
+    return res.status(400).json({ error: 'Only .exe installer files are allowed.' });
+  }
+  const finalName = safeName.toLowerCase().startsWith('foodnex') ? safeName : `foodnex-${safeName}`;
+  const targetPath = path.join(RELEASES_DIR, finalName);
+  const resolvedTarget = path.resolve(targetPath);
+  if (!resolvedTarget.startsWith(path.resolve(RELEASES_DIR) + path.sep)) {
+    return res.status(400).json({ error: 'Invalid filename.' });
+  }
+
+  const out = fs.createWriteStream(resolvedTarget);
+  let bytesWritten = 0;
+  let aborted = false;
+
+  req.on('data', (chunk) => {
+    bytesWritten += chunk.length;
+  });
+  req.on('error', () => {
+    aborted = true;
+    out.destroy();
+    fs.rmSync(resolvedTarget, { force: true });
+    if (!res.headersSent) res.status(500).json({ error: 'Upload stream failed.' });
+  });
+  out.on('error', () => {
+    aborted = true;
+    fs.rmSync(resolvedTarget, { force: true });
+    if (!res.headersSent) res.status(500).json({ error: 'Could not write installer file.' });
+  });
+  out.on('finish', () => {
+    if (aborted) return;
+    if (bytesWritten === 0) {
+      fs.rmSync(resolvedTarget, { force: true });
+      return res.status(400).json({ error: 'Uploaded file is empty.' });
+    }
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+    const downloadUrl = `${proto}://${host}/downloads/releases/${encodeURIComponent(finalName)}`;
+    res.json({
+      ok: true,
+      filename: finalName,
+      size: bytesWritten,
+      download_url: downloadUrl,
+      relative_url: `/downloads/releases/${encodeURIComponent(finalName)}`,
+    });
+  });
+  req.pipe(out);
+});
+
+app.get('/downloads/releases/:filename', (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName || !safeName.toLowerCase().endsWith('.exe')) {
+    return res.status(400).json({ error: 'Invalid installer filename.' });
+  }
+  const filePath = path.resolve(RELEASES_DIR, safeName);
+  if (!filePath.startsWith(path.resolve(RELEASES_DIR) + path.sep) || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Installer not found.' });
+  }
+  res.download(filePath, safeName);
+});
+
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });

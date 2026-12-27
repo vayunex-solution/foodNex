@@ -323,12 +323,32 @@
               <input id="relVersion" placeholder="Latest Version (e.g. 3.14.14)" />
               <input id="relUrl" placeholder="Direct .EXE Download URL" />
             </div>
+            <div style="margin-top:10px;padding:10px;border:1px dashed #94A3B8;border-radius:8px;background:#F8FAFC;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <input type="file" id="relExeFile" accept=".exe" style="font-size:12px;" />
+              <button class="btn btn-sm" id="btnUploadExe" onclick="uploadExeRelease()">Upload .EXE Installer</button>
+              <span id="relUploadStatus" style="font-size:12px;color:#475569;"></span>
+            </div>
             <textarea id="relNotes" rows="3" placeholder="What's New (1 feature/fix per line)" style="width:100%;margin-top:10px;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;"></textarea>
             <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:10px;font-size:13px;">
               <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relEnabled" /> Enable Update Popup</label>
               <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relMandatory" /> Mandatory Update</label>
               <button class="btn btn-primary" onclick="saveAppRelease()">Publish Update</button>
+              <button class="btn" onclick="openUpdatePopupTester()">Test Update Popup</button>
               <span id="relStatus" style="font-size:12px;color:#059669;font-weight:600;"></span>
+            </div>
+            <div id="updatePreviewModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;">
+              <div style="background:#fff;color:#0F172A;border-radius:16px;max-width:440px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.3);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <strong style="font-size:17px;">New FoodNex Update Available</strong>
+                  <span id="prevBadge" style="background:#DBEAFE;color:#1D4ED8;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;">v3.14.14</span>
+                </div>
+                <p style="margin:0 0 10px;font-size:12.5px;color:#475569;">Preview of the exact popup POS stores will see:</p>
+                <div id="prevNotes" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px;"></div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button id="prevLaterBtn" class="btn" onclick="closeUpdatePopupTester()">Remind Later</button>
+                  <a id="prevDownloadBtn" href="#" target="_blank" class="btn btn-primary" style="text-decoration:none;">Download Update (.EXE)</a>
+                </div>
+              </div>
             </div>
           </div>
           <div class="card">
@@ -785,6 +805,61 @@
       document.getElementById('relNotes').value = Array.isArray(r.changelog) ? r.changelog.join('\n') : '';
       document.getElementById('relEnabled').checked = Boolean(r.enabled);
       document.getElementById('relMandatory').checked = Boolean(r.mandatory);
+    }
+
+    async function uploadExeRelease() {
+      const input = document.getElementById('relExeFile');
+      const statusEl = document.getElementById('relUploadStatus');
+      const btn = document.getElementById('btnUploadExe');
+      const file = input.files && input.files[0];
+      if (!file) { statusEl.textContent = 'Select a .exe file first.'; statusEl.style.color = '#DC2626'; return; }
+      if (!file.name.toLowerCase().endsWith('.exe')) { statusEl.textContent = 'Only .exe files allowed.'; statusEl.style.color = '#DC2626'; return; }
+      btn.disabled = true;
+      statusEl.style.color = '#475569';
+      statusEl.textContent = 'Uploading ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)...';
+      try {
+        const res = await fetch('/api/admin/upload-release?filename=' + encodeURIComponent(file.name), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-filename': file.name,
+            ...(token ? { Authorization: 'Bearer ' + token } : {}),
+          },
+          body: file,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        document.getElementById('relUrl').value = data.download_url;
+        statusEl.style.color = '#059669';
+        statusEl.textContent = 'Uploaded! URL filled (' + Math.round(data.size / 1048576) + ' MB). Click Publish Update.';
+      } catch (e) {
+        statusEl.style.color = '#DC2626';
+        statusEl.textContent = e.message || 'Upload failed';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openUpdatePopupTester() {
+      const ver = document.getElementById('relVersion').value.trim() || '3.14.14';
+      const url = document.getElementById('relUrl').value.trim() || '#';
+      const notes = document.getElementById('relNotes').value.trim().split('\n').map(s => s.trim()).filter(Boolean);
+      const mandatory = document.getElementById('relMandatory').checked;
+      document.getElementById('prevBadge').textContent = 'v' + ver + (mandatory ? ' (Mandatory)' : '');
+      document.getElementById('prevNotes').innerHTML = notes.length
+        ? notes.map(n => '• ' + esc(n)).join('<br/>')
+        : '• Performance & bug fixes';
+      document.getElementById('prevDownloadBtn').href = url;
+      document.getElementById('prevLaterBtn').style.display = mandatory ? 'none' : 'inline-block';
+      const modal = document.getElementById('updatePreviewModal');
+      modal.classList.remove('hidden');
+      modal.style.display = 'flex';
+    }
+
+    function closeUpdatePopupTester() {
+      const modal = document.getElementById('updatePreviewModal');
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
     }
 
     async function saveAppRelease() {
