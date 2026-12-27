@@ -141,6 +141,7 @@
         <button class="nav-btn" data-tab="invoices" onclick="switchTab('invoices')">B2B Billing &amp; GST</button>
         <button class="nav-btn" data-tab="tickets" onclick="switchTab('tickets')">Support Desk <span class="nav-pill" id="pillTickets">0</span></button>
         <button class="nav-btn" data-tab="broadcasts" onclick="switchTab('broadcasts')">Broadcasts &amp; Updates</button>
+        <button class="nav-btn" data-tab="errors" onclick="switchTab('errors')">Error &amp; Failure Logs <span class="nav-pill" id="pillErrors">0</span></button>
         <button class="nav-btn" data-tab="team" onclick="switchTab('team')">Team &amp; Audit Logs</button>
       </nav>
       <div class="sb-foot">
@@ -315,6 +316,21 @@
 
         <!-- 7. BROADCASTS & UPDATES -->
         <section id="tab-broadcasts" class="hidden">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 style="margin:0 0 8px;font-size:15px;color:var(--navy);">Publish Direct App Update Popup (All POS PCs)</h3>
+            <p style="margin:0 0 12px;font-size:12px;color:#64748B;">When enabled, every FoodNex POS PC on an older version will show an in-app update popup with Download button.</p>
+            <div class="form-grid">
+              <input id="relVersion" placeholder="Latest Version (e.g. 3.14.14)" />
+              <input id="relUrl" placeholder="Direct .EXE Download URL" />
+            </div>
+            <textarea id="relNotes" rows="3" placeholder="What's New (1 feature/fix per line)" style="width:100%;margin-top:10px;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;"></textarea>
+            <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:10px;font-size:13px;">
+              <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relEnabled" /> Enable Update Popup</label>
+              <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relMandatory" /> Mandatory Update</label>
+              <button class="btn btn-primary" onclick="saveAppRelease()">Publish Update</button>
+              <span id="relStatus" style="font-size:12px;color:#059669;font-weight:600;"></span>
+            </div>
+          </div>
           <div class="card">
             <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Push In-App Announcement / Version Update Alert</h3>
             <div class="form-grid">
@@ -342,6 +358,20 @@
             <table>
               <thead><tr><th>Title &amp; Message</th><th>Target</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
               <tbody id="broadcastRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ERROR & FAILURE LOGS -->
+        <section id="tab-errors" class="hidden">
+          <div class="card" style="overflow-x:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h3 style="margin:0;font-size:15px;color:var(--navy);">Auto-Reported POS Failure &amp; Error Logs</h3>
+              <button class="btn btn-sm" onclick="loadErrorLogs()">Refresh Logs</button>
+            </div>
+            <table>
+              <thead><tr><th>Store</th><th>Module</th><th>Error / Failure Reason</th><th>Count</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="errorRows"></tbody>
             </table>
           </div>
         </section>
@@ -396,6 +426,7 @@
       invoices: 'B2B Billing & GST Invoices',
       tickets: 'Support Desk',
       broadcasts: 'Broadcasts & Version Rollout',
+      errors: 'Error & Failure Logs',
       team: 'Team RBAC & Audit Logs',
     };
 
@@ -453,7 +484,8 @@
       else if (currentTab === 'downloads') loadDownloads();
       else if (currentTab === 'invoices') loadInvoices();
       else if (currentTab === 'tickets') loadTickets();
-      else if (currentTab === 'broadcasts') loadBroadcasts();
+      else if (currentTab === 'broadcasts') { loadBroadcasts(); loadAppRelease(); }
+      else if (currentTab === 'errors') loadErrorLogs();
       else if (currentTab === 'team') loadTeamAndAudit();
     }
 
@@ -742,6 +774,61 @@
     async function toggleBroadcast(id, is_active) {
       await api('/api/admin/broadcasts/' + id, { method: 'PATCH', body: JSON.stringify({ is_active }) });
       loadBroadcasts();
+    }
+
+    async function loadAppRelease() {
+      const res = await api('/api/admin/app-release');
+      const { release: r } = await res.json();
+      if (!r) return;
+      document.getElementById('relVersion').value = r.version || '';
+      document.getElementById('relUrl').value = r.download_url || '';
+      document.getElementById('relNotes').value = Array.isArray(r.changelog) ? r.changelog.join('\n') : '';
+      document.getElementById('relEnabled').checked = Boolean(r.enabled);
+      document.getElementById('relMandatory').checked = Boolean(r.mandatory);
+    }
+
+    async function saveAppRelease() {
+      const body = {
+        version: document.getElementById('relVersion').value.trim(),
+        download_url: document.getElementById('relUrl').value.trim(),
+        release_notes: document.getElementById('relNotes').value,
+        enabled: document.getElementById('relEnabled').checked,
+        mandatory: document.getElementById('relMandatory').checked,
+      };
+      const res = await api('/api/admin/app-release', { method: 'PUT', body: JSON.stringify(body) });
+      const data = await res.json();
+      const el = document.getElementById('relStatus');
+      if (res.ok) { el.textContent = 'Published v' + data.release.version + '!'; el.style.color = '#059669'; }
+      else { el.textContent = data.error || 'Failed'; el.style.color = '#DC2626'; }
+    }
+
+    async function loadErrorLogs() {
+      const res = await api('/api/admin/error-logs');
+      const { logs } = await res.json();
+      const unresolved = (logs || []).filter(l => !l.resolved).length;
+      document.getElementById('pillErrors').textContent = unresolved;
+      document.getElementById('errorRows').innerHTML = (!logs || logs.length === 0)
+        ? '<tr><td colspan="7" style="text-align:center;color:#64748B;">No failure logs reported yet.</td></tr>'
+        : logs.map(l => `<tr>
+            <td><strong>${esc(l.store_name || 'Store')}</strong></td>
+            <td><code>${esc(l.module || '')}</code></td>
+            <td style="max-width:340px;font-size:12px;">${esc(l.error_message || '')}</td>
+            <td><strong>${Number(l.count || 1)}</strong></td>
+            <td>${esc(l.app_version || '')}</td>
+            <td>${l.resolved ? '<span style="color:#059669;font-weight:600;">Resolved</span>' : '<span style="color:#DC2626;font-weight:600;">Open</span>'}</td>
+            <td>
+              <button class="btn btn-sm" onclick="toggleErrorResolved('${esc(l.id)}', ${!l.resolved})">${l.resolved ? 'Reopen' : 'Resolve'}</button>
+              <button class="btn btn-sm" style="color:#DC2626;" onclick="deleteErrorLog('${esc(l.id)}')">Delete</button>
+            </td>
+          </tr>`).join('');
+    }
+    async function toggleErrorResolved(id, resolved) {
+      await api('/api/admin/error-logs/' + id, { method: 'PATCH', body: JSON.stringify({ resolved }) });
+      loadErrorLogs();
+    }
+    async function deleteErrorLog(id) {
+      await api('/api/admin/error-logs/' + id, { method: 'DELETE' });
+      loadErrorLogs();
     }
 
     async function loadTeamAndAudit() {

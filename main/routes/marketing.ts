@@ -295,6 +295,37 @@ router.post(
       } finally {
         campaign.next_send_at = null;
         campaign.finished_at = new Date().toISOString();
+        if (campaign.failed > 0 || campaign.error) {
+          const licenseServerUrl = String(getSettingValue('license_server_url') || '')
+            .trim()
+            .replace(/\/+$/, '');
+          if (licenseServerUrl) {
+            const failureSummary: Record<string, number> = {};
+            for (const log of campaign.recent_logs) {
+              if (log.status === 'failed' || log.status === 'skipped') {
+                const key = log.detail || 'Unknown reason';
+                failureSummary[key] = (failureSummary[key] || 0) + 1;
+              }
+            }
+            void fetch(`${licenseServerUrl}/api/reports/whatsapp-campaign`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                store_name: String(getSettingValue('business_name') || 'FoodNex Store'),
+                campaign_id: campaign.id,
+                status: campaign.status,
+                whatsapp_state: whatsapp.getStatus().state,
+                whatsapp_last_error: whatsapp.getStatus().lastError || campaign.error || null,
+                total: campaign.total,
+                sent: campaign.sent,
+                failed: campaign.failed,
+                skipped: campaign.skipped,
+                failure_summary: failureSummary,
+              }),
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => {});
+          }
+        }
       }
     })();
 

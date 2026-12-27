@@ -125,6 +125,21 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (
+      typeof window !== 'undefined' &&
+      error.response?.status >= 500 &&
+      !String(error.config?.url || '').includes('/license/report-error')
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('foodnex:api-error', {
+          detail: {
+            module: `api:${String(error.config?.url || 'unknown').split('?')[0].slice(0, 48)}`,
+            message:
+              String(error.response?.data?.error || error.message || `HTTP ${error.response.status}`),
+          },
+        }),
+      );
+    }
     if (error.response?.status === 401 && typeof window !== 'undefined') {
       const authHeader = String(error.config?.headers?.Authorization || '');
       const requestToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';

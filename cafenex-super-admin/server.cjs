@@ -1528,6 +1528,189 @@ app.get('/api/admin/downloads', requireAdmin, async (_req, res) => {
   res.json({ downloads: readLocalDb().download_logs || [] });
 });
 
+function compareSemverStr(a, b) {
+  const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function appendErrorLogEntry(entry) {
+  const db = readLocalDb();
+  if (!Array.isArray(db.error_logs)) db.error_logs = [];
+  const storeName = String(entry.store_name || 'FoodNex Store').slice(0, 120);
+  const mod = String(entry.module || 'general').slice(0, 60);
+  const errMsg = String(entry.error_message || 'Unknown error').slice(0, 500);
+  const today = new Date().toISOString().slice(0, 10);
+  const existing = db.error_logs.find(
+    (l) =>
+      !l.resolved &&
+      l.store_name === storeName &&
+      l.module === mod &&
+      l.error_message === errMsg &&
+      String(l.created_at || '').startsWith(today),
+  );
+  if (existing) {
+    existing.count = Number(existing.count || 1) + Number(entry.count || 1);
+    existing.updated_at = new Date().toISOString();
+    existing.meta = entry.meta || existing.meta || null;
+  } else {
+    db.error_logs.unshift({
+      id: 'err_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      store_name: storeName,
+      app_version: String(entry.app_version || 'unknown').slice(0, 32),
+      os: String(entry.os || 'unknown').slice(0, 60),
+      module: mod,
+      severity: entry.severity === 'warning' ? 'warning' : 'error',
+      error_message: errMsg,
+      count: Number(entry.count || 1),
+      meta: entry.meta || null,
+      resolved: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    db.error_logs = db.error_logs.slice(0, 300);
+  }
+  writeLocalDb(db);
+}
+
+app.post('/api/reports/client-log', (req, res) => {
+  const body = req.body || {};
+  appendErrorLogEntry({
+    store_name: body.store_name,
+    app_version: body.app_version,
+    os: body.os,
+    module: body.module || 'pos_runtime',
+    severity: body.severity || 'error',
+    error_message: body.error_message || body.error || 'Client failure',
+    count: body.count || 1,
+    meta: body.meta || null,
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/reports/whatsapp-campaign', (req, res) => {
+  const body = req.body || {};
+  const summaryParts = Object.entries(body.failure_summary || {}).map(
+    ([reason, cnt]) => `${reason}: ${cnt}`,
+  );
+  const errMsg =
+    summaryParts.length > 0
+      ? `Campaign failed (${body.failed || 0}/${body.total || 0}) — ${summaryParts.join('; ')}`
+      : body.whatsapp_last_error || `Campaign status: ${body.status || 'failed'}`;
+  appendErrorLogEntry({
+    store_name: body.store_name || 'FoodNex Store',
+    app_version: body.app_version || 'desktop',
+    os: body.os || 'windows',
+    module: 'whatsapp_campaign',
+    severity: Number(body.failed || 0) > 0 ? 'error' : 'warning',
+    error_message: errMsg,
+    count: Number(body.failed || 1),
+    meta: {
+      campaign_id: body.campaign_id,
+      sent: body.sent,
+      failed: body.failed,
+      skipped: body.skipped,
+      total: body.total,
+      whatsapp_state: body.whatsapp_state,
+    },
+  });
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/error-logs', requireAdmin, (_req, res) => {
+  const logs = readLocalDb().error_logs || [];
+  res.json({ logs });
+});
+
+app.patch('/api/admin/error-logs/:id', requireAdmin, (req, res) => {
+  const db = readLocalDb();
+  const list = Array.isArray(db.error_logs) ? db.error_logs : [];
+  const item = list.find((l) => l.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Log not found' });
+  item.resolved = Boolean(req.body?.resolved);
+  item.updated_at = new Date().toISOString();
+  writeLocalDb(db);
+  res.json({ ok: true, log: item });
+});
+
+app.delete('/api/admin/error-logs/:id', requireAdmin, (req, res) => {
+  const db = readLocalDb();
+  db.error_logs = (Array.isArray(db.error_logs) ? db.error_logs : []).filter(
+    (l) => l.id !== req.params.id,
+  );
+  writeLocalDb(db);
+  res.json({ ok: true });
+});
+
+app.get('/api/app-update/latest', (req, res) => {
+  const db = readLocalDb();
+  const rel = db.app_release || {
+    version: '3.14.13',
+    download_url: 'https://foodnex.vayunexsolution.com/download/',
+    changelog: [],
+    mandatory: false,
+    enabled: false,
+    released_at: null,
+  };
+  const current = String(req.query.current_version || '0.0.0');
+  const enabled = Boolean(rel.enabled);
+  const hasUpdate = enabled && compareSemverStr(rel.version, current) > 0;
+  res.json({
+    ok: true,
+    enabled,
+    current_version: current,
+    version: rel.version,
+    latest_version: rel.version,
+    has_update: hasUpdate,
+    download_url: rel.download_url || 'https://foodnex.vayunexsolution.com/download/',
+    installer_url: rel.download_url || null,
+    changelog: Array.isArray(rel.changelog) ? rel.changelog : [],
+    mandatory: Boolean(rel.mandatory),
+    released_at: rel.released_at || null,
+  });
+});
+
+app.get('/api/admin/app-release', requireAdmin, (_req, res) => {
+  const rel = readLocalDb().app_release || {
+    version: '3.14.13',
+    download_url: 'https://foodnex.vayunexsolution.com/download/',
+    changelog: [],
+    mandatory: false,
+    enabled: false,
+    released_at: null,
+  };
+  res.json({ release: rel });
+});
+
+app.put('/api/admin/app-release', requireAdmin, (req, res) => {
+  const body = req.body || {};
+  const version = String(body.version || '').trim();
+  if (!version) return res.status(400).json({ error: 'Version is required (e.g. 3.14.14)' });
+  const changelog = Array.isArray(body.changelog)
+    ? body.changelog.map((s) => String(s).trim()).filter(Boolean)
+    : String(body.release_notes || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  const db = readLocalDb();
+  db.app_release = {
+    version,
+    download_url: String(body.download_url || '').trim(),
+    changelog,
+    mandatory: Boolean(body.mandatory),
+    enabled: body.enabled !== false,
+    released_at: new Date().toISOString(),
+  };
+  writeLocalDb(db);
+  res.json({ ok: true, release: db.app_release });
+});
+
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
