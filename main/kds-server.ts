@@ -389,10 +389,9 @@ export function startKdsServer(): Promise<void> {
         const ts = new Date().toISOString();
         const cleared = db
           .transaction(() => {
-            return db
+            const staleRows = db
               .prepare(
-                `UPDATE orders
-                 SET status = 'completed', updated_at = ?
+                `SELECT id FROM orders
                  WHERE status IN ('pending', 'preparing', 'ready', 'served')
                    AND (
                      (status = 'served' AND created_at <= datetime('now', '-2 hours'))
@@ -402,7 +401,19 @@ export function startKdsServer(): Promise<void> {
                      )
                    )`,
               )
-              .run(ts).changes;
+              .all() as Array<{ id: number }>;
+            if (staleRows.length === 0) return 0;
+            const ids = staleRows.map((r) => r.id);
+            const ph = ids.map(() => '?').join(',');
+            db.prepare(
+              `UPDATE order_items
+               SET status = 'served', updated_at = ?
+               WHERE order_id IN (${ph})
+                 AND status NOT IN ('served', 'cancelled', 'voided', 'void_adjustment')`,
+            ).run(ts, ...ids);
+            return db
+              .prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id IN (${ph})`)
+              .run(ts, ...ids).changes;
           })
           .immediate();
         notifyKdsUpdate();
@@ -828,10 +839,9 @@ export function startKdsServer(): Promise<void> {
         const ts = new Date().toISOString();
         const cleared = db
           .transaction(() => {
-            return db
+            const staleRows = db
               .prepare(
-                `UPDATE orders
-                 SET status = 'completed', updated_at = ?
+                `SELECT id FROM orders
                  WHERE status IN ('pending', 'preparing', 'ready', 'served')
                    AND (
                      (status = 'served' AND created_at <= datetime('now', '-2 hours'))
@@ -841,7 +851,19 @@ export function startKdsServer(): Promise<void> {
                      )
                    )`,
               )
-              .run(ts).changes;
+              .all() as Array<{ id: number }>;
+            if (staleRows.length === 0) return 0;
+            const ids = staleRows.map((r) => r.id);
+            const ph = ids.map(() => '?').join(',');
+            db.prepare(
+              `UPDATE order_items
+               SET status = 'served', updated_at = ?
+               WHERE order_id IN (${ph})
+                 AND status NOT IN ('served', 'cancelled', 'voided', 'void_adjustment')`,
+            ).run(ts, ...ids);
+            return db
+              .prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id IN (${ph})`)
+              .run(ts, ...ids).changes;
           })
           .immediate();
         notifyKdsUpdate();
@@ -1080,10 +1102,9 @@ export function startKdsServer(): Promise<void> {
         const ts = new Date().toISOString();
         const cleared = db
           .transaction(() => {
-            return db
+            const staleRows = db
               .prepare(
-                `UPDATE orders
-                 SET status = 'completed', updated_at = ?
+                `SELECT id FROM orders
                  WHERE status IN ('pending', 'preparing', 'ready', 'served')
                    AND (
                      (status = 'served' AND created_at <= datetime('now', '-2 hours'))
@@ -1093,7 +1114,19 @@ export function startKdsServer(): Promise<void> {
                      )
                    )`,
               )
-              .run(ts).changes;
+              .all() as Array<{ id: number }>;
+            if (staleRows.length === 0) return 0;
+            const ids = staleRows.map((r) => r.id);
+            const ph = ids.map(() => '?').join(',');
+            db.prepare(
+              `UPDATE order_items
+               SET status = 'served', updated_at = ?
+               WHERE order_id IN (${ph})
+                 AND status NOT IN ('served', 'cancelled', 'voided', 'void_adjustment')`,
+            ).run(ts, ...ids);
+            return db
+              .prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id IN (${ph})`)
+              .run(ts, ...ids).changes;
           })
           .immediate();
         notifyKdsUpdate();
@@ -1168,10 +1201,9 @@ export function startKdsServer(): Promise<void> {
         const ts = new Date().toISOString();
         const cleared = db
           .transaction(() => {
-            return db
+            const staleRows = db
               .prepare(
-                `UPDATE orders
-                 SET status = 'completed', updated_at = ?
+                `SELECT id FROM orders
                  WHERE status IN ('pending', 'preparing', 'ready', 'served')
                    AND (
                      (status = 'served' AND created_at <= datetime('now', '-2 hours'))
@@ -1181,7 +1213,19 @@ export function startKdsServer(): Promise<void> {
                      )
                    )`,
               )
-              .run(ts).changes;
+              .all() as Array<{ id: number }>;
+            if (staleRows.length === 0) return 0;
+            const ids = staleRows.map((r) => r.id);
+            const ph = ids.map(() => '?').join(',');
+            db.prepare(
+              `UPDATE order_items
+               SET status = 'served', updated_at = ?
+               WHERE order_id IN (${ph})
+                 AND status NOT IN ('served', 'cancelled', 'voided', 'void_adjustment')`,
+            ).run(ts, ...ids);
+            return db
+              .prepare(`UPDATE orders SET status = 'completed', updated_at = ? WHERE id IN (${ph})`)
+              .run(ts, ...ids).changes;
           })
           .immediate();
         notifyKdsUpdate();

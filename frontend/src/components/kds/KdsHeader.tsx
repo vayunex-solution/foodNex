@@ -139,32 +139,37 @@ export function KdsHeader({
             onClick={async () => {
               setClearingStale(true);
               try {
-                const isStandalonePort =
-                  typeof window !== 'undefined' && window.location.port === '3002';
+                const authToken =
+                  (typeof window !== 'undefined' &&
+                    (window.localStorage.getItem('kds_token') ||
+                      window.localStorage.getItem('token'))) ||
+                  '';
                 let clearedCount = 0;
-                if (isStandalonePort) {
-                  const kdsToken =
-                    window.localStorage.getItem('kds_token') ||
-                    window.localStorage.getItem('token') ||
-                    '';
-                  const res = await fetch('/api/kds/clear-stale', {
-                    method: 'POST',
-                    headers: kdsToken ? { Authorization: `Bearer ${kdsToken}` } : {},
-                  });
-                  if (!res.ok) throw new Error('Failed');
+                const res = await fetch('/api/kds/clear-stale', {
+                  method: 'POST',
+                  headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+                });
+                if (res.ok) {
                   const data = await res.json();
                   clearedCount = Number(data?.cleared || 0);
-                } else {
+                } else if (res.status === 404 || res.status === 401) {
                   const { data } = await api.post('/kds/clear-stale');
                   clearedCount = Number(data?.cleared || 0);
+                } else {
+                  const errBody = await res.json().catch(() => ({}));
+                  throw new Error(errBody?.error || 'Could not clear old KDS orders');
                 }
                 toast.success(
                   clearedCount > 0
                     ? `Cleared ${clearedCount} old/paid order(s) from KDS`
                     : 'KDS is already clean!',
                 );
-              } catch {
-                toast.error('Could not clear old KDS orders');
+              } catch (err: unknown) {
+                const msg =
+                  err instanceof Error && err.message
+                    ? err.message
+                    : 'Could not clear old KDS orders';
+                toast.error(msg);
               } finally {
                 setClearingStale(false);
               }
