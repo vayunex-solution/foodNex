@@ -217,6 +217,7 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   qr_table_pin_enabled: 'false',
   qr_room_pin_enabled: 'false',
   qr_office_pin_enabled: 'false',
+  qr_delivery_pin_enabled: 'false',
   qr_table_pin: '',
   qr_table_pin_rotation: 'manual',
   qr_standee_pin_rotation: 'fixed',
@@ -2112,6 +2113,7 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'qr_table_pin_enabled',
   'qr_room_pin_enabled',
   'qr_office_pin_enabled',
+  'qr_delivery_pin_enabled',
   'qr_table_pin',
   'qr_table_pin_rotation',
   'qr_standee_pin_rotation',
@@ -2509,6 +2511,7 @@ router.put(
         req.params.key === 'qr_table_pin_enabled' ||
         req.params.key === 'qr_room_pin_enabled' ||
         req.params.key === 'qr_office_pin_enabled' ||
+        req.params.key === 'qr_delivery_pin_enabled' ||
         req.params.key === 'mobile_owner_enabled'
       ) {
         if (req.params.key === 'multi_counter_enabled') {

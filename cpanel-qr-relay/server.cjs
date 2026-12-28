@@ -399,20 +399,24 @@ app.post('/api/public/qr-order/:token/orders', (req, res) => {
     });
   }
   const isLocPinRequired =
-    table.location_type === 'room'
-      ? Boolean(snapshot.store?.require_room_pin)
-      : table.location_type === 'office'
-        ? Boolean(snapshot.store?.require_office_pin)
-        : Boolean(snapshot.store?.require_table_pin);
+    table.location_type === 'delivery'
+      ? Boolean(snapshot.store?.require_delivery_pin)
+      : table.location_type === 'room'
+        ? Boolean(snapshot.store?.require_room_pin)
+        : table.location_type === 'office'
+          ? Boolean(snapshot.store?.require_office_pin)
+          : Boolean(snapshot.store?.require_table_pin);
   if (isLocPinRequired) {
     const expectedPin = String(table.qr_pin || '').trim();
     if (expectedPin && tablePin !== expectedPin) {
       const locLabel =
-        table.location_type === 'room'
-          ? 'Room Standee'
-          : table.location_type === 'office'
-            ? 'Office Standee'
-            : 'Dine-In Table';
+        table.location_type === 'delivery'
+          ? 'Delivery QR'
+          : table.location_type === 'room'
+            ? 'Room Standee'
+            : table.location_type === 'office'
+              ? 'Office Standee'
+              : 'Dine-In Table';
       return res.status(403).json({
         error: `Invalid or missing ${locLabel} PIN. Please check the QR standee or ask staff.`,
       });
