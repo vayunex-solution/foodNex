@@ -77,6 +77,7 @@ interface ActiveOrder {
   total: number;
   estimated_prep_minutes?: number | null;
   accepted_at?: string | null;
+  delivery_otp?: string | null;
   created_at?: string | null;
   upi_uri?: string | null;
   upi_qr_data_url?: string | null;
@@ -746,6 +747,12 @@ function QrOrderContent() {
                   <div className="flex items-center gap-1 text-xs text-emerald-800 capitalize">
                     <Clock size={12} /> Status: {menu.active_order.status}
                   </div>
+                  {menu.active_order.delivery_otp && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-900">
+                      Delivery OTP: <span className="font-mono tracking-wider">{menu.active_order.delivery_otp}</span>
+                      <span className="font-normal text-blue-700">(Share with rider)</span>
+                    </div>
+                  )}
                   {(() => {
                     const prepMins = Number(menu.active_order.estimated_prep_minutes);
                     const accMs = parseUtcMs(menu.active_order.accepted_at);

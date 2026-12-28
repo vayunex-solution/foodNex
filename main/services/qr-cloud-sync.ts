@@ -388,7 +388,7 @@ function buildCloudSnapshot(storeId: string) {
   for (const t of tables) {
     const order = db
       .prepare(
-        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
          FROM orders
          WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
          ORDER BY id DESC LIMIT 1`,
@@ -446,7 +446,7 @@ function buildCloudSnapshot(storeId: string) {
   const deviceOrders = db
     .prepare(
       `SELECT id, table_id, qr_device_id, order_number, status, subtotal, tax_amount, total, order_source,
-              estimated_prep_minutes, accepted_at, created_at
+              estimated_prep_minutes, accepted_at, delivery_otp, created_at
        FROM orders
        WHERE qr_device_id IS NOT NULL AND TRIM(qr_device_id) != ''
          AND created_at >= datetime('now', '-7 days')

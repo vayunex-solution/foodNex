@@ -190,11 +190,11 @@ function loadActiveTableOrder(tableId: string, deviceId?: string) {
   const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
   const db = getDatabase();
   const sql = cleanDevice
-    ? `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+    ? `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
        FROM orders
        WHERE table_id = ? AND qr_device_id = ? AND status NOT IN ('completed', 'cancelled')
        ORDER BY id DESC LIMIT 1`
-    : `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
+    : `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
        FROM orders
        WHERE table_id = ? AND qr_device_id IS NULL AND status NOT IN ('completed', 'cancelled')
        ORDER BY id DESC LIMIT 1`;
