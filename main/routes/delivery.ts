@@ -253,6 +253,18 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
 
   const doSync = async () => {
     const db = getDatabase();
+    if (getSettingValue('delivery_auto_broadcast_kds') !== 'false') {
+      db.prepare(
+        `UPDATE orders
+         SET delivery_status = 'broadcasting',
+             delivery_otp = COALESCE(delivery_otp, printf('%04d', abs(random()) % 9000 + 1000)),
+             updated_at = ?
+         WHERE type = 'delivery'
+           AND status IN ('preparing', 'ready')
+           AND delivery_status IS NULL
+           AND delivery_rider_id IS NULL`,
+      ).run(now());
+    }
     const riders = db
       .prepare(
         `SELECT id, name, phone, pin_hash, vehicle_type, vehicle_number, upi_id,

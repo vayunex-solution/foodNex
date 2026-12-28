@@ -992,6 +992,16 @@ export function startKdsServer(): Promise<void> {
           return res.status(updateResult.statusCode).json({ error: updateResult.error });
         }
         if (updateResult.reconciledEvent) {
+          if (status === 'preparing' || status === 'ready') {
+            void import('./routes/delivery')
+              .then((mod) =>
+                mod.maybeBroadcastDeliveryOrder(
+                  String(updateResult.reconciledEvent!.orderId),
+                  String(status),
+                ),
+              )
+              .catch(() => {});
+          }
           try {
             cloudSync.recordOrderChanged(
               updateResult.reconciledEvent.orderId,
