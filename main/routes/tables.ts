@@ -405,7 +405,13 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id, location_type } =
       req.body;
     const normalizedLocationType =
-      location_type === 'room' ? 'room' : location_type === 'office' ? 'office' : 'table';
+      location_type === 'room'
+        ? 'room'
+        : location_type === 'office'
+          ? 'office'
+          : location_type === 'delivery'
+            ? 'delivery'
+            : 'table';
     const tableNumber = normalizeTableNumber(number ?? name);
 
     if (!tableNumber) {
@@ -615,17 +621,11 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       }
     }
 
+    const normalizeLoc = (v: unknown) =>
+      v === 'room' ? 'room' : v === 'office' ? 'office' : v === 'delivery' ? 'delivery' : 'table';
     const normalizedLocationType = has('location_type')
-      ? location_type === 'room'
-        ? 'room'
-        : location_type === 'office'
-          ? 'office'
-          : 'table'
-      : table.location_type === 'room'
-        ? 'room'
-        : table.location_type === 'office'
-          ? 'office'
-          : 'table';
+      ? normalizeLoc(location_type)
+      : normalizeLoc(table.location_type);
 
     db.prepare(`
       UPDATE tables SET

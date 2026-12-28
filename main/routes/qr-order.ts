@@ -1109,20 +1109,30 @@ router.post(
           ).run(qrCustomer ? qrCustomer.id : null, deviceId || null, orderId);
         }
       } else {
+        const isDeliveryQr = table.location_type === 'delivery';
+        const deliveryAddr = isDeliveryQr
+          ? String(req.body?.delivery_address || req.body?.guest_address || table.number || '').trim().slice(0, 240)
+          : null;
+        const deliveryOtp = isDeliveryQr
+          ? String(Math.floor(1000 + Math.random() * 9000))
+          : null;
         const orderInsert = db
           .prepare(
             `INSERT INTO orders (
-              order_number, table_id, customer_id, user_id, type, special_instructions,
+              order_number, table_id, customer_id, user_id, type, delivery_address, delivery_otp, special_instructions,
               packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
               service_charge, service_charge_tax_category_id,
               release_status, checkout_stage, dispatch_policy, order_source, qr_device_id, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'dine_in', ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', ?, 'pending', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'paid', 'immediate', 'qr_order', ?, 'pending', ?, ?)`,
           )
           .run(
             orderNumber,
             table.id,
             qrCustomer ? qrCustomer.id : null,
             attributionUserId,
+            isDeliveryQr ? 'delivery' : 'dine_in',
+            deliveryAddr,
+            deliveryOtp,
             instructions,
             appliedPackagingCharge,
             chargeContext.packaging_tax_category_id,

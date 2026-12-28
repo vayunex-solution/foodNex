@@ -50,6 +50,7 @@ interface DeliveryOrderRow {
   delivery_otp: string | null;
   delivery_payment_mode: string | null;
   delivery_cod_settled: number;
+  delivery_notes: string | null;
   customer_name: string | null;
   customer_phone: string | null;
   customer_address: string | null;
@@ -147,8 +148,18 @@ export default function DeliveryPage() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+    const timer = setInterval(() => {
+      void fetchOverview()
+        .then((data) => {
+          if (cancelled) return;
+          setRiders(data.riders);
+          setOrders(data.orders);
+        })
+        .catch(() => {});
+    }, 8000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [fetchOverview]);
 
@@ -411,6 +422,11 @@ export default function DeliveryPage() {
                         {ord.delivery_payment_mode && (
                           <div className="text-[10px] uppercase text-muted-foreground mt-0.5">
                             Paid via: {ord.delivery_payment_mode}
+                          </div>
+                        )}
+                        {ord.delivery_notes && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 italic">
+                            &ldquo;{ord.delivery_notes}&rdquo;
                           </div>
                         )}
                       </td>

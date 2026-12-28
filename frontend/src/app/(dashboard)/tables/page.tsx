@@ -339,7 +339,7 @@ export default function TablesPage() {
     capacity: '4',
     floor: 'Ground',
     section: '',
-    location_type: 'table' as 'table' | 'room' | 'office',
+    location_type: 'table' as 'table' | 'room' | 'office' | 'delivery',
   });
   const [roomPricingOpen, setRoomPricingOpen] = useState(false);
   const [roomCategories, setRoomCategories] = useState<
@@ -684,8 +684,14 @@ export default function TablesPage() {
     setNewFloorMode(false);
     setNewFloorInput('');
     const rawLoc = (table as Table & { location_type?: string }).location_type;
-    const loc: 'table' | 'room' | 'office' =
-      rawLoc === 'room' ? 'room' : rawLoc === 'office' ? 'office' : 'table';
+    const loc: 'table' | 'room' | 'office' | 'delivery' =
+      rawLoc === 'room'
+        ? 'room'
+        : rawLoc === 'office'
+          ? 'office'
+          : rawLoc === 'delivery'
+            ? 'delivery'
+            : 'table';
     setForm({
       name: table.name,
       capacity: String(table.capacity),
@@ -1680,11 +1686,11 @@ export default function TablesPage() {
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Location Type
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, location_type: 'table' })}
-                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
                       form.location_type === 'table'
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border text-muted-foreground hover:bg-muted'
@@ -1695,7 +1701,7 @@ export default function TablesPage() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, location_type: 'room' })}
-                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
                       form.location_type === 'room'
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border text-muted-foreground hover:bg-muted'
@@ -1706,13 +1712,24 @@ export default function TablesPage() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, location_type: 'office' })}
-                    className={`rounded-lg border py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
                       form.location_type === 'office'
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border text-muted-foreground hover:bg-muted'
                     }`}
                   >
                     🏢 Office / Cabin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, location_type: 'delivery' })}
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
+                      form.location_type === 'delivery'
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    🛵 Delivery QR
                   </button>
                 </div>
               </div>

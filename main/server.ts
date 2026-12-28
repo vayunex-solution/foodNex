@@ -32,6 +32,7 @@ import {
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
 import { startScheduledOrderSweep, stopScheduledOrderSweep } from './services/scheduled-orders';
 import { startQrCloudSyncLoop, stopQrCloudSyncLoop } from './services/qr-cloud-sync';
+import { startDeliveryCloudSyncLoop, stopDeliveryCloudSyncLoop } from './routes/delivery';
 import { startLicenseSyncLoop, stopLicenseSyncLoop } from './services/license-sync';
 import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './services/posthog';
 import { API_JSON_BODY_LIMIT } from './http-limits';
@@ -455,6 +456,7 @@ export function startServer(): Promise<void> {
 
         startScheduledOrderSweep();
         startQrCloudSyncLoop();
+        startDeliveryCloudSyncLoop();
         startLicenseSyncLoop();
 
         resolve();

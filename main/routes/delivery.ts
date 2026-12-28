@@ -178,6 +178,22 @@ export function atomicAcceptDeliveryOrder(
 }
 
 let syncInFlight: Promise<void> | null = null;
+let deliverySyncTimer: ReturnType<typeof setInterval> | null = null;
+
+export function startDeliveryCloudSyncLoop(): void {
+  if (deliverySyncTimer) return;
+  deliverySyncTimer = setInterval(() => {
+    void syncDeliveryCloudOnce().catch(() => {});
+  }, 8000);
+  if (typeof deliverySyncTimer.unref === 'function') deliverySyncTimer.unref();
+}
+
+export function stopDeliveryCloudSyncLoop(): void {
+  if (deliverySyncTimer) {
+    clearInterval(deliverySyncTimer);
+    deliverySyncTimer = null;
+  }
+}
 
 /** Bidirectional sync between local FoodNex POS and cPanel Delivery Relay (`foodnex-delivery`). */
 export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason?: string }> {
@@ -465,7 +481,7 @@ router.get(
       .prepare(
         `SELECT o.id, o.order_number, o.status, o.total, o.created_at,
                 o.delivery_status, o.delivery_rider_id, o.delivery_otp, o.delivery_payment_mode,
-                o.delivery_cod_settled, o.delivery_accepted_at, o.delivery_delivered_at,
+                o.delivery_cod_settled, o.delivery_accepted_at, o.delivery_delivered_at, o.delivery_notes,
                 c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone,
                 COALESCE(o.delivery_address, c.address) AS customer_address,
                 r.name AS rider_name, r.phone AS rider_phone
