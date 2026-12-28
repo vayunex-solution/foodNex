@@ -1,0 +1,14 @@
+{
+  "name": "foodnex-delivery-relay",
+  "version": "1.0.0",
+  "description": "FoodNex Enterprise Delivery Rider PWA & Cloud Dispatch Relay",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "qrcode": "^1.5.4"
+  }
+}

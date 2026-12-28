@@ -10686,6 +10686,117 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 139,
+    name: 'add_delivery_fleet_and_khata_ledger',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS riders (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL UNIQUE,
+          phone_digits TEXT,
+          pin_hash TEXT NOT NULL,
+          vehicle_type TEXT DEFAULT 'bike',
+          vehicle_number TEXT,
+          upi_id TEXT,
+          bank_account TEXT,
+          is_on_duty INTEGER NOT NULL DEFAULT 0,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          kyc_status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (kyc_status IN ('pending','approved','rejected')),
+          kyc_notes TEXT,
+          token_version INTEGER NOT NULL DEFAULT 1,
+          failed_attempts INTEGER NOT NULL DEFAULT 0,
+          locked_until TEXT,
+          last_seen_at TEXT,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_riders_active_duty
+          ON riders(is_active, is_on_duty, kyc_status);
+
+        CREATE TABLE IF NOT EXISTS rider_documents (
+          id TEXT PRIMARY KEY,
+          rider_id TEXT NOT NULL REFERENCES riders(id),
+          doc_type TEXT NOT NULL CHECK (doc_type IN ('aadhaar','pan','dl','rc','selfie','other')),
+          file_path TEXT NOT NULL,
+          original_name TEXT,
+          mime_type TEXT,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+          reviewer_note TEXT,
+          reviewed_by TEXT,
+          reviewed_at TEXT,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_rider_documents_rider
+          ON rider_documents(rider_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS rider_cod_settlements (
+          id TEXT PRIMARY KEY,
+          rider_id TEXT NOT NULL REFERENCES riders(id),
+          amount REAL NOT NULL,
+          order_ids_json TEXT,
+          note TEXT,
+          settled_by_user_id TEXT,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS khata_accounts (
+          customer_id TEXT PRIMARY KEY REFERENCES customers(id),
+          credit_limit REAL NOT NULL DEFAULT 0,
+          total_udhaar REAL NOT NULL DEFAULT 0,
+          total_paid REAL NOT NULL DEFAULT 0,
+          current_balance REAL NOT NULL DEFAULT 0,
+          is_blocked INTEGER NOT NULL DEFAULT 0,
+          notes TEXT,
+          last_transaction_at TEXT,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS khata_transactions (
+          id TEXT PRIMARY KEY,
+          customer_id TEXT NOT NULL REFERENCES customers(id),
+          order_id TEXT,
+          type TEXT NOT NULL CHECK (type IN ('udhaar','jama','adjustment')),
+          amount REAL NOT NULL,
+          payment_mode TEXT,
+          source TEXT NOT NULL DEFAULT 'pos' CHECK (source IN ('pos','rider','admin')),
+          note TEXT,
+          actor_id TEXT,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_khata_tx_customer
+          ON khata_transactions(customer_id, created_at DESC);
+      `);
+
+      const orderCols = getColumns(db, 'orders');
+      const addOrderCol = (col: string, def: string) => {
+        if (!orderCols.includes(col)) {
+          db.exec(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
+        }
+      };
+      addOrderCol('delivery_status', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_rider_id', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_otp', 'TEXT DEFAULT NULL');
+      addOrderCol('pod_photo_path', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_payment_mode', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_cod_settled', 'INTEGER NOT NULL DEFAULT 0');
+      addOrderCol('delivery_accepted_at', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_picked_up_at', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_delivered_at', 'TEXT DEFAULT NULL');
+      addOrderCol('delivery_notes', 'TEXT DEFAULT NULL');
+
+      insertSettingIfMissing('delivery_portal_url', 'https://foodnex-delivery.vayunexsolution.com');
+      insertSettingIfMissing('delivery_auto_broadcast_kds', 'true');
+      insertSettingIfMissing('delivery_require_otp', 'true');
+      insertSettingIfMissing('delivery_require_pod_photo', 'false');
+      insertSettingIfMissing('delivery_allow_rider_khata', 'true');
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(

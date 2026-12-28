@@ -29,6 +29,8 @@ import {
   Download,
   Megaphone,
   X,
+  BookOpenCheck,
+  Bike,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -151,6 +153,22 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'customers',
     icon: Users,
     permission: 'customers.view',
+    businessTypes: null,
+  },
+  {
+    href: '/khata',
+    labelKey: 'customers',
+    label: 'Hisaab / Khata',
+    icon: BookOpenCheck,
+    permission: 'customers.view',
+    businessTypes: null,
+  },
+  {
+    href: '/delivery',
+    labelKey: 'orders',
+    label: 'Delivery & Riders',
+    icon: Bike,
+    permission: 'orders.read',
     businessTypes: null,
   },
   {

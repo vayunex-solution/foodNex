@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111D4A" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>FoodNex Rider Portal</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 76px; }
+    .topbar { background: #111D4A; color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 30; }
+    .brand { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-ok { background: #d1fae5; color: #065f46; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-err { background: #fee2e2; color: #991b1b; }
+    .container { max-width: 520px; margin: 0 auto; padding: 14px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+    .btn { width: 100%; border: 0; border-radius: 12px; padding: 12px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-green { background: #059669; color: #fff; }
+    .btn-outline { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .input { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; font-size: 14px; margin-top: 6px; }
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-around; padding: 8px 0; z-index: 30; }
+    .nav button { background: none; border: 0; font-size: 12px; font-weight: 700; color: #64748b; padding: 6px 12px; cursor: pointer; }
+    .nav button.active { color: #2563eb; }
+    .hidden { display: none !important; }
+    .alert-banner { background: #059669; color: #fff; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .85; } }
+    .modal { position: fixed; inset: 0; background: rgba(15,23,42,.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-box { background: #fff; border-radius: 18px; width: 100%; max-width: 420px; padding: 18px; max-height: 90vh; overflow-y: auto; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .muted { color: #64748b; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🛵 FoodNex Rider <span id="storeTag" class="muted" style="color:#93c5fd;"></span></div>
+    <div id="dutyWrap" class="hidden row">
+      <button id="dutyBtn" class="badge badge-warn" style="border:0;cursor:pointer;" onclick="toggleDuty()">OFF DUTY</button>
+      <button class="badge" style="background:#1e293b;color:#fff;border:0;cursor:pointer;" onclick="logout()">Exit</button>
+    </div>
+  </div>
+
+  <!-- Install PWA Banner -->
+  <div class="container" style="padding-bottom:0;">
+    <div id="installBanner" class="card hidden" style="background:#eff6ff;border-color:#bfdbfe;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:#1e3a8a;">Install FoodNex Rider App</div>
+        <div class="muted">Get instant sound &amp; vibration order alerts</div>
+      </div>
+      <button class="btn btn-primary" style="width:auto;padding:8px 14px;font-size:12px;" onclick="installApp()">Install</button>
+    </div>
+  </div>
+
+  <!-- Login Screen -->
+  <div id="loginView" class="container">
+    <div class="card">
+      <h2 style="margin:0 0 4px;">Rider Login</h2>
+      <p class="muted" style="margin:0 0 14px;">Enter your Store ID, registered mobile number &amp; PIN</p>
+      <form onsubmit="handleLogin(event)">
+        <label class="muted">Store ID</label>
+        <input id="loginStore" class="input" required placeholder="e.g. royal-food" />
+        <label class="muted" style="display:block;margin-top:10px;">Mobile Number</label>
+        <input id="loginPhone" class="input" type="tel" required placeholder="10-digit mobile" />
+        <label class="muted" style="display:block;margin-top:10px;">Rider PIN</label>
+        <input id="loginPin" class="input" type="password" inputmode="numeric" required placeholder="4-6 digit PIN" />
+        <button class="btn btn-primary" style="margin-top:16px;" type="submit">Login to Rider Portal</button>
+      </form>
+      <p id="loginErr" style="color:#dc2626;font-size:12px;margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <!-- Main Rider Dashboard -->
+  <div id="appView" class="container hidden">
+    <div id="ringBanner" class="alert-banner hidden">
+      <span>🔔 New Delivery Order Available!</span>
+      <button onclick="stopRing()" style="background:#fff;color:#065f46;border:0;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer;">Mute</button>
+    </div>
+
+    <div id="kycNotice" class="card hidden" style="background:#fffbeb;border-color:#fde68a;">
+      <strong style="color:#92400e;">KYC Verification Required</strong>
+      <p class="muted" style="margin:4px 0 0;">Upload your Aadhaar, PAN, Driving License &amp; RC in the <b>KYC</b> tab so the Owner can approve you for orders.</p>
+    </div>
+
+    <!-- Tab: Orders -->
+    <div id="tabOrders">
+      <h3 style="margin:8px 0;font-size:14px;color:#475569;text-transform:uppercase;">Available Orders (Tap to Accept)</h3>
+      <div id="broadcastList"></div>
+
+      <h3 style="margin:16px 0 8px;font-size:14px;color:#475569;text-transform:uppercase;">My Active Deliveries</h3>
+      <div id="activeList"></div>
+    </div>
+
+    <!-- Tab: KYC -->
+    <div id="tabKyc" class="hidden">
+      <div class="card">
+        <h3 style="margin:0 0 6px;">Upload KYC Documents</h3>
+        <p class="muted" style="margin:0 0 12px;">Stored in Owner's private encrypted vault. Never shared publicly.</p>
+        <form onsubmit="uploadKyc(event)">
+          <label class="muted">Document Type</label>
+          <select id="kycType" class="input">
+            <option value="aadhaar">Aadhaar Card</option>
+            <option value="pan">PAN Card</option>
+            <option value="dl">Driving License</option>
+            <option value="rc">Vehicle RC</option>
+            <option value="selfie">Rider Selfie</option>
+          </select>
+          <label class="muted" style="display:block;margin-top:10px;">Photo / PDF (Max 5MB)</label>
+          <input id="kycFile" class="input" type="file" accept="image/*,application/pdf" required />
+          <button class="btn btn-primary" style="margin-top:14px;" type="submit">Upload for Verification</button>
+        </form>
+        <p id="kycMsg" style="font-size:12px;margin-top:10px;"></p>
+      </div>
+    </div>
+
+    <!-- Tab: Cash -->
+    <div id="tabCash" class="hidden">
+      <div class="card" style="background:#111D4A;color:#fff;">
+        <div class="muted" style="color:#93c5fd;">Unsettled COD Cash-in-Hand</div>
+        <div id="codTotal" style="font-size:32px;font-weight:800;margin:6px 0;">₹0</div>
+        <div class="muted" style="color:#cbd5e1;">Deposit this cash at the counter at shift end.</div>
+      </div>
+      <div id="completedList"></div>
+    </div>
+  </div>
+
+  <!-- Complete Delivery Modal -->
+  <div id="completeModal" class="modal hidden">
+    <div class="modal-box">
+      <h3 style="margin:0 0 4px;">Complete Delivery <span id="compOrderNo"></span></h3>
+      <p id="compAmount" style="font-weight:800;color:#059669;margin:0 0 12px;"></p>
+
+      <div id="upiQrBox" class="hidden" style="text-align:center;margin-bottom:12px;padding:10px;border:1px solid #e2e8f0;border-radius:12px;">
+        <img id="upiQrImg" alt="Store UPI QR" style="width:180px;height:180px;" />
+        <div class="muted">Customer scans this Store UPI QR to pay</div>
+      </div>
+
+      <label class="muted">Payment Collected Via</label>
+      <div class="row" style="margin:6px 0 12px;">
+        <button type="button" class="btn btn-outline" onclick="selectPayMode('cash')" id="pmCash">Cash</button>
+        <button type="button" class="btn btn-outline" onclick="selectPayMode('upi')" id="pmUpi">UPI QR</button>
+        <button type="button" class="btn btn-outline" onclick="selectPayMode('khata')" id="pmKhata">Khata</button>
+      </div>
+
+      <div id="otpBox">
+        <label class="muted">4-Digit Customer Delivery OTP</label>
+        <input id="compOtp" class="input" inputmode="numeric" maxlength="4" placeholder="Enter 4-digit OTP" />
+      </div>
+
+      <label class="muted" style="display:block;margin-top:10px;">Note (Optional)</label>
+      <input id="compNote" class="input" placeholder="e.g., Paid GPay / Baad mein denge" />
+
+      <div class="row" style="margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="closeComplete()">Cancel</button>
+        <button type="button" class="btn btn-green" onclick="submitComplete()">Confirm Delivered</button>
+      </div>
+      <p id="compErr" style="color:#dc2626;font-size:12px;margin-top:8px;"></p>
+    </div>
+  </div>
+
+  <div id="bottomNav" class="nav hidden">
+    <button id="navOrders" class="active" onclick="switchTab('orders')">📦 Orders</button>
+    <button id="navKyc" onclick="switchTab('kyc')">🪪 KYC Docs</button>
+    <button id="navCash" onclick="switchTab('cash')">💵 My Cash</button>
+  </div>
+
+<script>
+let token = localStorage.getItem('fn_rider_token') || '';
+let currentState = null;
+let deferredPrompt = null;
+let ringTimer = null;
+let sse = null;
+let compOrderId = null;
+let compMode = 'cash';
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBanner').classList.remove('hidden');
+});
+function installApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt = null;
+  document.getElementById('installBanner').classList.add('hidden');
+}
+
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  } catch {}
+}
+function startRing() {
+  document.getElementById('ringBanner').classList.remove('hidden');
+  playBeep();
+  if (!ringTimer) ringTimer = setInterval(playBeep, 2500);
+  if (Notification.permission === 'granted') {
+    navigator.serviceWorker.ready.then((reg) =>
+      reg.showNotification('FoodNex Delivery Alert', { body: 'New order ready for pickup! Tap to accept.' })
+    ).catch(() => {});
+  }
+}
+function stopRing() {
+  document.getElementById('ringBanner').classList.add('hidden');
+  if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  document.getElementById('loginErr').textContent = '';
+  const store_id = document.getElementById('loginStore').value.trim();
+  const phone = document.getElementById('loginPhone').value.trim();
+  const pin = document.getElementById('loginPin').value.trim();
+  const res = await fetch('/api/rider/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ store_id, phone, pin }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('loginErr').textContent = data.error || 'Login failed';
+    return;
+  }
+  token = data.token;
+  localStorage.setItem('fn_rider_token', token);
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
+  bootApp();
+}
+
+function logout() {
+  localStorage.removeItem('fn_rider_token');
+  token = '';
+  if (sse) sse.close();
+  location.reload();
+}
+
+function switchTab(name) {
+  ['orders', 'kyc', 'cash'].forEach((t) => {
+    document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== name);
+    document.getElementById('nav' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === name);
+  });
+}
+
+async function fetchDashboard() {
+  if (!token) return;
+  const res = await fetch('/api/rider/dashboard', { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 401 || res.status === 403) { logout(); return; }
+  const data = await res.json();
+  currentState = data;
+  renderDashboard(data);
+}
+
+function renderDashboard(data) {
+  document.getElementById('storeTag').textContent = data.store_name ? '• ' + data.store_name : '';
+  const dutyBtn = document.getElementById('dutyBtn');
+  dutyBtn.textContent = data.rider.is_on_duty ? 'ON DUTY' : 'OFF DUTY';
+  dutyBtn.className = 'badge ' + (data.rider.is_on_duty ? 'badge-ok' : 'badge-warn');
+  document.getElementById('kycNotice').classList.toggle('hidden', data.rider.kyc_status === 'approved');
+  document.getElementById('codTotal').textContent = '₹' + Number(data.cod_cash_today || 0).toFixed(0);
+  document.getElementById('pmKhata').classList.toggle('hidden', !data.allow_rider_khata);
+
+  const bList = document.getElementById('broadcastList');
+  if (!data.broadcasting.length) {
+    stopRing();
+    bList.innerHTML = '<div class="card muted">No open orders in pool right now.</div>';
+  } else {
+    startRing();
+    bList.innerHTML = data.broadcasting.map((o) => `
+      <div class="card" style="border-color:#2563eb;border-width:2px;">
+        <div class="row" style="justify-content:space-between;">
+          <strong>#${o.order_number}</strong>
+          <strong style="color:#059669;font-size:18px;">₹${Number(o.total).toFixed(0)}</strong>
+        </div>
+        <div class="muted" style="margin:6px 0 10px;">📍 ${o.area}</div>
+        <button class="btn btn-primary" onclick="acceptOrder('${o.id}')">Accept Order</button>
+      </div>
+    `).join('');
+  }
+
+  const active = (data.my_orders || []).filter((o) => o.delivery_status !== 'delivered');
+  document.getElementById('activeList').innerHTML = !active.length
+    ? '<div class="card muted">No active deliveries assigned to you.</div>'
+    : active.map((o) => `
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <strong>#${o.order_number}</strong>
+          <span class="badge badge-warn">${o.delivery_status}</span>
+        </div>
+        <div style="font-weight:700;margin-top:6px;">${o.customer_name || 'Customer'} • ₹${Number(o.total).toFixed(0)}</div>
+        <div class="muted" style="margin:4px 0;">📞 <a href="tel:${o.customer_phone || ''}">${o.customer_phone || 'N/A'}</a></div>
+        <div class="muted" style="margin-bottom:10px;">📍 ${o.customer_address || 'Address on slip'}</div>
+        <div class="row">
+          ${o.delivery_status === 'assigned' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','picked_up')">Mark Picked Up</button>` : ''}
+          ${o.delivery_status === 'picked_up' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','out_for_delivery')">Out for Delivery</button>` : ''}
+          ${o.delivery_status === 'out_for_delivery' || o.delivery_status === 'picked_up' ? `<button class="btn btn-green" onclick="openComplete('${o.id}','${o.order_number}',${o.total})">Complete</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+  const done = (data.my_orders || []).filter((o) => o.delivery_status === 'delivered');
+  document.getElementById('completedList').innerHTML = done.map((o) => `
+    <div class="card row" style="justify-content:space-between;">
+      <div><strong>#${o.order_number}</strong><div class="muted">${o.customer_name || ''}</div></div>
+      <div style="text-align:right;"><strong>₹${Number(o.total).toFixed(0)}</strong><div class="muted" style="text-transform:uppercase;">${o.delivery_payment_mode || 'cash'}</div></div>
+    </div>
+  `).join('');
+}
+
+async function toggleDuty() {
+  const next = !(currentState?.rider?.is_on_duty);
+  await fetch('/api/rider/duty', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ is_on_duty: next }),
+  });
+  fetchDashboard();
+}
+
+async function acceptOrder(orderId) {
+  stopRing();
+  const res = await fetch(`/api/rider/orders/${orderId}/accept`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  const data = await res.json();
+  if (!res.ok) alert(data.error || 'Could not accept order');
+  fetchDashboard();
+}
+
+async function updateStatus(orderId, status) {
+  await fetch(`/api/rider/orders/${orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ status }),
+  });
+  fetchDashboard();
+}
+
+function openComplete(orderId, orderNo, total) {
+  compOrderId = orderId;
+  document.getElementById('compOrderNo').textContent = '#' + orderNo;
+  document.getElementById('compAmount').textContent = 'Collect: ₹' + Number(total).toFixed(0);
+  document.getElementById('compOtp').value = '';
+  document.getElementById('compErr').textContent = '';
+  document.getElementById('otpBox').classList.toggle('hidden', !currentState?.require_otp);
+  selectPayMode('cash');
+  document.getElementById('completeModal').classList.remove('hidden');
+}
+function closeComplete() { document.getElementById('completeModal').classList.add('hidden'); }
+
+async function selectPayMode(mode) {
+  compMode = mode;
+  ['Cash', 'Upi', 'Khata'].forEach((k) => {
+    const btn = document.getElementById('pm' + k);
+    btn.className = 'btn ' + (k.toLowerCase() === mode ? 'btn-primary' : 'btn-outline');
+  });
+  const qrBox = document.getElementById('upiQrBox');
+  if (mode === 'upi' && compOrderId) {
+    const res = await fetch(`/api/rider/orders/${compOrderId}/upi-qr`, { headers: { Authorization: 'Bearer ' + token } });
+    const data = await res.json();
+    if (res.ok && data.qr_data_url) {
+      document.getElementById('upiQrImg').src = data.qr_data_url;
+      qrBox.classList.remove('hidden');
+    } else {
+      qrBox.classList.add('hidden');
+    }
+  } else {
+    qrBox.classList.add('hidden');
+  }
+}
+
+async function submitComplete() {
+  const otp = document.getElementById('compOtp').value.trim();
+  const note = document.getElementById('compNote').value.trim();
+  const res = await fetch(`/api/rider/orders/${compOrderId}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ payment_mode: compMode, otp, note }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('compErr').textContent = data.error || 'Failed to complete';
+    return;
+  }
+  closeComplete();
+  fetchDashboard();
+}
+
+async function uploadKyc(e) {
+  e.preventDefault();
+  const file = document.getElementById('kycFile').files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const res = await fetch('/api/rider/kyc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ doc_type: document.getElementById('kycType').value, original_name: file.name, base64_data: reader.result }),
+    });
+    const data = await res.json();
+    const msgEl = document.getElementById('kycMsg');
+    msgEl.style.color = res.ok ? '#059669' : '#dc2626';
+    msgEl.textContent = data.message || data.error || '';
+  };
+  reader.readAsDataURL(file);
+}
+
+function bootApp() {
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  document.getElementById('dutyWrap').classList.remove('hidden');
+  document.getElementById('bottomNav').classList.remove('hidden');
+  fetchDashboard();
+  sse = new EventSource('/api/rider/events?token=' + encodeURIComponent(token));
+  sse.addEventListener('new_broadcast', () => fetchDashboard());
+  sse.addEventListener('order_claimed', () => fetchDashboard());
+  sse.addEventListener('state_updated', () => fetchDashboard());
+  setInterval(fetchDashboard, 15000);
+}
+
+if (token) bootApp();
+</script>
+</body>
+</html>

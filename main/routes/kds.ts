@@ -680,6 +680,12 @@ router.patch(
       if (autoCompletedOrderId) {
         cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
       }
+      const broadcastOrderId = (updatedItem as { order_id?: string } | null)?.order_id;
+      if (broadcastOrderId && (status === 'preparing' || status === 'ready')) {
+        void import('./delivery')
+          .then((mod) => mod.maybeBroadcastDeliveryOrder(String(broadcastOrderId), String(status)))
+          .catch(() => {});
+      }
       res.json({ item: projectKdsItem(updatedItem, restrictedPayload) });
     } catch (error: any) {
       res.locals.postHogError = error;

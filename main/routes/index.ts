@@ -47,6 +47,8 @@ import { diagnosticsRoutes } from './diagnostics';
 import { authorizationRoutes } from './authorization';
 import { counterRoutes } from './counters';
 import { licenseRoutes } from './license';
+import { khataRoutes } from './khata';
+import { deliveryRoutes } from './delivery';
 import { getDatabase, getSettingValue, getCachedPairingCode, setCachedPairingCode } from '../db';
 
 import { getActiveCountryPack } from '../services/tax';
@@ -163,6 +165,8 @@ export function registerRoutes(app: Express): void {
   app.use('/api/authorization', authorizationRoutes);
   app.use('/api/counters', counterRoutes);
   app.use('/api/license', licenseRoutes);
+  app.use('/api/khata', khataRoutes);
+  app.use('/api/delivery', deliveryRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and

@@ -1,0 +1,16 @@
+{
+  "name": "FoodNex Rider Portal",
+  "short_name": "FoodNex Rider",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1437",
+  "theme_color": "#111D4A",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111D4A'/%3E%3Ctext x='96' y='118' font-size='88' text-anchor='middle' fill='%2310B981' font-family='Arial,sans-serif' font-weight='bold'%3EFN%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

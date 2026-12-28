@@ -846,8 +846,12 @@ export function startQrCloudSyncLoop(): void {
   if (syncTimer) return;
   syncTimer = setInterval(() => {
     const { baseUrl } = getQrCloudConfig();
-    if (!baseUrl) return;
-    void syncQrCloudOnce();
+    if (baseUrl) {
+      void syncQrCloudOnce();
+    }
+    void import('../routes/delivery')
+      .then((m) => m.syncDeliveryCloudOnce())
+      .catch(() => {});
   }, SYNC_INTERVAL_MS);
   if (typeof syncTimer.unref === 'function') syncTimer.unref();
 }

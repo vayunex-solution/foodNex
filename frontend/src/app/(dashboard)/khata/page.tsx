@@ -1,0 +1,707 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BookOpenCheck,
+  Search,
+  IndianRupee,
+  MessageCircle,
+  Download,
+  CheckCircle2,
+  Ban,
+  ArrowUpRight,
+  ArrowDownLeft,
+  RefreshCw,
+} from 'lucide-react';
+import api from '@/lib/api';
+import toast from 'react-hot-toast';
+import { useAuthStore } from '@/store/auth';
+import { tenantCan } from '@/lib/permissions';
+
+interface KhataSummary {
+  total_receivable: number;
+  total_udhaar: number;
+  total_paid: number;
+  pending_accounts: number;
+  over_limit_accounts: number;
+  collected_today: number;
+  udhaar_today: number;
+}
+
+interface KhataAccountRow {
+  customer_id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  credit_limit: number;
+  total_udhaar: number;
+  total_paid: number;
+  current_balance: number;
+  is_blocked: number;
+  notes: string | null;
+  last_transaction_at: string | null;
+}
+
+interface KhataTransaction {
+  id: string;
+  customer_id: string;
+  order_id: string | null;
+  type: 'udhaar' | 'jama' | 'adjustment';
+  amount: number;
+  payment_mode: string | null;
+  source: string;
+  note: string | null;
+  actor_id: string | null;
+  created_at: string;
+}
+
+function fmtMoney(n: number): string {
+  return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
+function getErrMsg(err: unknown, fallback: string): string {
+  const e = err as { response?: { data?: { error?: string } } };
+  return e?.response?.data?.error || fallback;
+}
+
+export default function KhataPage() {
+  const { currentTenant } = useAuthStore();
+  const isManagerOrOwner = tenantCan(currentTenant, 'customers.edit');
+
+  const [summary, setSummary] = useState<KhataSummary | null>(null);
+  const [accounts, setAccounts] = useState<KhataAccountRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [showAllCustomers, setShowAllCustomers] = useState(false);
+
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailData, setDetailData] = useState<{
+    customer: { id: string; name: string; phone: string | null; address: string | null };
+    account: KhataAccountRow;
+    transactions: KhataTransaction[];
+    store_upi: { upi_vpa: string; upi_payee_name: string; business_name: string };
+  } | null>(null);
+
+  const [entryModal, setEntryModal] = useState<{
+    mode: 'jama' | 'udhaar';
+    customerId: string;
+    customerName: string;
+    currentBalance: number;
+  } | null>(null);
+  const [entryAmount, setEntryAmount] = useState('');
+  const [entryPaymentMode, setEntryPaymentMode] = useState<'cash' | 'upi' | 'card'>('cash');
+  const [entryNote, setEntryNote] = useState('');
+  const [overrideLimit, setOverrideLimit] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [limitEdit, setLimitEdit] = useState('');
+
+  const fetchKhata = useCallback(async () => {
+    const [sumRes, accRes] = await Promise.all([
+      api.get<KhataSummary>('/khata/summary'),
+      api.get<{ accounts: KhataAccountRow[] }>('/khata/accounts', {
+        params: { q: search || undefined, all: showAllCustomers ? '1' : undefined },
+      }),
+    ]);
+    return { sum: sumRes.data, accounts: accRes.data.accounts || [] };
+  }, [search, showAllCustomers]);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchKhata();
+      setSummary(data.sum);
+      setAccounts(data.accounts);
+    } catch {
+      toast.error('Failed to load Khata ledger');
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchKhata]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchKhata()
+      .then((data) => {
+        if (cancelled) return;
+        setSummary(data.sum);
+        setAccounts(data.accounts);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error('Failed to load Khata ledger');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchKhata]);
+
+  const openDetail = async (customerId: string) => {
+    setSelectedCustomerId(customerId);
+    setDetailLoading(true);
+    try {
+      const res = await api.get(`/khata/accounts/${encodeURIComponent(customerId)}`);
+      setDetailData(res.data);
+      setLimitEdit(String(res.data.account?.credit_limit ?? 0));
+    } catch {
+      toast.error('Failed to load customer statement');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleSaveEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!entryModal) return;
+    const amt = Number(entryAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error('Enter a valid amount greater than 0');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (entryModal.mode === 'jama') {
+        await api.post('/khata/jama', {
+          customer_id: entryModal.customerId,
+          amount: amt,
+          payment_mode: entryPaymentMode,
+          note: entryNote.trim() || undefined,
+        });
+        toast.success(`Collected ${fmtMoney(amt)} from ${entryModal.customerName}`);
+      } else {
+        await api.post('/khata/udhaar', {
+          customer_id: entryModal.customerId,
+          amount: amt,
+          note: entryNote.trim() || undefined,
+          override_limit: overrideLimit,
+        });
+        toast.success(`Added ${fmtMoney(amt)} Udhaar for ${entryModal.customerName}`);
+      }
+      setEntryModal(null);
+      setEntryAmount('');
+      setEntryNote('');
+      setOverrideLimit(false);
+      await loadData();
+      if (selectedCustomerId === entryModal.customerId) {
+        await openDetail(entryModal.customerId);
+      }
+    } catch (err: unknown) {
+      toast.error(getErrMsg(err, 'Could not save entry'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdateAccountSettings = async (
+    customerId: string,
+    payload: { credit_limit?: number; is_blocked?: boolean },
+  ) => {
+    try {
+      await api.patch(`/khata/accounts/${encodeURIComponent(customerId)}`, payload);
+      toast.success('Khata settings updated');
+      await loadData();
+      if (selectedCustomerId === customerId) {
+        await openDetail(customerId);
+      }
+    } catch (err: unknown) {
+      toast.error(getErrMsg(err, 'Update failed'));
+    }
+  };
+
+  const sendWhatsAppReminder = (
+    name: string,
+    phone: string | null,
+    balance: number,
+    upiVpa?: string,
+    businessName?: string,
+  ) => {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length < 10) {
+      toast.error('Customer phone number missing');
+      return;
+    }
+    const target = digits.length === 10 ? `91${digits}` : digits;
+    const store = businessName || 'FoodNex';
+    const upiLine = upiVpa ? `\nUPI ID: ${upiVpa}` : '';
+    const msg = `Namaste ${name} ji,\n\nAapka ${store} par pending Hisaab/Khata balance *${fmtMoney(balance)}* hai.${upiLine}\n\nKripya jaldi payment settle kar dein. Dhanyavaad!`;
+    window.open(`https://wa.me/${target}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  };
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
+            <BookOpenCheck className="size-6 text-emerald-600" />
+            Hisaab / Khata (Customer Credit Ledger)
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Track &ldquo;Pay Later / Baad Mein Denge&rdquo; balances synced from POS &amp; Delivery Riders.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAllCustomers((v) => !v)}
+            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+              showAllCustomers
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-card hover:bg-muted border-border'
+            }`}
+          >
+            {showAllCustomers ? 'Showing All Customers' : '+ Add / View All Customers'}
+          </button>
+          <button
+            type="button"
+            onClick={loadData}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold hover:bg-muted flex items-center gap-1.5"
+          >
+            <RefreshCw className="size-3.5" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-medium text-muted-foreground">Total Pending Udhaar</div>
+          <div className="text-2xl font-bold text-red-600 mt-1">
+            {fmtMoney(summary?.total_receivable || 0)}
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            {summary?.pending_accounts || 0} customers with balance
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-medium text-muted-foreground">Collected Today (Jama)</div>
+          <div className="text-2xl font-bold text-emerald-600 mt-1">
+            {fmtMoney(summary?.collected_today || 0)}
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            New Udhaar today: {fmtMoney(summary?.udhaar_today || 0)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-medium text-muted-foreground">Lifetime Udhaar Given</div>
+          <div className="text-2xl font-bold mt-1">{fmtMoney(summary?.total_udhaar || 0)}</div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            Total Paid: {fmtMoney(summary?.total_paid || 0)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-medium text-muted-foreground">Over Credit Limit</div>
+          <div className="text-2xl font-bold text-amber-600 mt-1">
+            {summary?.over_limit_accounts || 0}
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            Accounts needing follow-up
+          </div>
+        </div>
+      </div>
+
+      {/* Search */}
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search customer name or phone..."
+            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      {/* Ledger Table */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground border-b border-border">
+              <tr>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Credit Limit</th>
+                <th className="px-4 py-3">Total Udhaar</th>
+                <th className="px-4 py-3">Total Paid</th>
+                <th className="px-4 py-3">Pending Balance</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                    Loading Khata accounts...
+                  </td>
+                </tr>
+              ) : accounts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                    No Khata accounts yet. Click <strong>+ Add / View All Customers</strong> above to open a customer&apos;s Khata.
+                  </td>
+                </tr>
+              ) : (
+                accounts.map((acc) => {
+                  const overLimit = acc.credit_limit > 0 && acc.current_balance > acc.credit_limit;
+                  return (
+                    <tr key={acc.customer_id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold flex items-center gap-2">
+                          {acc.name}
+                          {acc.is_blocked ? (
+                            <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-bold">
+                              Blocked
+                            </span>
+                          ) : overLimit ? (
+                            <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+                              Over Limit
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-xs text-muted-foreground">{acc.phone || 'No phone'}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {acc.credit_limit > 0 ? fmtMoney(acc.credit_limit) : 'No Limit'}
+                      </td>
+                      <td className="px-4 py-3">{fmtMoney(acc.total_udhaar)}</td>
+                      <td className="px-4 py-3 text-emerald-600">{fmtMoney(acc.total_paid)}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-bold ${
+                            acc.current_balance > 0 ? 'text-red-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {fmtMoney(acc.current_balance)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEntryModal({
+                                mode: 'jama',
+                                customerId: acc.customer_id,
+                                customerName: acc.name,
+                                currentBalance: acc.current_balance,
+                              })
+                            }
+                            className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            + Jama
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEntryModal({
+                                mode: 'udhaar',
+                                customerId: acc.customer_id,
+                                customerName: acc.name,
+                                currentBalance: acc.current_balance,
+                              })
+                            }
+                            className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold hover:bg-muted"
+                          >
+                            + Udhaar
+                          </button>
+                          {acc.current_balance > 0 && acc.phone && (
+                            <button
+                              type="button"
+                              title="Send WhatsApp Reminder"
+                              onClick={() =>
+                                sendWhatsAppReminder(acc.name, acc.phone, acc.current_balance)
+                              }
+                              className="rounded-md border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100"
+                            >
+                              <MessageCircle className="size-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openDetail(acc.customer_id)}
+                            className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                          >
+                            Ledger
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Jama / Udhaar Entry Modal */}
+      {entryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleSaveEntry}
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold">
+                {entryModal.mode === 'jama'
+                  ? `Collect Payment (Jama) — ${entryModal.customerName}`
+                  : `Add Credit (Udhaar) — ${entryModal.customerName}`}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Current Pending Balance: <strong>{fmtMoney(entryModal.currentBalance)}</strong>
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Amount (₹)</label>
+              <div className="relative">
+                <IndianRupee className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  required
+                  value={entryAmount}
+                  onChange={(e) => setEntryAmount(e.target.value)}
+                  placeholder="Enter amount"
+                  className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm"
+                />
+              </div>
+              {entryModal.mode === 'jama' && entryModal.currentBalance > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEntryAmount(String(entryModal.currentBalance))}
+                  className="text-[11px] font-semibold text-emerald-600 hover:underline"
+                >
+                  Fill full pending ({fmtMoney(entryModal.currentBalance)})
+                </button>
+              )}
+            </div>
+
+            {entryModal.mode === 'jama' && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold">Payment Mode</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['cash', 'upi', 'card'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setEntryPaymentMode(m)}
+                      className={`rounded-lg border py-1.5 text-xs font-semibold uppercase ${
+                        entryPaymentMode === m
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'border-border hover:bg-muted'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Note (Optional)</label>
+              <input
+                type="text"
+                value={entryNote}
+                onChange={(e) => setEntryNote(e.target.value)}
+                placeholder="e.g., Paid via GPay / Afternoon chai bill"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            {entryModal.mode === 'udhaar' && isManagerOrOwner && (
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={overrideLimit}
+                  onChange={(e) => setOverrideLimit(e.target.checked)}
+                />
+                Override Credit Limit (Manager/Owner)
+              </label>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEntryModal(null)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {submitting ? 'Saving...' : 'Save Entry'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Customer Statement Modal */}
+      {selectedCustomerId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-border flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-bold">
+                  {detailData?.customer?.name || 'Customer Statement'}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {detailData?.customer?.phone || 'No phone'} • Balance:{' '}
+                  <strong className="text-red-600">
+                    {fmtMoney(detailData?.account?.current_balance || 0)}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {detailData?.customer?.phone && (detailData?.account?.current_balance || 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sendWhatsAppReminder(
+                        detailData.customer.name,
+                        detailData.customer.phone,
+                        detailData.account.current_balance,
+                        detailData.store_upi?.upi_vpa,
+                        detailData.store_upi?.business_name,
+                      )
+                    }
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="size-3.5" />
+                    WhatsApp Reminder
+                  </button>
+                )}
+                <a
+                  href={`/api/khata/accounts/${encodeURIComponent(selectedCustomerId)}/export`}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted flex items-center gap-1.5"
+                >
+                  <Download className="size-3.5" />
+                  Export CSV
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomerId(null)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {isManagerOrOwner && detailData && (
+              <div className="px-5 py-3 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold">Credit Limit (₹):</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={limitEdit}
+                    onChange={(e) => setLimitEdit(e.target.value)}
+                    className="w-28 rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateAccountSettings(selectedCustomerId, {
+                        credit_limit: Number(limitEdit) || 0,
+                      })
+                    }
+                    className="rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground"
+                  >
+                    Save Limit
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateAccountSettings(selectedCustomerId, {
+                      is_blocked: !detailData.account.is_blocked,
+                    })
+                  }
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold flex items-center gap-1 ${
+                    detailData.account.is_blocked
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-red-100 text-red-700'
+                  }`}
+                >
+                  {detailData.account.is_blocked ? (
+                    <>
+                      <CheckCircle2 className="size-3.5" /> Unblock Khata
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="size-3.5" /> Block Credit
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-2">
+              {detailLoading ? (
+                <div className="text-center text-sm text-muted-foreground py-8">Loading...</div>
+              ) : !detailData?.transactions?.length ? (
+                <div className="text-center text-sm text-muted-foreground py-8">
+                  No transactions recorded yet.
+                </div>
+              ) : (
+                detailData.transactions.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5 text-sm"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`rounded-full p-1.5 ${
+                          tx.type === 'jama'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {tx.type === 'jama' ? (
+                          <ArrowDownLeft className="size-4" />
+                        ) : (
+                          <ArrowUpRight className="size-4" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="font-semibold capitalize">
+                          {tx.type === 'jama' ? 'Payment Received (Jama)' : 'Credit (Udhaar)'}
+                          <span className="ml-2 text-[11px] font-normal text-muted-foreground uppercase">
+                            {tx.payment_mode || ''} • {tx.source}
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {new Date(tx.created_at).toLocaleString()}
+                          {tx.note ? ` • ${tx.note}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`font-bold ${
+                        tx.type === 'jama' ? 'text-emerald-600' : 'text-red-600'
+                      }`}
+                    >
+                      {tx.type === 'jama' ? '-' : '+'}
+                      {fmtMoney(tx.amount)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

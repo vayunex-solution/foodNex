@@ -697,6 +697,13 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
         .then((mod) => mod.syncQrCloudOnce())
         .catch(() => {});
     }
+    if (result.reconciledEvent && (status === 'preparing' || status === 'ready')) {
+      void import('../routes/delivery')
+        .then((mod) =>
+          mod.maybeBroadcastDeliveryOrder(String(result.reconciledEvent!.orderId), String(status)),
+        )
+        .catch(() => {});
+    }
 
     client.ws.send(
       JSON.stringify({
