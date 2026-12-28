@@ -400,7 +400,7 @@ app.post('/api/rider/orders/:orderId/accept', requireRiderAuth, (req, res) => {
     return res.status(403).json({ error: 'Complete KYC approval before accepting orders' });
   }
   const state = req.storeState;
-  const order = (state.orders || []).find((o) => o.id === req.params.orderId);
+  const order = (state.orders || []).find((o) => String(o.id) === String(req.params.orderId));
   if (!order) return res.status(404).json({ error: 'Order not found' });
 
   if (order.delivery_rider_id && order.delivery_rider_id !== rider.id) {
@@ -427,7 +427,7 @@ app.post('/api/rider/orders/:orderId/status', requireRiderAuth, (req, res) => {
   }
   const state = req.storeState;
   const order = (state.orders || []).find(
-    (o) => o.id === req.params.orderId && o.delivery_rider_id === req.riderRecord.id,
+    (o) => String(o.id) === String(req.params.orderId) && String(o.delivery_rider_id) === String(req.riderRecord.id),
   );
   if (!order) return res.status(404).json({ error: 'Assigned order not found' });
 
@@ -446,7 +446,7 @@ app.post('/api/rider/orders/:orderId/status', requireRiderAuth, (req, res) => {
 app.get('/api/rider/orders/:orderId/upi-qr', requireRiderAuth, async (req, res) => {
   const state = req.storeState;
   const order = (state.orders || []).find(
-    (o) => o.id === req.params.orderId && o.delivery_rider_id === req.riderRecord.id,
+    (o) => String(o.id) === String(req.params.orderId) && String(o.delivery_rider_id) === String(req.riderRecord.id),
   );
   if (!order) return res.status(404).json({ error: 'Order not found' });
   if (!state.upi_vpa) return res.status(400).json({ error: 'Store UPI ID is not configured' });
@@ -461,7 +461,7 @@ app.get('/api/rider/orders/:orderId/upi-qr', requireRiderAuth, async (req, res) 
 app.post('/api/rider/orders/:orderId/complete', requireRiderAuth, (req, res) => {
   const state = req.storeState;
   const order = (state.orders || []).find(
-    (o) => o.id === req.params.orderId && o.delivery_rider_id === req.riderRecord.id,
+    (o) => String(o.id) === String(req.params.orderId) && String(o.delivery_rider_id) === String(req.riderRecord.id),
   );
   if (!order) return res.status(404).json({ error: 'Assigned order not found' });
 
