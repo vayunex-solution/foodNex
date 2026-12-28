@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import {
-  Check,
   ChefHat,
   Coffee,
   Database,
@@ -23,6 +22,7 @@ import {
   RoomQrTentVisual,
 } from '@/components/InteractiveShowcase';
 import { BookDemoButton, DemoBookingModal } from '@/components/DemoBookingModal';
+import { PricingSection } from '@/components/PricingSection';
 
 const FAQS = [
   {
@@ -320,159 +320,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 6. TRANSPARENT LICENSING / PLANS & FEATURE MATRIX */}
-        <section id="plans" className="py-16 lg:py-24 bg-slate-50 border-b border-slate-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mx-auto text-center mb-12 flex flex-col gap-3">
-              <h2 className="text-3xl lg:text-[44px] lg:leading-[52px] font-extrabold text-[#111D4A]">
-                Transparent SaaS Plans &amp; Matrix
-              </h2>
-              <p className="text-lg text-slate-600">
-                Start with a full-featured 7-Day Free Trial after setup, then choose the plan that
-                fits your cafe, restaurant, or hotel.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
-              <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <h3 className="text-xl font-bold text-[#111D4A]">7-Day Free Trial</h3>
-                    <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
-                      ₹0 <span className="text-sm font-normal text-slate-600">/ 7 days</span>
-                    </p>
-                  </div>
-                  <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Modules Unlocked
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Auto-starts after Setup
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 POS Terminal
-                    </li>
-                  </ul>
-                </div>
-                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-center text-sm font-semibold transition-colors cursor-pointer">
-                  Start 7-Day Plan Trial
-                </BookDemoButton>
-              </article>
-
-              <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <h3 className="text-xl font-bold text-[#111D4A]">Starter POS</h3>
-                    <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
-                      ₹4,999 <span className="text-sm font-normal text-slate-600">/ year</span>
-                    </p>
-                  </div>
-                  <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Bina Internet Billing, GST &amp; KOT
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> KDS + Inventory + 1-Click Menu Setup
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
-                    </li>
-                  </ul>
-                </div>
-                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-sm font-semibold transition-colors cursor-pointer">
-                  Choose Starter
-                </BookDemoButton>
-              </article>
-
-              <article className="h-full bg-[#111D4A] text-white border border-[#23326B] rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-xl">
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-xl font-bold text-white">Pro + QR + WA</h3>
-                    <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#2563EB] text-white shrink-0">
-                      Popular
-                    </span>
-                  </div>
-                  <p className="text-3xl font-extrabold text-white">
-                    ₹8,999 <span className="text-sm font-normal text-blue-200">/ year</span>
-                  </p>
-                  <ul className="flex flex-col gap-2 pt-3 border-t border-[#23326B] text-sm text-white">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Mobile QR Ordering (No Login Needed)
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> Direct WhatsApp Bills &amp; Day-End Z-Report
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-blue-200 shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
-                    </li>
-                  </ul>
-                </div>
-                <BookDemoButton className="w-full py-3 px-4 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors cursor-pointer">
-                  Book Live Setup
-                </BookDemoButton>
-              </article>
-
-              <article className="h-full bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6">
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <h3 className="text-xl font-bold text-[#111D4A]">Enterprise Hotel</h3>
-                    <p className="text-3xl font-extrabold text-[#111D4A] mt-2">
-                      ₹14,999 <span className="text-sm font-normal text-slate-600">/ year</span>
-                    </p>
-                  </div>
-                  <ul className="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm text-[#111D4A]">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> Hotel Room QR + Auto Markup
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> All Pro + Theft Audit &amp; Auto Cloud Backup
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-4 w-4 text-[#2563EB] shrink-0" /> 1 Billing PC (+₹2,499/yr Extra PC)
-                    </li>
-                  </ul>
-                </div>
-                <BookDemoButton className="w-full py-2.5 px-4 rounded-[10px] border border-[#2563EB] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-sm font-semibold transition-colors cursor-pointer">
-                  Request Enterprise
-                </BookDemoButton>
-              </article>
-            </div>
-
-            <div className="mt-10 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-100/80 text-xs font-bold uppercase text-[#111D4A]">
-                  <tr>
-                    <th className="px-5 py-3.5">Module / Feature</th>
-                    <th className="px-4 py-3.5 text-center">7-Day Trial</th>
-                    <th className="px-4 py-3.5 text-center">Starter (₹4,999/yr)</th>
-                    <th className="px-4 py-3.5 text-center">Pro (₹8,999/yr)</th>
-                    <th className="px-4 py-3.5 text-center">Enterprise (₹14,999/yr)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-slate-700">
-                  {[
-                    ['Bina Internet Billing, GST & Thermal KOT', 'Plan-Matched', '✓', '✓', '✓'],
-                    ['Instant Kitchen Alert (KDS) & Voice Callout', 'Plan-Matched', '✓', '✓', '✓'],
-                    ['Inventory, CA Excel Report & 1-Click Menu Setup', 'Plan-Matched', '✓', '✓', '✓'],
-                    ['Mobile QR Ordering (Name + Phone, No Login)', 'If Pro/Ent', '—', '✓', '✓'],
-                    ['Direct WhatsApp Bills & Day-End Owner Summary', 'If Pro/Ent', '—', '✓', '✓'],
-                    ['Auto Cloud Backup (2x Daily + Shift Close)', 'If Pro/Ent', '✓', '✓', '✓'],
-                    ['Hotel Rooms QR & Category Markup (+₹)', 'If Enterprise', '—', '—', '✓'],
-                    ['Base Terminals (Extra PC Add-on: ₹2,499/yr)', '1 PC', '1 PC', '1 PC', '1 PC'],
-                  ].map(([feat, t, s, p, e]) => (
-                    <tr key={feat} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3 font-medium text-[#111D4A]">{feat}</td>
-                      <td className="px-4 py-3 text-center font-semibold text-[#2563EB]">{t}</td>
-                      <td className="px-4 py-3 text-center">{s}</td>
-                      <td className="px-4 py-3 text-center font-semibold text-[#15803D]">{p}</td>
-                      <td className="px-4 py-3 text-center font-semibold text-[#111D4A]">{e}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
+        <PricingSection />
 
         {/* 7. FAQ ACCORDION + BOTTOM CONVERSION BANNER */}
         <section id="faq" className="py-16 lg:py-24 bg-white">
