@@ -286,18 +286,22 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       upi_payee_name: snapshot.store?.upi_payee_name || null,
       google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
       require_table_pin:
-        table.location_type === 'room'
-          ? Boolean(snapshot.store?.require_room_pin)
-          : table.location_type === 'office'
-            ? Boolean(snapshot.store?.require_office_pin)
-            : Boolean(snapshot.store?.require_table_pin),
+        table.location_type === 'delivery'
+          ? false
+          : table.location_type === 'room'
+            ? Boolean(snapshot.store?.require_room_pin)
+            : table.location_type === 'office'
+              ? Boolean(snapshot.store?.require_office_pin)
+              : Boolean(snapshot.store?.require_table_pin),
       device_blocked: isDeviceBlocked,
     },
     table: {
       id: table.id,
       number: table.number,
       location_type:
-        table.location_type === 'room' || table.location_type === 'office'
+        table.location_type === 'room' ||
+        table.location_type === 'office' ||
+        table.location_type === 'delivery'
           ? table.location_type
           : 'table',
       capacity: table.capacity || 4,
