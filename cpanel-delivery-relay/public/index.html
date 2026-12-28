@@ -116,14 +116,17 @@
       </div>
     </div>
 
-    <!-- Tab: Cash -->
+    <!-- Tab: Cash & History -->
     <div id="tabCash" class="hidden">
       <div class="card" style="background:#111D4A;color:#fff;">
         <div class="muted" style="color:#93c5fd;">Unsettled COD Cash-in-Hand</div>
         <div id="codTotal" style="font-size:32px;font-weight:800;margin:6px 0;">₹0</div>
         <div class="muted" style="color:#cbd5e1;">Deposit this cash at the counter at shift end.</div>
       </div>
+      <h3 style="margin:12px 0 8px;font-size:13px;color:#475569;text-transform:uppercase;">Completed Deliveries</h3>
       <div id="completedList"></div>
+      <h3 style="margin:16px 0 8px;font-size:13px;color:#475569;text-transform:uppercase;">Activity &amp; Settlement Logs</h3>
+      <div id="riderLogsList"></div>
     </div>
   </div>
 
@@ -335,12 +338,28 @@ function renderDashboard(data) {
     `).join('');
 
   const done = (data.my_orders || []).filter((o) => o.delivery_status === 'delivered');
-  document.getElementById('completedList').innerHTML = done.map((o) => `
-    <div class="card row" style="justify-content:space-between;">
-      <div><strong>#${o.order_number}</strong><div class="muted">${o.customer_name || ''}</div></div>
-      <div style="text-align:right;"><strong>₹${Number(o.total).toFixed(0)}</strong><div class="muted" style="text-transform:uppercase;">${o.delivery_payment_mode || 'cash'}</div></div>
-    </div>
-  `).join('');
+  document.getElementById('completedList').innerHTML = !done.length
+    ? '<div class="card muted">No completed deliveries yet.</div>'
+    : done.map((o) => `
+      <div class="card row" style="justify-content:space-between;">
+        <div><strong>#${o.order_number}</strong><div class="muted">${o.customer_name || ''}</div></div>
+        <div style="text-align:right;"><strong>₹${Number(o.total).toFixed(0)}</strong><div class="muted" style="text-transform:uppercase;">${o.delivery_payment_mode || 'cash'}</div></div>
+      </div>
+    `).join('');
+
+  const logs = data.my_logs || [];
+  document.getElementById('riderLogsList').innerHTML = !logs.length
+    ? '<div class="card muted">No activity logs yet.</div>'
+    : logs.map((l) => `
+      <div class="card" style="padding:12px 14px;">
+        <div class="row" style="justify-content:space-between;">
+          <strong style="text-transform:uppercase;font-size:12px;color:#1e3a8a;">${String(l.event_type || '').replace(/_/g, ' ')} ${l.order_number ? '• #' + l.order_number : ''}</strong>
+          ${l.amount != null ? `<strong>₹${Number(l.amount).toFixed(0)}</strong>` : ''}
+        </div>
+        <div class="muted" style="margin-top:4px;">${l.note || ''} ${l.payment_mode ? '(' + String(l.payment_mode).toUpperCase() + ')' : ''}</div>
+        <div class="muted" style="font-size:11px;margin-top:2px;">${new Date(l.created_at).toLocaleString()}</div>
+      </div>
+    `).join('');
 }
 
 async function toggleDuty() {

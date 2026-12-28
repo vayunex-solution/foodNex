@@ -17,6 +17,7 @@ import {
   Copy,
   UserCheck,
   Ban,
+  History,
 } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -69,6 +70,20 @@ interface RiderDocumentRow {
   created_at: string;
 }
 
+interface RiderLogRow {
+  id: string;
+  rider_id: string;
+  rider_name: string | null;
+  rider_phone: string | null;
+  order_id: string | null;
+  order_number: string | null;
+  event_type: string;
+  amount: number | null;
+  payment_mode: string | null;
+  note: string | null;
+  created_at: string;
+}
+
 function fmtMoney(n: number): string {
   return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -79,9 +94,11 @@ function getErrMsg(err: unknown, fallback: string): string {
 }
 
 export default function DeliveryPage() {
-  const [tab, setTab] = useState<'dispatch' | 'riders' | 'cod' | 'settings'>('dispatch');
+  const [tab, setTab] = useState<'dispatch' | 'riders' | 'cod' | 'history' | 'settings'>('dispatch');
   const [riders, setRiders] = useState<RiderRow[]>([]);
   const [orders, setOrders] = useState<DeliveryOrderRow[]>([]);
+  const [logs, setLogs] = useState<RiderLogRow[]>([]);
+  const [logRiderFilter, setLogRiderFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
@@ -109,12 +126,13 @@ export default function DeliveryPage() {
 
   const fetchOverview = useCallback(async () => {
     const [ovRes, setRes] = await Promise.all([
-      api.get<{ riders: RiderRow[]; orders: DeliveryOrderRow[] }>('/delivery/overview'),
+      api.get<{ riders: RiderRow[]; orders: DeliveryOrderRow[]; logs?: RiderLogRow[] }>('/delivery/overview'),
       api.get('/delivery/settings'),
     ]);
     return {
       riders: ovRes.data.riders || [],
       orders: ovRes.data.orders || [],
+      logs: ovRes.data.logs || [],
       settings: setRes.data,
     };
   }, []);
@@ -125,6 +143,7 @@ export default function DeliveryPage() {
       const data = await fetchOverview();
       setRiders(data.riders);
       setOrders(data.orders);
+      setLogs(data.logs);
       if (data.settings) setSettings(data.settings);
     } catch {
       toast.error('Failed to load delivery dashboard');
@@ -140,6 +159,7 @@ export default function DeliveryPage() {
         if (cancelled) return;
         setRiders(data.riders);
         setOrders(data.orders);
+        setLogs(data.logs);
         if (data.settings) setSettings(data.settings);
       })
       .catch(() => {
@@ -154,6 +174,7 @@ export default function DeliveryPage() {
           if (cancelled) return;
           setRiders(data.riders);
           setOrders(data.orders);
+          setLogs(data.logs);
         })
         .catch(() => {});
     }, 8000);
@@ -337,6 +358,7 @@ export default function DeliveryPage() {
             ['dispatch', 'Live Dispatch Board', Radio],
             ['riders', 'Riders & KYC Vault', ShieldCheck],
             ['cod', 'COD Cash Settlement', IndianRupee],
+            ['history', 'History & Logs', History],
             ['settings', 'Portal & Rules', Settings],
           ] as const
         ).map(([key, label, Icon]) => (
@@ -614,7 +636,74 @@ export default function DeliveryPage() {
         </div>
       )}
 
-      {/* Tab 4: Settings */}
+      {/* Tab 4: Rider History & Logs */}
+      {tab === 'history' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold">Permanent Rider Activity &amp; Delivery History</h3>
+            <select
+              value={logRiderFilter}
+              onChange={(e) => setLogRiderFilter(e.target.value)}
+              className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All Riders</option>
+              {riders.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} ({r.phone})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="rounded-xl border border-border bg-card overflow-hidden">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-muted/50 text-xs uppercase text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="px-4 py-3">Time</th>
+                  <th className="px-4 py-3">Rider</th>
+                  <th className="px-4 py-3">Event</th>
+                  <th className="px-4 py-3">Order / Amount</th>
+                  <th className="px-4 py-3">Description / Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {logs
+                  .filter((l) => logRiderFilter === 'all' || l.rider_id === logRiderFilter)
+                  .map((l) => (
+                    <tr key={l.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                        {new Date(l.created_at).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold">{l.rider_name || 'Rider'}</div>
+                        <div className="text-[11px] text-muted-foreground">{l.rider_phone || ''}</div>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase">
+                          {l.event_type.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-xs">
+                        {l.order_number ? <span className="font-bold">#{l.order_number} </span> : ''}
+                        {l.amount != null ? <span className="font-bold text-emerald-600">{fmtMoney(l.amount)}</span> : '—'}
+                        {l.payment_mode ? <span className="ml-1 uppercase text-muted-foreground">({l.payment_mode})</span> : ''}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground">{l.note || '—'}</td>
+                    </tr>
+                  ))}
+                {logs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                      No rider activity logs recorded yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 5: Settings */}
       {tab === 'settings' && (
         <form onSubmit={handleSaveSettings} className="max-w-2xl rounded-xl border border-border bg-card p-6 space-y-4">
           <div>

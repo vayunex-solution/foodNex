@@ -81,6 +81,7 @@ function readState(storeId) {
     orders: [],
     rider_events: [],
     kyc_uploads: [],
+    rider_logs: [],
     updated_at: new Date().toISOString(),
   };
 }
@@ -194,6 +195,7 @@ app.post('/api/relay/sync', (req, res) => {
 
   if (Array.isArray(body.riders)) state.riders = body.riders;
   if (Array.isArray(body.orders)) state.orders = body.orders;
+  if (Array.isArray(body.rider_logs)) state.rider_logs = body.rider_logs;
   state.rider_events = [];
   state.kyc_uploads = [];
   writeState(storeId, state);
@@ -325,6 +327,8 @@ app.get('/api/rider/dashboard', requireRiderAuth, (req, res) => {
     .filter((o) => o.delivery_status === 'delivered' && o.delivery_payment_mode === 'cash')
     .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
+  const myLogs = (state.rider_logs || []).filter((l) => String(l.rider_id) === String(rider.id));
+
   res.json({
     store_name: state.store_name,
     allow_rider_khata: Boolean(state.allow_rider_khata),
@@ -340,6 +344,7 @@ app.get('/api/rider/dashboard', requireRiderAuth, (req, res) => {
     },
     broadcasting,
     my_orders: myOrders,
+    my_logs: myLogs,
     cod_cash_today: Math.round(codCashInHand * 100) / 100,
   });
 });
@@ -415,6 +420,17 @@ app.post('/api/rider/orders/:orderId/accept', requireRiderAuth, (req, res) => {
     order_id: order.id,
     rider_id: rider.id,
   });
+  if (!Array.isArray(state.rider_logs)) state.rider_logs = [];
+  state.rider_logs.unshift({
+    id: 'loc_' + Date.now(),
+    rider_id: rider.id,
+    order_id: String(order.id),
+    order_number: order.order_number,
+    event_type: 'accepted',
+    amount: order.total,
+    note: 'Order accepted by rider',
+    created_at: new Date().toISOString(),
+  });
   writeState(req.riderAuth.store_id, state);
   broadcastSse(req.riderAuth.store_id, 'order_claimed', { order_id: order.id, rider_id: rider.id });
   res.json({ ok: true, order });
@@ -484,6 +500,18 @@ app.post('/api/rider/orders/:orderId/complete', requireRiderAuth, (req, res) => 
     payment_mode: mode,
     otp: String(otp || ''),
     note: note ? String(note).slice(0, 200) : undefined,
+  });
+  if (!Array.isArray(state.rider_logs)) state.rider_logs = [];
+  state.rider_logs.unshift({
+    id: 'loc_' + Date.now(),
+    rider_id: req.riderRecord.id,
+    order_id: String(order.id),
+    order_number: order.order_number,
+    event_type: 'delivered',
+    amount: order.total,
+    payment_mode: mode,
+    note: note ? String(note).slice(0, 200) : `Delivered (${mode.toUpperCase()})`,
+    created_at: new Date().toISOString(),
   });
   writeState(req.riderAuth.store_id, state);
   res.json({ ok: true, payment_mode: mode });

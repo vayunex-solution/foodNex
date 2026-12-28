@@ -10785,6 +10785,21 @@ function ensureDeliveryAndKhataSchema(targetDb: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_khata_tx_customer
       ON khata_transactions(customer_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS rider_activity_logs (
+      id TEXT PRIMARY KEY,
+      rider_id TEXT NOT NULL REFERENCES riders(id),
+      order_id TEXT,
+      order_number TEXT,
+      event_type TEXT NOT NULL,
+      amount REAL,
+      payment_mode TEXT,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_rider_logs_rider
+      ON rider_activity_logs(rider_id, created_at DESC);
   `);
 
   const orderCols = getColumns(targetDb, 'orders');

@@ -62,6 +62,39 @@ function generateDeliveryOtp(): string {
   return String(randomInt(1000, 10000));
 }
 
+export function logRiderActivity(
+  db: ReturnType<typeof getDatabase>,
+  input: {
+    riderId: string;
+    orderId?: string | number | null;
+    orderNumber?: string | null;
+    eventType: string;
+    amount?: number | null;
+    paymentMode?: string | null;
+    note?: string | null;
+  },
+): void {
+  try {
+    db.prepare(
+      `INSERT INTO rider_activity_logs (
+        id, rider_id, order_id, order_number, event_type, amount, payment_mode, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      `rlog_${randomUUID().replace(/-/g, '').slice(0, 14)}`,
+      input.riderId,
+      input.orderId != null ? String(input.orderId) : null,
+      input.orderNumber ? String(input.orderNumber).slice(0, 40) : null,
+      String(input.eventType).slice(0, 40),
+      input.amount != null && Number.isFinite(Number(input.amount)) ? Number(input.amount) : null,
+      input.paymentMode ? String(input.paymentMode).slice(0, 24) : null,
+      input.note ? String(input.note).slice(0, 240) : null,
+      now(),
+    );
+  } catch {
+    // Logging must never block primary operation
+  }
+}
+
 /**
  * Triggered when KDS transitions a delivery order to 'preparing' or 'ready'.
  * Marks the order as 'broadcasting' if no rider has accepted it yet.
@@ -170,7 +203,15 @@ export function atomicAcceptDeliveryOrder(
       return { ok: false as const, status: 409, error: 'Already accepted by another rider' };
     }
 
-    const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+    const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as { order_number?: string; total?: number } | undefined;
+    logRiderActivity(db, {
+      riderId,
+      orderId,
+      orderNumber: updated?.order_number || null,
+      eventType: 'accepted',
+      amount: updated?.total ?? null,
+      note: 'Order accepted by rider',
+    });
     return { ok: true as const, order: updated };
   });
 
@@ -234,10 +275,19 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
            AND o.status NOT IN ('cancelled')
            AND (
              o.delivery_status IN ('broadcasting', 'assigned', 'picked_up', 'out_for_delivery')
-             OR (o.delivery_status = 'delivered' AND datetime(o.delivery_delivered_at) >= datetime('now', '-12 hours'))
+             OR (o.delivery_status = 'delivered' AND datetime(o.delivery_delivered_at) >= datetime('now', '-7 days'))
            )
          ORDER BY o.created_at DESC
-         LIMIT 100`,
+         LIMIT 150`,
+      )
+      .all();
+
+    const riderLogs = db
+      .prepare(
+        `SELECT id, rider_id, order_id, order_number, event_type, amount, payment_mode, note, created_at
+         FROM rider_activity_logs
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT 150`,
       )
       .all();
 
@@ -251,6 +301,7 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
       allow_rider_khata: getSettingValue('delivery_allow_rider_khata') !== 'false',
       riders,
       orders,
+      rider_logs: riderLogs,
     };
 
     const res = await fetch(`${portalUrl}/api/relay/sync`, {
@@ -327,6 +378,11 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
             now(),
             ev.rider_id,
           );
+          logRiderActivity(db, {
+            riderId: ev.rider_id,
+            eventType: ev.is_on_duty ? 'duty_on' : 'duty_off',
+            note: ev.is_on_duty ? 'Went On Duty' : 'Went Off Duty',
+          });
         } else if (ev.type === 'accept' && ev.order_id) {
           atomicAcceptDeliveryOrder(ev.order_id, ev.rider_id);
         } else if (ev.type === 'status' && ev.order_id && ev.status) {
@@ -339,19 +395,32 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
                    updated_at = ?
                WHERE id = ? AND delivery_rider_id = ?`,
             ).run(ts, ts, ev.order_id, ev.rider_id);
+            logRiderActivity(db, {
+              riderId: ev.rider_id,
+              orderId: ev.order_id,
+              eventType: 'picked_up',
+              note: 'Order picked up from kitchen',
+            });
           } else if (ev.status === 'out_for_delivery') {
             db.prepare(
               `UPDATE orders
                SET delivery_status = 'out_for_delivery', updated_at = ?
                WHERE id = ? AND delivery_rider_id = ?`,
             ).run(ts, ev.order_id, ev.rider_id);
+            logRiderActivity(db, {
+              riderId: ev.rider_id,
+              orderId: ev.order_id,
+              eventType: 'out_for_delivery',
+              note: 'Out for delivery',
+            });
           }
         } else if (ev.type === 'complete' && ev.order_id) {
           const ord = db
-            .prepare('SELECT id, customer_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?')
+            .prepare('SELECT id, order_number, customer_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?')
             .get(ev.order_id) as
             | {
                 id: string;
+                order_number: string;
                 customer_id: string | null;
                 total: number;
                 delivery_rider_id: string | null;
@@ -387,6 +456,15 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
                  updated_at = ?
              WHERE id = ? AND delivery_rider_id = ?`,
           ).run(mode, ts, ev.note || null, ts, ord.id, ev.rider_id);
+          logRiderActivity(db, {
+            riderId: ev.rider_id,
+            orderId: ord.id,
+            orderNumber: ord.order_number,
+            eventType: 'delivered',
+            amount: ord.total,
+            paymentMode: mode,
+            note: ev.note || `Delivered (${mode.toUpperCase()})`,
+          });
         }
       }
     }
@@ -494,7 +572,17 @@ router.get(
       )
       .all();
 
-    res.json({ riders, orders });
+    const logs = db
+      .prepare(
+        `SELECT l.*, r.name AS rider_name, r.phone AS rider_phone
+         FROM rider_activity_logs l
+         LEFT JOIN riders r ON r.id = l.rider_id
+         ORDER BY l.created_at DESC, l.rowid DESC
+         LIMIT 200`,
+      )
+      .all();
+
+    res.json({ riders, orders, logs });
   }),
 );
 
@@ -815,6 +903,14 @@ router.post(
          WHERE delivery_rider_id = ? AND delivery_status = 'delivered'
            AND delivery_payment_mode = 'cash' AND delivery_cod_settled = 0`,
       ).run(now(), riderId);
+
+      logRiderActivity(db, {
+        riderId,
+        eventType: 'cod_settled',
+        amount: totalAmount,
+        paymentMode: 'cash',
+        note: `Settled ${orderIds.length} COD order(s) at counter`,
+      });
     })();
 
     res.json({ ok: true, settlement_id: settlementId, settled_amount: totalAmount, orders_count: orderIds.length });
