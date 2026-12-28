@@ -626,7 +626,12 @@ export default function TablesPage() {
 
   const floorCounts = new Map<string, number>();
   let unassignedCount = 0;
+  let deliveryCount = 0;
   for (const table of tables) {
+    if ((table as Table & { location_type?: string }).location_type === 'delivery') {
+      deliveryCount += 1;
+      continue;
+    }
     const f = table.floor?.trim() || '';
     if (f) {
       floorCounts.set(f, (floorCounts.get(f) ?? 0) + 1);
@@ -638,7 +643,8 @@ export default function TablesPage() {
   const floorFilter =
     selectedFloor === 'all' ||
     namedFloors.includes(selectedFloor) ||
-    (selectedFloor === '__unassigned__' && unassignedCount > 0)
+    (selectedFloor === '__unassigned__' && unassignedCount > 0) ||
+    (selectedFloor === '__delivery__' && deliveryCount > 0)
       ? selectedFloor
       : 'all';
 
@@ -721,12 +727,13 @@ export default function TablesPage() {
     }
 
     try {
+      const isDeliveryLoc = form.location_type === 'delivery';
       const previousFloor = editingTable ? (editingTable.floor?.trim() ?? '') : '';
-      const floorChanged = Boolean(editingTable && resolvedFloor !== previousFloor);
+      const floorChanged = Boolean(editingTable && (isDeliveryLoc ? '' : resolvedFloor) !== previousFloor);
       const payload = {
         name,
         capacity,
-        floor: resolvedFloor || null,
+        floor: isDeliveryLoc ? null : resolvedFloor || null,
         section: form.section.trim() || null,
         location_type: form.location_type,
         ...(floorChanged ? { position_x: null, position_y: null } : {}),
@@ -866,9 +873,19 @@ export default function TablesPage() {
   const visibleTables =
     floorFilter === 'all'
       ? tables
-      : floorFilter === '__unassigned__'
-        ? tables.filter((table) => !table.floor?.trim())
-        : tables.filter((table) => table.floor?.trim() === floorFilter);
+      : floorFilter === '__delivery__'
+        ? tables.filter((table) => (table as Table & { location_type?: string }).location_type === 'delivery')
+        : floorFilter === '__unassigned__'
+          ? tables.filter(
+              (table) =>
+                (table as Table & { location_type?: string }).location_type !== 'delivery' &&
+                !table.floor?.trim(),
+            )
+          : tables.filter(
+              (table) =>
+                (table as Table & { location_type?: string }).location_type !== 'delivery' &&
+                table.floor?.trim() === floorFilter,
+            );
 
   const baseSelectableFloors = namedFloors.length === 0 ? ['Ground'] : namedFloors;
   const selectableFloors =
@@ -877,19 +894,38 @@ export default function TablesPage() {
       : baseSelectableFloors;
 
   const floorSections =
-    floorFilter === 'all' && (namedFloors.length > 0 || unassignedCount > 0)
+    floorFilter === 'all' && (namedFloors.length > 0 || unassignedCount > 0 || deliveryCount > 0)
       ? [
           ...namedFloors.map((floorName) => ({
             key: floorName,
             title: floorName,
-            items: visibleTables.filter((t) => (t.floor?.trim() || '') === floorName),
+            items: visibleTables.filter(
+              (t) =>
+                (t as Table & { location_type?: string }).location_type !== 'delivery' &&
+                (t.floor?.trim() || '') === floorName,
+            ),
           })),
           ...(unassignedCount > 0
             ? [
                 {
                   key: '__unassigned__',
                   title: tTables('floorplanUnassigned'),
-                  items: visibleTables.filter((t) => !t.floor?.trim()),
+                  items: visibleTables.filter(
+                    (t) =>
+                      (t as Table & { location_type?: string }).location_type !== 'delivery' &&
+                      !t.floor?.trim(),
+                  ),
+                },
+              ]
+            : []),
+          ...(deliveryCount > 0
+            ? [
+                {
+                  key: '__delivery__',
+                  title: '🛵 Delivery QR Zones',
+                  items: visibleTables.filter(
+                    (t) => (t as Table & { location_type?: string }).location_type === 'delivery',
+                  ),
                 },
               ]
             : []),
@@ -964,7 +1000,24 @@ export default function TablesPage() {
           )}
           {view === 'list' && (
             <>
-              {canManageTables && (
+              {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                 <Button
                   variant="outline"
                   onClick={async () => {
@@ -1080,7 +1133,24 @@ export default function TablesPage() {
                     ({count})
                   </span>
                 </button>
-                {canManageTables && (
+                {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                   <>
                     <button
                       type="button"
@@ -1150,6 +1220,23 @@ export default function TablesPage() {
               <span>{tTables('floorplanUnassigned')}</span>
               <span aria-hidden="true" className="text-xs opacity-80">
                 ({unassignedCount})
+              </span>
+            </button>
+          )}
+
+          {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
               </span>
             </button>
           )}
@@ -1225,9 +1312,11 @@ export default function TablesPage() {
                         <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2 min-w-0 flex-wrap">
                             <h3 className="font-bold text-foreground truncate">{table.name}</h3>
-                            <span className="text-xs text-muted-foreground whitespace-nowrap">
-                              · {tTables('capacitySeats', { count: table.capacity })}
-                            </span>
+                            {(table as Table & { location_type?: string }).location_type !== 'delivery' && (
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                · {tTables('capacitySeats', { count: table.capacity })}
+                              </span>
+                            )}
                             {locationBadge(table, hideFloorInBadge)}
                           </div>
                           <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -1240,7 +1329,24 @@ export default function TablesPage() {
                               />
                               {tTables(TABLE_STATUS_LABEL_KEYS[table.status])}
                             </span>
-                            {canManageTables && (
+                            {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
@@ -1252,7 +1358,9 @@ export default function TablesPage() {
                                     ? 'Edit room'
                                     : (table as Table & { location_type?: string }).location_type === 'office'
                                       ? 'Edit office'
-                                      : tTables('editTable')}
+                                      : (table as Table & { location_type?: string }).location_type === 'delivery'
+                                        ? 'Edit delivery QR'
+                                        : tTables('editTable')}
                                 </button>
                                 <button
                                   type="button"
@@ -1487,7 +1595,24 @@ export default function TablesPage() {
                                     >
                                       PIN: {currentPin}
                                     </button>
-                                    {canManageTables && (
+                                    {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                                       <>
                                         <button
                                           type="button"
@@ -2131,7 +2256,24 @@ export default function TablesPage() {
               <Button variant="outline" className="flex-1" onClick={printTableTent}>
                 <Printer size={14} className="me-1.5" /> Print Tent
               </Button>
-              {canManageTables && (
+              {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                 <Button
                   variant="destructive"
                   className="w-full"
@@ -2341,7 +2483,24 @@ export default function TablesPage() {
                   <option value="weekly">Every Week (Weekly)</option>
                   <option value="monthly">Every Month (Monthly)</option>
                 </select>
-                {canManageTables && (
+                {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                   <Button
                     type="button"
                     variant="outline"
@@ -2389,7 +2548,24 @@ export default function TablesPage() {
                             {dev.device_id.slice(0, 14)}…
                           </span>
                         </div>
-                        {canManageTables && (
+                        {deliveryCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('__delivery__')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                floorFilter === '__delivery__'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+              }`}
+            >
+              <span>🛵 Delivery QR</span>
+              <span aria-hidden="true" className="text-xs opacity-80">
+                ({deliveryCount})
+              </span>
+            </button>
+          )}
+
+          {canManageTables && (
                           <Button
                             type="button"
                             variant="outline"
