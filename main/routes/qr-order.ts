@@ -106,6 +106,9 @@ function isQrDeviceBlocked(deviceId: string): boolean {
 }
 
 function isQrPinRequiredForLocation(locationType?: string | null): boolean {
+  if (locationType === 'delivery') {
+    return getSettingValue('qr_delivery_pin_enabled') === 'true';
+  }
   if (locationType === 'room') {
     return getSettingValue('qr_room_pin_enabled') === 'true';
   }

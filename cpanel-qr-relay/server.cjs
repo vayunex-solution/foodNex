@@ -287,7 +287,7 @@ app.get('/api/public/qr-order/:token', async (req, res) => {
       google_client_id: snapshot.store?.google_client_id || process.env.GOOGLE_CLIENT_ID || null,
       require_table_pin:
         table.location_type === 'delivery'
-          ? false
+          ? Boolean(snapshot.store?.require_delivery_pin)
           : table.location_type === 'room'
             ? Boolean(snapshot.store?.require_room_pin)
             : table.location_type === 'office'

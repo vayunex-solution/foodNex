@@ -564,6 +564,7 @@ function buildCloudSnapshot(storeId: string) {
   const requireTablePin = getSettingValue('qr_table_pin_enabled') === 'true';
   const requireRoomPin = getSettingValue('qr_room_pin_enabled') === 'true';
   const requireOfficePin = getSettingValue('qr_office_pin_enabled') === 'true';
+  const requireDeliveryPin = getSettingValue('qr_delivery_pin_enabled') === 'true';
   const maxPendingPerDevice = Math.max(
     1,
     Number.parseInt(getSettingValue('qr_max_pending_per_device') || '3', 10) || 3,
@@ -579,6 +580,7 @@ function buildCloudSnapshot(storeId: string) {
       require_table_pin: requireTablePin,
       require_room_pin: requireRoomPin,
       require_office_pin: requireOfficePin,
+      require_delivery_pin: requireDeliveryPin,
       blocked_devices: blockedDeviceIds,
       max_pending_per_device: maxPendingPerDevice,
       upi_vpa: upi.vpa || '',

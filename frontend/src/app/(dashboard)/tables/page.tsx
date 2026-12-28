@@ -349,6 +349,7 @@ export default function TablesPage() {
   const [qrPinEnabled, setQrPinEnabled] = useState(false);
   const [qrRoomPinEnabled, setQrRoomPinEnabled] = useState(false);
   const [qrOfficePinEnabled, setQrOfficePinEnabled] = useState(false);
+  const [qrDeliveryPinEnabled, setQrDeliveryPinEnabled] = useState(false);
   const [qrPinRotation, setQrPinRotation] = useState<
     'manual' | 'per_order' | 'daily' | 'weekly' | 'monthly'
   >('manual');
@@ -545,6 +546,7 @@ export default function TablesPage() {
       setQrPinEnabled(s.qr_table_pin_enabled === 'true');
       setQrRoomPinEnabled(s.qr_room_pin_enabled === 'true');
       setQrOfficePinEnabled(s.qr_office_pin_enabled === 'true');
+      setQrDeliveryPinEnabled(s.qr_delivery_pin_enabled === 'true');
       const rot = s.qr_table_pin_rotation;
       setQrPinRotation(
         rot === 'per_order' || rot === 'daily' || rot === 'weekly' || rot === 'monthly'
@@ -1000,22 +1002,6 @@ export default function TablesPage() {
           )}
           {view === 'list' && (
             <>
-              {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                 <Button
@@ -1133,22 +1119,6 @@ export default function TablesPage() {
                     ({count})
                   </span>
                 </button>
-                {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                   <>
@@ -1329,22 +1299,6 @@ export default function TablesPage() {
                               />
                               {tTables(TABLE_STATUS_LABEL_KEYS[table.status])}
                             </span>
-                            {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                               <div className="flex items-center gap-2">
@@ -1595,22 +1549,6 @@ export default function TablesPage() {
                                     >
                                       PIN: {currentPin}
                                     </button>
-                                    {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                                       <>
@@ -2256,22 +2194,6 @@ export default function TablesPage() {
               <Button variant="outline" className="flex-1" onClick={printTableTent}>
                 <Printer size={14} className="me-1.5" /> Print Tent
               </Button>
-              {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                 <Button
@@ -2442,6 +2364,15 @@ export default function TablesPage() {
                       className="size-4 accent-primary cursor-pointer"
                     />
                   </label>
+                  <label className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs cursor-pointer">
+                    <span className="font-semibold">🛵 Delivery QRs</span>
+                    <input
+                      type="checkbox"
+                      checked={qrDeliveryPinEnabled}
+                      onChange={(e) => setQrDeliveryPinEnabled(e.target.checked)}
+                      className="size-4 accent-primary cursor-pointer"
+                    />
+                  </label>
                 </div>
               </div>
 
@@ -2483,22 +2414,6 @@ export default function TablesPage() {
                   <option value="weekly">Every Week (Weekly)</option>
                   <option value="monthly">Every Month (Monthly)</option>
                 </select>
-                {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                   <Button
@@ -2548,22 +2463,6 @@ export default function TablesPage() {
                             {dev.device_id.slice(0, 14)}…
                           </span>
                         </div>
-                        {deliveryCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedFloor('__delivery__')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                floorFilter === '__delivery__'
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
-              }`}
-            >
-              <span>🛵 Delivery QR</span>
-              <span aria-hidden="true" className="text-xs opacity-80">
-                ({deliveryCount})
-              </span>
-            </button>
-          )}
 
           {canManageTables && (
                           <Button
@@ -2610,6 +2509,9 @@ export default function TablesPage() {
                     });
                     await api.put('/settings/qr_office_pin_enabled', {
                       value: String(qrOfficePinEnabled),
+                    });
+                    await api.put('/settings/qr_delivery_pin_enabled', {
+                      value: String(qrDeliveryPinEnabled),
                     });
                     await api.put('/settings/qr_table_pin_rotation', {
                       value: qrPinRotation,
