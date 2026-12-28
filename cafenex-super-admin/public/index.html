@@ -135,6 +135,7 @@
       <nav class="sb-nav" id="navMenu">
         <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Overview &amp; MRR</button>
         <button class="nav-btn" data-tab="cafes" onclick="switchTab('cafes')">Cafes &amp; Licenses <span class="nav-pill" id="pillCafes">0</span></button>
+        <button class="nav-btn" data-tab="delivery-khata" onclick="switchTab('delivery-khata')">Delivery &amp; Khata</button>
         <button class="nav-btn" data-tab="plans" onclick="switchTab('plans')">Plans &amp; Features</button>
         <button class="nav-btn" data-tab="leads" onclick="switchTab('leads')">Demo Leads CRM <span class="nav-pill" id="pillLeads">0</span></button>
         <button class="nav-btn" data-tab="downloads" onclick="switchTab('downloads')">Download Tracker</button>
@@ -175,6 +176,31 @@
               <h3 style="margin:0 0 12px;font-size:15px;color:var(--navy);">Latest Demo Leads</h3>
               <div id="recentLeadsList" style="font-size:13px;color:var(--muted);">Loading...</div>
             </div>
+          </div>
+        </section>
+
+        <!-- 2b. DELIVERY & KHATA -->
+        <section id="tab-delivery-khata" class="hidden">
+          <div class="kpis" id="dkKpis"></div>
+          <div class="card" style="overflow-x:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h3 style="margin:0;font-size:15px;color:var(--navy);">Outlet Delivery Fleet &amp; Khata Ledger Sync</h3>
+              <a href="https://foodnex-delivery.vayunexsolution.com" target="_blank" class="btn btn-outline btn-sm">Open Rider PWA Portal ↗</a>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Store</th>
+                  <th>Riders (On-Duty / Total)</th>
+                  <th>Pending KYC</th>
+                  <th>Active / Delivered Today</th>
+                  <th>Unsettled COD Cash</th>
+                  <th>Khata Pending Udhaar</th>
+                  <th>Last Sync</th>
+                </tr>
+              </thead>
+              <tbody id="dkRows"></tbody>
+            </table>
           </div>
         </section>
 
@@ -452,6 +478,7 @@
     const TITLES = {
       overview: 'Overview & MRR',
       cafes: 'Cafes & Licenses',
+      'delivery-khata': 'Delivery Fleet & Khata Overview',
       plans: 'Plans & Feature Flags',
       leads: 'Demo Leads CRM',
       downloads: 'Download Tracker (IP & Email)',
@@ -511,6 +538,7 @@
     function refreshCurrentTab() {
       if (currentTab === 'overview') loadOverview();
       else if (currentTab === 'cafes') loadCafes();
+      else if (currentTab === 'delivery-khata') loadDeliveryKhata();
       else if (currentTab === 'plans') loadPlans();
       else if (currentTab === 'leads') loadLeads();
       else if (currentTab === 'downloads') loadDownloads();
@@ -519,6 +547,28 @@
       else if (currentTab === 'broadcasts') { loadBroadcasts(); loadAppRelease(); }
       else if (currentTab === 'errors') loadErrorLogs();
       else if (currentTab === 'team') loadTeamAndAudit();
+    }
+
+    async function loadDeliveryKhata() {
+      const res = await api('/api/admin/delivery-khata');
+      const { totals: t, stores } = await res.json();
+      document.getElementById('dkKpis').innerHTML = [
+        ['On-Duty Riders', t.on_duty_riders + ' / ' + t.total_riders, t.pending_kyc_riders + ' KYC pending'],
+        ['Delivery Orders', t.active_delivery_orders + ' active', t.delivered_today + ' delivered today'],
+        ['Unsettled COD Cash', '₹' + Number(t.unsettled_cod_cash || 0).toLocaleString('en-IN'), 'With riders'],
+        ['Total Khata Udhaar', '₹' + Number(t.khata_total_receivable || 0).toLocaleString('en-IN'), 'Across all outlets'],
+      ].map(([l, v, s]) => `<div class="kpi"><div class="kpi-lbl">${l}</div><div class="kpi-val">${v}</div><div class="kpi-sub">${s}</div></div>`).join('');
+      document.getElementById('dkRows').innerHTML = !stores.length
+        ? '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No store delivery/khata sync data yet. Sync from FoodNex POS Delivery tab.</td></tr>'
+        : stores.map((s) => `<tr>
+            <td><strong>${esc(s.store_name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(s.store_id)}</div></td>
+            <td>${s.on_duty_riders} / ${s.total_riders}</td>
+            <td>${s.pending_kyc_riders > 0 ? `<span class="badge b-amber">${s.pending_kyc_riders} Pending</span>` : '<span class="badge b-green">Clear</span>'}</td>
+            <td>${s.active_delivery_orders} active / ${s.delivered_today} done</td>
+            <td><strong>₹${Number(s.unsettled_cod_cash || 0).toLocaleString('en-IN')}</strong></td>
+            <td style="color:var(--red);font-weight:700;">₹${Number(s.khata_total_receivable || 0).toLocaleString('en-IN')} (${s.khata_pending_accounts})</td>
+            <td style="font-size:11px;color:var(--muted);">${new Date(s.updated_at).toLocaleString()}</td>
+          </tr>`).join('');
     }
 
     async function loadOverview() {

@@ -7,6 +7,7 @@ import { requirePermission } from '../services/authorization';
 import { asyncHandler } from '../middleware/async-handler';
 import { resolveContainedPath } from '../lib/path-containment';
 import { recordKhataUdhaar } from './khata';
+import { DEFAULT_LICENSE_SERVER_URL } from '../services/license-sync';
 
 const router = Router();
 
@@ -72,13 +73,13 @@ export function maybeBroadcastDeliveryOrder(orderId: string, itemOrOrderStatus: 
   const db = getDatabase();
   const order = db
     .prepare(
-      `SELECT id, order_type, status, delivery_status, delivery_rider_id, delivery_otp
+      `SELECT id, type, status, delivery_status, delivery_rider_id, delivery_otp
        FROM orders WHERE id = ?`,
     )
     .get(orderId) as
     | {
         id: string;
-        order_type: string;
+        type: string;
         status: string;
         delivery_status: string | null;
         delivery_rider_id: string | null;
@@ -86,7 +87,7 @@ export function maybeBroadcastDeliveryOrder(orderId: string, itemOrOrderStatus: 
       }
     | undefined;
 
-  if (!order || order.order_type !== 'delivery') return false;
+  if (!order || order.type !== 'delivery') return false;
   if (order.status === 'cancelled' || order.status === 'completed') return false;
   if (order.delivery_rider_id || order.delivery_status) return false;
 
@@ -205,13 +206,15 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
 
     const orders = db
       .prepare(
-        `SELECT o.id, o.order_number, o.order_type, o.status, o.total, o.payment_status,
-                o.customer_id, o.notes, o.delivery_status, o.delivery_rider_id, o.delivery_otp,
+        `SELECT o.id, o.order_number, o.type AS order_type, o.status, o.total,
+                o.customer_id, COALESCE(o.delivery_note, o.special_instructions) AS notes,
+                o.delivery_status, o.delivery_rider_id, o.delivery_otp,
                 o.delivery_payment_mode, o.delivery_notes, o.created_at,
-                c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
+                c.name AS customer_name, c.phone AS customer_phone,
+                COALESCE(o.delivery_address, c.address) AS customer_address
          FROM orders o
          LEFT JOIN customers c ON c.id = o.customer_id
-         WHERE o.order_type = 'delivery'
+         WHERE o.type = 'delivery'
            AND o.status NOT IN ('cancelled')
            AND (
              o.delivery_status IN ('broadcasting', 'assigned', 'picked_up', 'out_for_delivery')
@@ -364,13 +367,65 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
                  delivery_payment_mode = ?,
                  delivery_delivered_at = ?,
                  delivery_notes = COALESCE(?, delivery_notes),
-                 payment_status = CASE WHEN ? IN ('cash','upi','prepaid') THEN 'paid' ELSE payment_status END,
                  status = 'completed',
                  updated_at = ?
              WHERE id = ? AND delivery_rider_id = ?`,
-          ).run(mode, ts, ev.note || null, mode, ts, ord.id, ev.rider_id);
+          ).run(mode, ts, ev.note || null, ts, ord.id, ev.rider_id);
         }
       }
+    }
+
+    // Best-effort telemetry summary to Super Admin panel (offline-safe)
+    try {
+      const superAdminBase = (getSettingValue('license_server_url') || DEFAULT_LICENSE_SERVER_URL)
+        .trim()
+        .replace(/\/+$/, '');
+      if (superAdminBase) {
+        const riderStats = db
+          .prepare(
+            `SELECT
+              COUNT(*) AS total_riders,
+              COUNT(CASE WHEN is_active = 1 AND is_on_duty = 1 THEN 1 END) AS on_duty_riders,
+              COUNT(CASE WHEN kyc_status = 'pending' THEN 1 END) AS pending_kyc_riders
+             FROM riders`,
+          )
+          .get() as { total_riders: number; on_duty_riders: number; pending_kyc_riders: number };
+
+        const orderStats = db
+          .prepare(
+            `SELECT
+              COUNT(CASE WHEN delivery_status IN ('broadcasting','assigned','picked_up','out_for_delivery') THEN 1 END) AS active_delivery_orders,
+              COUNT(CASE WHEN delivery_status = 'delivered' AND date(delivery_delivered_at) = date('now') THEN 1 END) AS delivered_today,
+              COALESCE(SUM(CASE WHEN delivery_status = 'delivered' AND delivery_payment_mode = 'cash' AND delivery_cod_settled = 0 THEN total ELSE 0 END), 0) AS unsettled_cod_cash
+             FROM orders WHERE type = 'delivery'`,
+          )
+          .get() as { active_delivery_orders: number; delivered_today: number; unsettled_cod_cash: number };
+
+        const khataStats = db
+          .prepare(
+            `SELECT
+              COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) AS khata_total_receivable,
+              COUNT(CASE WHEN current_balance > 0 THEN 1 END) AS khata_pending_accounts
+             FROM khata_accounts`,
+          )
+          .get() as { khata_total_receivable: number; khata_pending_accounts: number };
+
+        await fetch(`${superAdminBase}/api/reports/delivery-khata-summary`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            store_id: storeId,
+            store_name: getSettingValue('business_name') || 'FoodNex',
+            license_key: getSettingValue('license_key') || null,
+            ...riderStats,
+            ...orderStats,
+            ...khataStats,
+          }),
+          signal: AbortSignal.timeout(5000),
+        }).catch(() => {});
+      }
+    } catch {
+      // Non-critical telemetry
     }
   };
 
@@ -408,15 +463,16 @@ router.get(
 
     const orders = db
       .prepare(
-        `SELECT o.id, o.order_number, o.status, o.total, o.payment_status, o.created_at,
+        `SELECT o.id, o.order_number, o.status, o.total, o.created_at,
                 o.delivery_status, o.delivery_rider_id, o.delivery_otp, o.delivery_payment_mode,
                 o.delivery_cod_settled, o.delivery_accepted_at, o.delivery_delivered_at,
-                c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address,
+                c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone,
+                COALESCE(o.delivery_address, c.address) AS customer_address,
                 r.name AS rider_name, r.phone AS rider_phone
          FROM orders o
          LEFT JOIN customers c ON c.id = o.customer_id
          LEFT JOIN riders r ON r.id = o.delivery_rider_id
-         WHERE o.order_type = 'delivery' AND o.status != 'cancelled'
+         WHERE o.type = 'delivery' AND o.status != 'cancelled'
          ORDER BY o.created_at DESC
          LIMIT 100`,
       )
@@ -673,7 +729,7 @@ router.post(
              delivery_rider_id = NULL,
              delivery_otp = COALESCE(delivery_otp, ?),
              updated_at = ?
-         WHERE id = ? AND order_type = 'delivery'`,
+         WHERE id = ? AND type = 'delivery'`,
       )
       .run(otp, now(), orderId);
     if (upd.changes === 0) return res.status(404).json({ error: 'Delivery order not found' });

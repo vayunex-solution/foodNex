@@ -1677,6 +1677,64 @@ app.get('/api/app-update/latest', (req, res) => {
   });
 });
 
+app.post('/api/reports/delivery-khata-summary', (req, res) => {
+  try {
+    const body = req.body || {};
+    const storeKey = String(body.store_id || body.license_key || '').trim();
+    if (!storeKey) return res.status(400).json({ error: 'store_id or license_key required' });
+
+    const db = readLocalDb();
+    if (!Array.isArray(db.delivery_khata_stats)) db.delivery_khata_stats = [];
+    const entry = {
+      store_id: storeKey,
+      store_name: String(body.store_name || storeKey).slice(0, 120),
+      license_key: body.license_key ? String(body.license_key).slice(0, 64) : null,
+      total_riders: Number(body.total_riders || 0),
+      on_duty_riders: Number(body.on_duty_riders || 0),
+      pending_kyc_riders: Number(body.pending_kyc_riders || 0),
+      active_delivery_orders: Number(body.active_delivery_orders || 0),
+      delivered_today: Number(body.delivered_today || 0),
+      unsettled_cod_cash: Number(body.unsettled_cod_cash || 0),
+      khata_total_receivable: Number(body.khata_total_receivable || 0),
+      khata_pending_accounts: Number(body.khata_pending_accounts || 0),
+      updated_at: new Date().toISOString(),
+    };
+    const idx = db.delivery_khata_stats.findIndex((s) => s.store_id === storeKey);
+    if (idx >= 0) db.delivery_khata_stats[idx] = entry;
+    else db.delivery_khata_stats.unshift(entry);
+    writeLocalDb(db);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save delivery/khata summary' });
+  }
+});
+
+app.get('/api/admin/delivery-khata', requireAdmin, (_req, res) => {
+  const db = readLocalDb();
+  const stores = Array.isArray(db.delivery_khata_stats) ? db.delivery_khata_stats : [];
+  const totals = stores.reduce(
+    (acc, s) => ({
+      total_riders: acc.total_riders + Number(s.total_riders || 0),
+      on_duty_riders: acc.on_duty_riders + Number(s.on_duty_riders || 0),
+      pending_kyc_riders: acc.pending_kyc_riders + Number(s.pending_kyc_riders || 0),
+      active_delivery_orders: acc.active_delivery_orders + Number(s.active_delivery_orders || 0),
+      delivered_today: acc.delivered_today + Number(s.delivered_today || 0),
+      unsettled_cod_cash: acc.unsettled_cod_cash + Number(s.unsettled_cod_cash || 0),
+      khata_total_receivable: acc.khata_total_receivable + Number(s.khata_total_receivable || 0),
+    }),
+    {
+      total_riders: 0,
+      on_duty_riders: 0,
+      pending_kyc_riders: 0,
+      active_delivery_orders: 0,
+      delivered_today: 0,
+      unsettled_cod_cash: 0,
+      khata_total_receivable: 0,
+    },
+  );
+  res.json({ totals, stores });
+});
+
 app.get('/api/admin/app-release', requireAdmin, (_req, res) => {
   const rel = readLocalDb().app_release || {
     version: '3.14.13',
