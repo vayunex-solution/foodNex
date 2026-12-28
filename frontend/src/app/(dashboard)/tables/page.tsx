@@ -1742,7 +1742,9 @@ export default function TablesPage() {
                     ? 'Room Number / Name'
                     : form.location_type === 'office'
                       ? 'Office / Cabin Number'
-                      : tTables('tableName')}
+                      : form.location_type === 'delivery'
+                        ? 'Delivery QR / Zone Name'
+                        : tTables('tableName')}
                 </label>
                 <input
                   id="table-form-name"
@@ -1754,31 +1756,36 @@ export default function TablesPage() {
                       ? 'e.g. 101, Suite 1'
                       : form.location_type === 'office'
                         ? 'e.g. Cabin 4, Office 202'
-                        : tTables('tableNamePlaceholder')
+                        : form.location_type === 'delivery'
+                          ? 'e.g. Home Delivery 1, Motia City'
+                          : tTables('tableNamePlaceholder')
                   }
                   className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
                   required
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="table-form-capacity"
-                    className="block text-sm font-medium text-foreground mb-1"
-                  >
-                    {tTables('capacity')}
-                  </label>
-                  <input
-                    id="table-form-capacity"
-                    type="number"
-                    min="1"
-                    value={form.capacity}
-                    onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
-                    required
-                  />
-                </div>
-                <div>
+              {form.location_type !== 'delivery' && (
+                <div className={`grid gap-3 ${form.location_type === 'table' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {form.location_type === 'table' && (
+                    <div>
+                      <label
+                        htmlFor="table-form-capacity"
+                        className="block text-sm font-medium text-foreground mb-1"
+                      >
+                        {tTables('capacity')}
+                      </label>
+                      <input
+                        id="table-form-capacity"
+                        type="number"
+                        min="1"
+                        value={form.capacity}
+                        onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                        required
+                      />
+                    </div>
+                  )}
+                  <div>
                   <label
                     htmlFor="floorplan-table-floor"
                     className="block text-sm font-medium text-foreground mb-1"
@@ -1834,6 +1841,7 @@ export default function TablesPage() {
                   )}
                 </div>
               </div>
+              )}
               {Boolean(editingTable?.section?.trim()) && (
                 <div>
                   <label

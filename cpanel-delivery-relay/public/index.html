@@ -145,7 +145,7 @@
       <div class="row" style="margin:6px 0 12px;">
         <button type="button" class="btn btn-outline" onclick="selectPayMode('cash')" id="pmCash">Cash</button>
         <button type="button" class="btn btn-outline" onclick="selectPayMode('upi')" id="pmUpi">UPI QR</button>
-        <button type="button" class="btn btn-outline" onclick="selectPayMode('khata')" id="pmKhata">Khata</button>
+        <button type="button" class="btn btn-outline" onclick="selectPayMode('khata')" id="pmKhata">Khata (Udhaar)</button>
       </div>
 
       <div id="otpBox">
@@ -312,7 +312,7 @@ function renderDashboard(data) {
           <strong style="color:#059669;font-size:18px;">₹${Number(o.total).toFixed(0)}</strong>
         </div>
         <div class="muted" style="margin:6px 0 10px;">📍 ${o.area}</div>
-        <button class="btn btn-primary" onclick="acceptOrder('${o.id}')">Accept Order</button>
+        <button class="btn btn-primary" onclick="acceptOrder('${o.id}', this)">Accept Order</button>
       </div>
     `).join('');
   }
@@ -330,8 +330,8 @@ function renderDashboard(data) {
         <div class="muted" style="margin:4px 0;">📞 <a href="tel:${o.customer_phone || ''}">${o.customer_phone || 'N/A'}</a></div>
         <div class="muted" style="margin-bottom:10px;">📍 ${o.customer_address || 'Address on slip'}</div>
         <div class="row">
-          ${o.delivery_status === 'assigned' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','picked_up')">Mark Picked Up</button>` : ''}
-          ${o.delivery_status === 'picked_up' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','out_for_delivery')">Out for Delivery</button>` : ''}
+          ${o.delivery_status === 'assigned' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','picked_up',this)">Mark Picked Up</button>` : ''}
+          ${o.delivery_status === 'picked_up' ? `<button class="btn btn-primary" onclick="updateStatus('${o.id}','out_for_delivery',this)">Out for Delivery</button>` : ''}
           ${o.delivery_status === 'out_for_delivery' || o.delivery_status === 'picked_up' ? `<button class="btn btn-green" onclick="openComplete('${o.id}','${o.order_number}',${o.total})">Complete</button>` : ''}
         </div>
       </div>
@@ -372,24 +372,32 @@ async function toggleDuty() {
   fetchDashboard();
 }
 
-async function acceptOrder(orderId) {
+async function acceptOrder(orderId, btn) {
   stopRing();
-  const res = await fetch(`/api/rider/orders/${orderId}/accept`, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token },
-  });
-  const data = await res.json();
-  if (!res.ok) alert(data.error || 'Could not accept order');
-  fetchDashboard();
+  if (btn) { btn.disabled = true; btn.textContent = 'Accepting...'; }
+  try {
+    const res = await fetch(`/api/rider/orders/${orderId}/accept`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok) alert(data.error || 'Could not accept order');
+  } finally {
+    fetchDashboard();
+  }
 }
 
-async function updateStatus(orderId, status) {
-  await fetch(`/api/rider/orders/${orderId}/status`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-    body: JSON.stringify({ status }),
-  });
-  fetchDashboard();
+async function updateStatus(orderId, status, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
+  try {
+    await fetch(`/api/rider/orders/${orderId}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ status }),
+    });
+  } finally {
+    fetchDashboard();
+  }
 }
 
 function openComplete(orderId, orderNo, total) {

@@ -100,7 +100,7 @@ interface MenuResponse {
   table: {
     id: string;
     number: string;
-    location_type?: 'table' | 'room' | 'office';
+    location_type?: 'table' | 'room' | 'office' | 'delivery';
     capacity: number;
     status: string;
   };
@@ -683,22 +683,26 @@ function QrOrderContent() {
                     ? `Room ${menu.table.number} · Room Service`
                     : menu.table.location_type === 'office'
                       ? `Office ${menu.table.number} · Office Delivery`
-                      : `Table ${menu.table.number} · Dine-In`}
+                      : menu.table.location_type === 'delivery'
+                        ? `${menu.table.number} · Home Delivery`
+                        : `Table ${menu.table.number} · Dine-In`}
                 </span>
                 <span className="text-xs text-blue-100 whitespace-nowrap">Powered by FoodNex</span>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 flex-wrap justify-start sm:justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setWaiterCallErr(null);
-                  setCallWaiterOpen(true);
-                }}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-400/95 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-amber-300 transition-colors"
-              >
-                <BellRing size={13} /> Call Waiter
-              </button>
+              {(!menu.table.location_type || menu.table.location_type === 'table') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaiterCallErr(null);
+                    setCallWaiterOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-400/95 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-amber-300 transition-colors"
+                >
+                  <BellRing size={13} /> Call Waiter
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
