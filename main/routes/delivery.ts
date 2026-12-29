@@ -8,6 +8,7 @@ import { asyncHandler } from '../middleware/async-handler';
 import { resolveContainedPath } from '../lib/path-containment';
 import { recordKhataUdhaar } from './khata';
 import { DEFAULT_LICENSE_SERVER_URL } from '../services/license-sync';
+import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
 
 const router = Router();
 
@@ -471,6 +472,13 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
                  updated_at = ?
              WHERE id = ? AND delivery_rider_id = ?`,
           ).run(mode, ts, ev.note || null, ts, ord.id, ev.rider_id);
+          db.prepare(
+            `UPDATE order_items
+             SET status = 'served', updated_at = ?
+             WHERE order_id = ? AND status IN ('pending', 'preparing', 'ready')`,
+          ).run(ts, ord.id);
+          notifyKdsUpdate();
+          notifyOrderUpdated();
           if (ord.table_id) {
             const remaining = db
               .prepare(

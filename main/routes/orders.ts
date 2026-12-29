@@ -7484,9 +7484,9 @@ router.post(
       if (nextStatus === 'preparing') {
         db.prepare(
           `UPDATE order_items
-           SET kds_status = 'preparing',
+           SET status = 'preparing',
                updated_at = ?
-           WHERE order_id = ? AND kds_status = 'pending'`,
+           WHERE order_id = ? AND status = 'pending' AND requires_kitchen = 1`,
         ).run(ts, existing.id);
       }
 
