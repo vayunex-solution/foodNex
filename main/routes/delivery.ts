@@ -479,7 +479,7 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
               .get(ord.table_id) as { cnt: number };
             if (remaining.cnt === 0) {
               db.prepare(
-                "UPDATE tables SET status = 'available', seated_at = NULL, updated_at = ? WHERE id = ?",
+                "UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?",
               ).run(ts, ord.table_id);
             }
           }
