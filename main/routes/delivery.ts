@@ -963,6 +963,8 @@ router.get(
       delivery_require_otp: getSettingValue('delivery_require_otp') !== 'false',
       delivery_require_pod_photo: getSettingValue('delivery_require_pod_photo') === 'true',
       delivery_allow_rider_khata: getSettingValue('delivery_allow_rider_khata') !== 'false',
+      delivery_kyc_provider: getSettingValue('delivery_kyc_provider') || 'manual',
+      delivery_kyc_api_key_set: Boolean(getSettingValue('delivery_kyc_api_key')),
     });
   }),
 );
@@ -987,6 +989,12 @@ router.put(
     }
     if (body.delivery_allow_rider_khata !== undefined) {
       updates.delivery_allow_rider_khata = body.delivery_allow_rider_khata ? 'true' : 'false';
+    }
+    if (body.delivery_kyc_provider !== undefined) {
+      updates.delivery_kyc_provider = String(body.delivery_kyc_provider).trim() || 'manual';
+    }
+    if (body.delivery_kyc_api_key !== undefined && String(body.delivery_kyc_api_key).trim()) {
+      updates.delivery_kyc_api_key = String(body.delivery_kyc_api_key).trim();
     }
     if (Object.keys(updates).length > 0) upsertSettings(updates);
     res.json({ ok: true });

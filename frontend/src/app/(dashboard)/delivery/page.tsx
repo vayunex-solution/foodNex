@@ -114,6 +114,7 @@ export default function DeliveryPage() {
 
   const [kycRider, setKycRider] = useState<RiderRow | null>(null);
   const [kycDocs, setKycDocs] = useState<RiderDocumentRow[]>([]);
+  const [kycPreviews, setKycPreviews] = useState<Record<string, { url: string; mime: string }>>({});
   const [kycLoading, setKycLoading] = useState(false);
 
   const [settings, setSettings] = useState({
@@ -122,6 +123,9 @@ export default function DeliveryPage() {
     delivery_require_otp: true,
     delivery_require_pod_photo: false,
     delivery_allow_rider_khata: true,
+    delivery_kyc_provider: 'manual',
+    delivery_kyc_api_key: '',
+    delivery_kyc_api_key_set: false,
   });
 
   const fetchOverview = useCallback(async () => {
@@ -214,14 +218,45 @@ export default function DeliveryPage() {
     }
   };
 
+  const closeKycModal = () => {
+    Object.values(kycPreviews).forEach((p) => {
+      try {
+        URL.revokeObjectURL(p.url);
+      } catch {}
+    });
+    setKycPreviews({});
+    setKycRider(null);
+  };
+
   const openKycModal = async (rider: RiderRow) => {
+    Object.values(kycPreviews).forEach((p) => {
+      try {
+        URL.revokeObjectURL(p.url);
+      } catch {}
+    });
+    setKycPreviews({});
     setKycRider(rider);
     setKycLoading(true);
     try {
       const res = await api.get<{ documents: RiderDocumentRow[] }>(
         `/delivery/riders/${encodeURIComponent(rider.id)}/documents`,
       );
-      setKycDocs(res.data.documents || []);
+      const docs = res.data.documents || [];
+      setKycDocs(docs);
+      const loaded: Record<string, { url: string; mime: string }> = {};
+      await Promise.all(
+        docs.map(async (d) => {
+          try {
+            const fileRes = await api.get<Blob>(
+              `/delivery/documents/${encodeURIComponent(d.id)}/file`,
+              { responseType: 'blob' },
+            );
+            const mime = d.mime_type || fileRes.data.type || 'image/jpeg';
+            loaded[d.id] = { url: URL.createObjectURL(fileRes.data), mime };
+          } catch {}
+        }),
+      );
+      setKycPreviews(loaded);
     } catch {
       toast.error('Failed to load rider KYC documents');
     } finally {
@@ -763,6 +798,36 @@ export default function DeliveryPage() {
             />
           </label>
 
+          <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+            <div className="text-xs font-bold text-foreground">
+              Rider KYC Verification Mode (Live Selfie + Optional DigiLocker / Aadhaar API)
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Default mode verifies Rider Live Selfie + Aadhaar/DL/RC inside the private KYC Vault. Connect a licensed Indian KYC provider (Surepass / Setu / Cashfree) to enable instant DigiLocker verification.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                value={settings.delivery_kyc_provider || 'manual'}
+                onChange={(e) => setSettings({ ...settings, delivery_kyc_provider: e.target.value })}
+                className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
+              >
+                <option value="manual">Manual Live Selfie + Photo Vault (Free)</option>
+                <option value="surepass">Surepass (DigiLocker / Aadhaar OTP)</option>
+                <option value="setu">Setu (DigiLocker API)</option>
+                <option value="cashfree">Cashfree Verification Suite</option>
+              </select>
+              {settings.delivery_kyc_provider !== 'manual' && (
+                <input
+                  type="password"
+                  placeholder={settings.delivery_kyc_api_key_set ? 'API Key Saved (enter to replace)' : 'Paste Provider API Key / Token'}
+                  value={settings.delivery_kyc_api_key || ''}
+                  onChange={(e) => setSettings({ ...settings, delivery_kyc_api_key: e.target.value })}
+                  className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                />
+              )}
+            </div>
+          </div>
+
           <button
             type="submit"
             className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
@@ -843,21 +908,40 @@ export default function DeliveryPage() {
       {/* KYC Documents Vault Modal */}
       {kycRider && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-border bg-card p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-5 space-y-4 max-h-[88vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold">KYC Vault — {kycRider.name}</h3>
                 <p className="text-xs text-muted-foreground">
-                  Stored privately (zero public URLs). Verify Aadhaar, PAN, Driving License, RC &amp; Selfie.
+                  Stored privately (authenticated inline preview). Match Live Selfie with Aadhaar, PAN, DL &amp; RC.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setKycRider(null)}
+                onClick={closeKycModal}
                 className="rounded-lg border border-border px-3 py-1.5 text-xs"
               >
                 Close
               </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(['selfie', 'aadhaar', 'dl', 'pan', 'rc'] as const).map((reqType) => {
+                const matched = kycDocs.find((d) => d.doc_type === reqType);
+                const badgeCls =
+                  matched?.status === 'approved'
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : matched?.status === 'rejected'
+                      ? 'bg-red-100 text-red-800 border-red-300'
+                      : matched
+                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                        : 'bg-muted text-muted-foreground border-border';
+                return (
+                  <span key={reqType} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${badgeCls}`}>
+                    {reqType}: {matched ? matched.status : 'missing'}
+                  </span>
+                );
+              })}
             </div>
 
             {kycLoading ? (
@@ -867,44 +951,69 @@ export default function DeliveryPage() {
                 No documents uploaded by this rider yet.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {kycDocs.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3"
-                  >
-                    <div>
-                      <div className="font-bold text-sm uppercase">{doc.doc_type}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {doc.original_name} • Status: <strong>{doc.status}</strong>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {kycDocs.map((doc) => {
+                  const preview = kycPreviews[doc.id];
+                  const isPdf = (preview?.mime || doc.mime_type || '').includes('pdf');
+                  return (
+                    <div
+                      key={doc.id}
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-border p-3 bg-background/50"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm uppercase">{doc.doc_type}</div>
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
+                            {doc.original_name} • <strong>{doc.status}</strong>
+                          </div>
+                        </div>
+                      </div>
+
+                      {preview ? (
+                        isPdf ? (
+                          <div className="rounded-lg border border-border bg-muted/40 p-3 text-center">
+                            <a
+                              href={preview.url}
+                              download={doc.original_name}
+                              className="text-xs font-semibold text-blue-600 underline"
+                            >
+                              Download PDF ({doc.original_name})
+                            </a>
+                          </div>
+                        ) : (
+                          <a href={preview.url} download={doc.original_name} title="Click to download">
+                            <img
+                              src={preview.url}
+                              alt={doc.doc_type}
+                              className="w-full h-44 object-cover rounded-lg border border-border bg-black/5"
+                            />
+                          </a>
+                        )
+                      ) : (
+                        <div className="h-32 rounded-lg border border-dashed border-border flex items-center justify-center text-xs text-muted-foreground">
+                          Preview unavailable
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleReviewDoc(doc.id, 'approved')}
+                          className="flex-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1"
+                        >
+                          <CheckCircle2 className="size-3" /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleReviewDoc(doc.id, 'rejected')}
+                          className="flex-1 rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1"
+                        >
+                          <XCircle className="size-3" /> Reject
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={`/api/delivery/documents/${encodeURIComponent(doc.id)}/file`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold hover:bg-muted"
-                      >
-                        View
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleReviewDoc(doc.id, 'approved')}
-                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="size-3" /> Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReviewDoc(doc.id, 'rejected')}
-                        className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white flex items-center gap-1"
-                      >
-                        <XCircle className="size-3" /> Reject
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

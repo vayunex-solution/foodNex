@@ -102,19 +102,28 @@
     <!-- Tab: KYC -->
     <div id="tabKyc" class="hidden">
       <div class="card">
-        <h3 style="margin:0 0 6px;">Upload KYC Documents</h3>
-        <p class="muted" style="margin:0 0 12px;">Stored in Owner's private encrypted vault. Never shared publicly.</p>
+        <h3 style="margin:0 0 6px;">KYC Verification Checklist</h3>
+        <p class="muted" style="margin:0 0 10px;">Upload your Live Selfie + Aadhaar + Driving License so Owner can approve you.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+          <span class="badge" style="background:#dbeafe;color:#1e40af;">1. Live Selfie (Camera)</span>
+          <span class="badge" style="background:#dbeafe;color:#1e40af;">2. Aadhaar Card</span>
+          <span class="badge" style="background:#dbeafe;color:#1e40af;">3. Driving License</span>
+          <span class="badge" style="background:#f1f5f9;color:#475569;">4. PAN / RC (Optional)</span>
+        </div>
         <form onsubmit="uploadKyc(event)">
           <label class="muted">Document Type</label>
-          <select id="kycType" class="input">
-            <option value="aadhaar">Aadhaar Card</option>
-            <option value="pan">PAN Card</option>
+          <select id="kycType" class="input" onchange="onKycTypeChange()">
+            <option value="selfie">Live Rider Selfie (Front Camera)</option>
+            <option value="aadhaar">Aadhaar Card (Front/Back)</option>
             <option value="dl">Driving License</option>
+            <option value="pan">PAN Card</option>
             <option value="rc">Vehicle RC</option>
-            <option value="selfie">Rider Selfie</option>
           </select>
-          <label class="muted" style="display:block;margin-top:10px;">Photo / PDF (Max 5MB)</label>
-          <input id="kycFile" class="input" type="file" accept="image/*,application/pdf" required />
+          <label id="kycFileLabel" class="muted" style="display:block;margin-top:10px;">Take Live Selfie (Front Camera • Max 5MB)</label>
+          <input id="kycFile" class="input" type="file" accept="image/*" capture="user" onchange="previewKycFile()" required />
+          <div id="kycPreviewBox" class="hidden" style="margin-top:10px;text-align:center;">
+            <img id="kycPreviewImg" alt="Preview" style="max-height:180px;border-radius:10px;border:1px solid #cbd5e1;" />
+          </div>
           <button class="btn btn-primary" style="margin-top:14px;" type="submit">Upload for Verification</button>
         </form>
         <p id="kycMsg" style="font-size:12px;margin-top:10px;"></p>
@@ -554,6 +563,39 @@ async function submitComplete(btn) {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Confirm Delivered'; }
   }
+}
+
+function onKycTypeChange() {
+  const type = document.getElementById('kycType').value;
+  const fileEl = document.getElementById('kycFile');
+  const labelEl = document.getElementById('kycFileLabel');
+  if (type === 'selfie') {
+    fileEl.setAttribute('accept', 'image/*');
+    fileEl.setAttribute('capture', 'user');
+    labelEl.textContent = 'Take Live Selfie (Front Camera • Max 5MB)';
+  } else {
+    fileEl.setAttribute('accept', 'image/*,application/pdf');
+    fileEl.removeAttribute('capture');
+    labelEl.textContent = 'Upload Photo or PDF (Camera / File • Max 5MB)';
+  }
+  fileEl.value = '';
+  document.getElementById('kycPreviewBox').classList.add('hidden');
+}
+
+function previewKycFile() {
+  const file = document.getElementById('kycFile').files[0];
+  const box = document.getElementById('kycPreviewBox');
+  const img = document.getElementById('kycPreviewImg');
+  if (!file || !file.type.startsWith('image/')) {
+    box.classList.add('hidden');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    img.src = reader.result;
+    box.classList.remove('hidden');
+  };
+  reader.readAsDataURL(file);
 }
 
 async function uploadKyc(e) {
