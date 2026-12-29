@@ -428,12 +428,15 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
           }
         } else if (ev.type === 'complete' && ev.order_id) {
           const ord = db
-            .prepare('SELECT id, order_number, customer_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?')
+            .prepare(
+              'SELECT id, order_number, customer_id, table_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?',
+            )
             .get(ev.order_id) as
             | {
                 id: string;
                 order_number: string;
                 customer_id: string | null;
+                table_id: string | null;
                 total: number;
                 delivery_rider_id: string | null;
                 delivery_status: string | null;
@@ -468,6 +471,18 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
                  updated_at = ?
              WHERE id = ? AND delivery_rider_id = ?`,
           ).run(mode, ts, ev.note || null, ts, ord.id, ev.rider_id);
+          if (ord.table_id) {
+            const remaining = db
+              .prepare(
+                "SELECT COUNT(*) AS cnt FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')",
+              )
+              .get(ord.table_id) as { cnt: number };
+            if (remaining.cnt === 0) {
+              db.prepare(
+                "UPDATE tables SET status = 'available', seated_at = NULL, updated_at = ? WHERE id = ?",
+              ).run(ts, ord.table_id);
+            }
+          }
           logRiderActivity(db, {
             riderId: ev.rider_id,
             orderId: ord.id,

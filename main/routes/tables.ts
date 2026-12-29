@@ -157,6 +157,14 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
 
     const rows = db.prepare(query).all(...params) as any[];
     for (const t of rows) {
+      if (t.location_type === 'delivery' && t.status === 'occupied') {
+        const ts = now();
+        db.prepare(
+          "UPDATE tables SET status = 'available', seated_at = NULL, updated_at = ? WHERE id = ?",
+        ).run(ts, t.id);
+        t.status = 'available';
+        t.seated_at = null;
+      }
       if (!t.qr_pin || !String(t.qr_pin).trim()) {
         const newPin = String(Math.floor(1000 + Math.random() * 9000));
         const ts = now();

@@ -1252,17 +1252,22 @@ export default function TablesPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {section.items.map((table) => {
+                    const isDeliveryCard =
+                      (table as Table & { location_type?: string }).location_type === 'delivery';
                     const tableOrders = ordersByTable.get(table.id) || [];
                     const hasOrders = displaysOrderDetails && tableOrders.length > 0;
                     const canViewTableOrder = canReadOrders && hasOrders;
-                    const canMoveThisTable = canMoveTable && table.status === 'occupied';
+                    const canMoveThisTable = !isDeliveryCard && canMoveTable && table.status === 'occupied';
                     const canMarkAvailable =
                       canManageTables &&
                       (table.status === 'occupied' ||
                         table.status === 'reserved' ||
                         table.status === 'cleaning');
                     const canReserveTable =
-                      canManageTables && Boolean(table.is_active) && table.status === 'available';
+                      !isDeliveryCard &&
+                      canManageTables &&
+                      Boolean(table.is_active) &&
+                      table.status === 'available';
                     const showFooter =
                       canViewTableOrder ||
                       canMoveThisTable ||

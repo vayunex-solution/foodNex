@@ -1308,10 +1308,12 @@ router.post(
         );
       }
 
-      db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
-        now(),
-        table.id,
-      );
+      if (table.location_type !== 'delivery') {
+        db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
+          now(),
+          table.id,
+        );
+      }
 
       recordOrderAudit(db, {
         orderId,
