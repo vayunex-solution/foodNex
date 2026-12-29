@@ -193,8 +193,27 @@ app.post('/api/relay/sync', (req, res) => {
   state.allow_rider_khata =
     body.allow_rider_khata !== undefined ? Boolean(body.allow_rider_khata) : state.allow_rider_khata;
 
+  const stageRank = { broadcasting: 0, assigned: 1, picked_up: 2, out_for_delivery: 3, delivered: 4 };
+  const prevOrdersById = new Map((state.orders || []).map((o) => [String(o.id), o]));
+
   if (Array.isArray(body.riders)) state.riders = body.riders;
-  if (Array.isArray(body.orders)) state.orders = body.orders;
+  if (Array.isArray(body.orders)) {
+    state.orders = body.orders.map((inc) => {
+      const prev = prevOrdersById.get(String(inc.id));
+      if (!prev) return inc;
+      const prevRank = stageRank[prev.delivery_status] ?? -1;
+      const incRank = stageRank[inc.delivery_status] ?? -1;
+      if (prevRank > incRank) {
+        return {
+          ...inc,
+          delivery_status: prev.delivery_status,
+          delivery_rider_id: prev.delivery_rider_id || inc.delivery_rider_id,
+          delivery_payment_mode: prev.delivery_payment_mode || inc.delivery_payment_mode,
+        };
+      }
+      return inc;
+    });
+  }
   if (Array.isArray(body.rider_logs)) state.rider_logs = body.rider_logs;
   state.rider_events = [];
   state.kyc_uploads = [];

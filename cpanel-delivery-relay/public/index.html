@@ -460,6 +460,11 @@ async function acceptOrder(orderId, btn) {
 
 async function updateStatus(orderId, status, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
+  const target = (currentState?.my_orders || []).find((o) => String(o.id) === String(orderId));
+  if (target) {
+    target.delivery_status = status;
+    renderDashboard(currentState);
+  }
   try {
     const res = await fetch(`/api/rider/orders/${orderId}/status`, {
       method: 'POST',
@@ -522,6 +527,12 @@ async function submitComplete(btn) {
     if (!res.ok) {
       document.getElementById('compErr').textContent = data.error || 'Failed to complete';
       return;
+    }
+    const target = (currentState?.my_orders || []).find((o) => String(o.id) === String(compOrderId));
+    if (target) {
+      target.delivery_status = 'delivered';
+      target.delivery_payment_mode = compMode;
+      renderDashboard(currentState);
     }
     closeComplete();
     showToast('Delivery completed!', false);
