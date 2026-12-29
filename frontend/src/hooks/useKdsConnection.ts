@@ -148,7 +148,7 @@ export interface KdsOrder {
   created_at: string;
   updated_at?: string;
   items?: KdsOrderItem[];
-  table?: { name: string; location_type?: 'table' | 'room' | 'office'; floor?: string | null } | null;
+  table?: { name: string; location_type?: 'table' | 'room' | 'office' | 'delivery'; floor?: string | null } | null;
 }
 
 export interface KdsUser {

@@ -7481,9 +7481,23 @@ router.post(
          WHERE id = ?`,
       ).run(prepMinutes, ts, nextStatus, ts, existing.id);
 
+      if (nextStatus === 'preparing') {
+        db.prepare(
+          `UPDATE order_items
+           SET kds_status = 'preparing',
+               updated_at = ?
+           WHERE order_id = ? AND kds_status = 'pending'`,
+        ).run(ts, existing.id);
+      }
+
       const updated = parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(existing.id) as any);
       notifyKdsUpdate();
       notifyOrderUpdated();
+      if (nextStatus === 'preparing') {
+        void import('./delivery')
+          .then((mod) => mod.maybeBroadcastDeliveryOrder(String(existing.id), 'preparing'))
+          .catch(() => {});
+      }
       if (!existing.accepted_at) {
         void autoPrintReleasedOrderKot(db, existing.id);
       }

@@ -138,8 +138,10 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
                         ? `Room ${order.table.name}`
                         : order.table.location_type === 'office'
                           ? `Office ${order.table.name}`
-                          : t('tableLabel', { name: order.table.name })}
-                      {order.table.floor ? ` (${order.table.floor})` : ''}
+                          : order.table.location_type === 'delivery'
+                            ? `🛵 ${order.table.name}`
+                            : t('tableLabel', { name: order.table.name })}
+                      {order.table.location_type !== 'delivery' && order.table.floor ? ` (${order.table.floor})` : ''}
                     </Badge>
                   )}
                   {order.order_source === 'qr_order' && (
@@ -151,7 +153,9 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
                         ? 'QR • Room'
                         : order.table?.location_type === 'office'
                           ? 'QR • Office'
-                          : 'QR • Dine-In'}
+                          : order.table?.location_type === 'delivery'
+                            ? 'QR • Delivery'
+                            : 'QR • Dine-In'}
                     </Badge>
                   )}
                   {typeof order.estimated_prep_minutes === 'number' &&
