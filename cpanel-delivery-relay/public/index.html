@@ -71,6 +71,11 @@
       </form>
       <p id="loginErr" style="color:#dc2626;font-size:12px;margin-top:10px;"></p>
     </div>
+    <div id="apkDownloadCard" class="card" style="background:#eff6ff;border-color:#bfdbfe;text-align:center;">
+      <div style="font-weight:700;font-size:14px;color:#1e3a8a;">📱 Android App (Background Alerts)</div>
+      <div class="muted" style="margin:4px 0 12px;color:#1d4ed8;">Screen band hone par bhi naye order ki ring &amp; notification aayegi</div>
+      <a href="/FoodNex-Rider.apk" download="FoodNex-Rider.apk" class="btn btn-primary" style="display:inline-block;text-decoration:none;width:auto;padding:10px 18px;font-size:14px;">⬇ Download FoodNex-Rider.apk</a>
+    </div>
   </div>
 
   <!-- Main Rider Dashboard -->
@@ -286,6 +291,9 @@ async function handleLogin(e) {
   }
   token = data.token;
   localStorage.setItem('fn_rider_token', token);
+  if (window.FoodNexNative && typeof window.FoodNexNative.syncAuth === 'function') {
+    window.FoodNexNative.syncAuth(token, window.location.origin);
+  }
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission().catch(() => {});
   }
@@ -295,6 +303,9 @@ async function handleLogin(e) {
 function logout() {
   localStorage.removeItem('fn_rider_token');
   token = '';
+  if (window.FoodNexNative && typeof window.FoodNexNative.stopService === 'function') {
+    window.FoodNexNative.stopService();
+  }
   if (sse) sse.close();
   location.reload();
 }
@@ -565,6 +576,9 @@ async function uploadKyc(e) {
 }
 
 function bootApp() {
+  if (window.FoodNexNative && typeof window.FoodNexNative.syncAuth === 'function' && token) {
+    window.FoodNexNative.syncAuth(token, window.location.origin);
+  }
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
   document.getElementById('dutyWrap').classList.remove('hidden');
@@ -575,6 +589,13 @@ function bootApp() {
   sse.addEventListener('order_claimed', () => fetchDashboard());
   sse.addEventListener('state_updated', () => fetchDashboard());
   setInterval(fetchDashboard, 15000);
+}
+
+if (navigator.userAgent && navigator.userAgent.indexOf('FoodNexRiderAPK') !== -1) {
+  var apkCard = document.getElementById('apkDownloadCard');
+  if (apkCard) apkCard.classList.add('hidden');
+  var instBanner = document.getElementById('installBanner');
+  if (instBanner) instBanner.classList.add('hidden');
 }
 
 if (token) bootApp();

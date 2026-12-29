@@ -536,6 +536,16 @@ app.post('/api/rider/orders/:orderId/complete', requireRiderAuth, (req, res) => 
   res.json({ ok: true, payment_mode: mode });
 });
 
+app.get('/FoodNex-Rider.apk', (_req, res) => {
+  const apkPath = path.join(PUBLIC_DIR, 'FoodNex-Rider.apk');
+  if (!fs.existsSync(apkPath)) {
+    return res.status(404).send('Rider APK not built yet');
+  }
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="FoodNex-Rider.apk"');
+  res.sendFile(apkPath);
+});
+
 app.use(express.static(PUBLIC_DIR));
 app.get('*', (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
