@@ -12,6 +12,8 @@ export interface FoodNexUpdateInfo {
   current_version: string;
   latest_version: string;
   has_update: boolean;
+  channel?: string;
+  sha256?: string | null;
   released_at?: string | null;
   download_url: string;
   installer_url?: string | null;
@@ -21,6 +23,7 @@ export interface FoodNexUpdateInfo {
 export function FoodNexUpdateCard() {
   const [info, setInfo] = useState<FoodNexUpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
+  const [dlState, setDlState] = useState<{ status: string; percent: number; error?: string | null } | null>(null);
 
   const checkUpdate = useCallback(async (manual = false) => {
     setChecking(true);
@@ -57,6 +60,44 @@ export function FoodNexUpdateCard() {
       cancelled = true;
     };
   }, []);
+
+  const startBackgroundDownload = async () => {
+    if (!info?.download_url) return;
+    try {
+      await api.post('/license/download-update', {
+        download_url: info.download_url,
+        version: info.latest_version,
+        expected_sha256: info.sha256 || undefined,
+      });
+      setDlState({ status: 'downloading', percent: 1 });
+      const timer = setInterval(async () => {
+        try {
+          const st = await api.get<{ status: string; percent: number; error?: string | null }>(
+            '/license/download-update/status',
+          );
+          setDlState(st.data);
+          if (st.data.status === 'ready' || st.data.status === 'error') {
+            clearInterval(timer);
+            if (st.data.status === 'ready') toast.success('Update verified & ready to install!');
+            if (st.data.status === 'error') toast.error(st.data.error || 'Download failed');
+          }
+        } catch {
+          clearInterval(timer);
+        }
+      }, 800);
+    } catch {
+      toast.error('Could not start background download');
+    }
+  };
+
+  const launchInstall = async () => {
+    try {
+      await api.post('/license/install-update');
+      toast.success('Database backed up & installer launched!');
+    } catch {
+      toast.error('Could not launch installer');
+    }
+  };
 
   const downloadUrl = info?.download_url || 'https://foodnex.vayunexsolution.com/download/';
 
@@ -110,11 +151,34 @@ export function FoodNexUpdateCard() {
               <span className="text-muted-foreground">
                 Latest Online: <strong className="text-foreground">v{info.latest_version}</strong>
               </span>
+              {info.channel && (
+                <span className="rounded-full bg-slate-200 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase">
+                  {info.channel}
+                </span>
+              )}
             </div>
             {info.has_update ? (
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                New Update Available!
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                  New Update Available!
+                </span>
+                {dlState?.status === 'ready' ? (
+                  <Button type="button" size="sm" onClick={() => void launchInstall()}>
+                    Backup DB &amp; Install Now
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={dlState?.status === 'downloading'}
+                    onClick={() => void startBackgroundDownload()}
+                  >
+                    {dlState?.status === 'downloading'
+                      ? `Downloading ${dlState.percent}%`
+                      : 'Download in Background'}
+                  </Button>
+                )}
+              </div>
             ) : info.offline ? (
               <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-700 dark:text-amber-400">
                 Offline (Check when online)

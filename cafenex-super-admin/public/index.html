@@ -342,12 +342,26 @@
 
         <!-- 7. BROADCASTS & UPDATES -->
         <section id="tab-broadcasts" class="hidden">
-          <div class="card" style="margin-bottom:16px;">
-            <h3 style="margin:0 0 8px;font-size:15px;color:var(--navy);">Publish Direct App Update Popup (All POS PCs)</h3>
-            <p style="margin:0 0 12px;font-size:12px;color:#64748B;">When enabled, every FoodNex POS PC on an older version will show an in-app update popup with Download button.</p>
+          <div className="card" style="margin-bottom:16px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;font-size:15px;color:var(--navy);">Enterprise Release Control Tower</h3>
+                <p style="margin:2px 0 0;font-size:12px;color:#64748B;">Sync from GitHub Releases, test in Beta stores, Promote to Stable, or Emergency Pause/Rollback.</p>
+              </div>
+              <button class="btn btn-sm" id="btnSyncGithub" onclick="syncGithubRelease()">Sync Latest from GitHub</button>
+            </div>
             <div class="form-grid">
               <input id="relVersion" placeholder="Latest Version (e.g. 3.14.14)" />
-              <input id="relUrl" placeholder="Direct .EXE Download URL" />
+              <input id="relUrl" placeholder="Direct .EXE Download URL (GitHub / R2 / CDN)" />
+              <input id="relSha256" placeholder="SHA-256 Checksum (Optional integrity verify)" />
+              <select id="relChannel">
+                <option value="stable">Stable Channel (All Stores)</option>
+                <option value="beta">Beta / Canary Channel (Selected Stores Only)</option>
+              </select>
+            </div>
+            <div class="form-grid" style="margin-top:8px;">
+              <input id="relBetaStores" placeholder="Beta Store IDs (comma-separated, e.g. royal-food)" />
+              <input id="relApkVersion" placeholder="Rider APK Version (e.g. 1.0.0)" />
             </div>
             <div style="margin-top:10px;padding:10px;border:1px dashed #94A3B8;border-radius:8px;background:#F8FAFC;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
@@ -364,8 +378,15 @@
               <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relEnabled" /> Enable Update Popup</label>
               <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="relMandatory" /> Mandatory Update</label>
               <button class="btn btn-primary" onclick="saveAppRelease()">Publish Update</button>
+              <button class="btn" style="background:#0284C7;color:#fff;border:0;" onclick="promoteRelease()">Promote to Stable</button>
+              <button class="btn" style="background:#D97706;color:#fff;border:0;" onclick="pauseRelease(false)">Pause / Resume</button>
+              <button class="btn" style="background:#DC2626;color:#fff;border:0;" onclick="pauseRelease(true)">Rollback Previous</button>
               <button class="btn" onclick="openUpdatePopupTester()">Test Update Popup</button>
               <span id="relStatus" style="font-size:12px;color:#059669;font-weight:600;"></span>
+            </div>
+            <div id="versionAdoptionBox" style="margin-top:14px;padding:10px;border:1px solid #E2E8F0;border-radius:10px;background:#F8FAFC;">
+              <div style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">Store Version Adoption &amp; Ecosystem Sync</div>
+              <div id="adoptionSummary" style="font-size:12px;color:#475569;">Loading store versions...</div>
             </div>
             <div id="updatePreviewModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;">
               <div style="background:#fff;color:#0F172A;border-radius:16px;max-width:440px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.3);">
@@ -860,18 +881,36 @@
     }
 
     async function loadAppRelease() {
-      const [relRes, histRes] = await Promise.all([
+      const [relRes, histRes, adoptRes] = await Promise.all([
         api('/api/admin/app-release'),
         api('/api/admin/release-history'),
+        api('/api/admin/version-adoption'),
       ]);
       const { release: r } = await relRes.json();
       if (r) {
         document.getElementById('relVersion').value = r.version || '';
         document.getElementById('relUrl').value = r.download_url || '';
+        document.getElementById('relSha256').value = r.sha256 || '';
+        document.getElementById('relChannel').value = r.channel === 'beta' ? 'beta' : 'stable';
+        document.getElementById('relBetaStores').value = Array.isArray(r.beta_store_ids) ? r.beta_store_ids.join(', ') : '';
+        document.getElementById('relApkVersion').value = r.apk_version || '1.0.0';
         document.getElementById('relNotes').value = Array.isArray(r.changelog) ? r.changelog.join('\n') : '';
         document.getElementById('relEnabled').checked = Boolean(r.enabled);
         document.getElementById('relMandatory').checked = Boolean(r.mandatory);
+        if (r.paused) {
+          const st = document.getElementById('relStatus');
+          st.textContent = 'ROLLOUT PAUSED (Kill-Switch Active)';
+          st.style.color = '#D97706';
+        }
       }
+      try {
+        const adopt = await adoptRes.json();
+        const verPills = Object.entries(adopt.by_version || {})
+          .map(([v, c]) => `<strong>v${esc(v)}</strong>: ${c} store(s)`)
+          .join(' | ') || 'No POS version heartbeats recorded yet';
+        document.getElementById('adoptionSummary').innerHTML =
+          `Desktop: <strong>v${esc(adopt.ecosystem?.desktop_version || '3.14.13')}</strong> (${esc(adopt.ecosystem?.channel || 'stable')}${adopt.ecosystem?.paused ? ' • PAUSED' : ''}) | Rider APK: <strong>v${esc(adopt.ecosystem?.apk_version || '1.0.0')}</strong><br/>${verPills}`;
+      } catch {}
       const { history } = await histRes.json();
       document.getElementById('releaseHistoryRows').innerHTML = (!history || history.length === 0)
         ? '<tr><td colspan="6" style="text-align:center;color:#64748B;">No release uploads logged yet.</td></tr>'
@@ -967,18 +1006,70 @@
       modal.style.display = 'none';
     }
 
+    async function syncGithubRelease() {
+      const el = document.getElementById('relStatus');
+      const btn = document.getElementById('btnSyncGithub');
+      btn.disabled = true;
+      el.textContent = 'Syncing from GitHub...';
+      el.style.color = '#475569';
+      try {
+        const res = await api('/api/admin/sync-github-release', { method: 'POST', body: JSON.stringify({}) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'GitHub sync failed');
+        if (data.version) document.getElementById('relVersion').value = data.version;
+        if (data.download_url) document.getElementById('relUrl').value = data.download_url;
+        if (data.sha256) document.getElementById('relSha256').value = data.sha256;
+        if (Array.isArray(data.changelog) && data.changelog.length) {
+          document.getElementById('relNotes').value = data.changelog.join('\n');
+        }
+        el.textContent = 'Synced v' + (data.version || '') + ' from GitHub! Click Publish Update.';
+        el.style.color = '#059669';
+      } catch (e) {
+        el.textContent = e.message || 'GitHub sync failed';
+        el.style.color = '#DC2626';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function promoteRelease() {
+      const res = await api('/api/admin/app-release/promote', { method: 'POST', body: '{}' });
+      const data = await res.json();
+      const el = document.getElementById('relStatus');
+      if (res.ok) { el.textContent = 'Promoted v' + data.release.version + ' to Stable!'; el.style.color = '#059669'; loadAppRelease(); }
+      else { el.textContent = data.error || 'Promote failed'; el.style.color = '#DC2626'; }
+    }
+
+    async function pauseRelease(rollback) {
+      const res = await api('/api/admin/app-release/pause', { method: 'POST', body: JSON.stringify({ rollback }) });
+      const data = await res.json();
+      const el = document.getElementById('relStatus');
+      if (res.ok) {
+        el.textContent = rollback
+          ? 'Rolled back to v' + data.release.version
+          : (data.release.paused ? 'Rollout PAUSED!' : 'Rollout RESUMED!');
+        el.style.color = '#D97706';
+        loadAppRelease();
+      } else { el.textContent = data.error || 'Action failed'; el.style.color = '#DC2626'; }
+    }
+
     async function saveAppRelease() {
       const body = {
         version: document.getElementById('relVersion').value.trim(),
         download_url: document.getElementById('relUrl').value.trim(),
+        sha256: document.getElementById('relSha256').value.trim(),
+        channel: document.getElementById('relChannel').value,
+        beta_store_ids: document.getElementById('relBetaStores').value,
+        apk_version: document.getElementById('relApkVersion').value.trim(),
         release_notes: document.getElementById('relNotes').value,
         enabled: document.getElementById('relEnabled').checked,
         mandatory: document.getElementById('relMandatory').checked,
+        paused: false,
       };
       const res = await api('/api/admin/app-release', { method: 'PUT', body: JSON.stringify(body) });
       const data = await res.json();
       const el = document.getElementById('relStatus');
-      if (res.ok) { el.textContent = 'Published v' + data.release.version + '!'; el.style.color = '#059669'; }
+      if (res.ok) { el.textContent = 'Published v' + data.release.version + ' (' + data.release.channel + ')!'; el.style.color = '#059669'; loadAppRelease(); }
       else { el.textContent = data.error || 'Failed'; el.style.color = '#DC2626'; }
     }
 

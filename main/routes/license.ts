@@ -1,12 +1,30 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { Router, Request, Response } from 'express';
+import { getDatabase, getSettingValue } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
 import { requirePermission } from '../services/authorization';
 import { getCachedLicenseState, verifyAndSyncLicense } from '../services/license-sync';
+
+function isTrustedUpdateUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (host === 'github.com' && u.pathname.toLowerCase().startsWith('/vayunex-solution/')) {
+      return true;
+    }
+    if (host.endsWith('.githubusercontent.com')) return true;
+    if (host === 'vayunexsolution.com' || host.endsWith('.vayunexsolution.com')) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 const router = Router();
 const WEBSITE_VERSION_URL = 'https://foodnex.vayunexsolution.com/version.json';
@@ -55,10 +73,15 @@ router.get(
     const currentVersion = getCurrentAppVersion();
     const cached = getCachedLicenseState();
     const licenseServerUrl = String(cached.license_server_url || '').trim().replace(/\/+$/, '');
+    let storeId = '';
+    try {
+      storeId = String(getSettingValue('qr_cloud_store_id') || getSettingValue('business_name') || '').trim();
+    } catch {}
+    const qs = new URLSearchParams({ current_version: currentVersion });
+    if (storeId) qs.set('store_id', storeId);
+    if (cached.license_key) qs.set('license_key', String(cached.license_key));
     const candidateUrls = [
-      ...(licenseServerUrl
-        ? [`${licenseServerUrl}/api/app-update/latest?current_version=${encodeURIComponent(currentVersion)}`]
-        : []),
+      ...(licenseServerUrl ? [`${licenseServerUrl}/api/app-update/latest?${qs.toString()}`] : []),
       WEBSITE_VERSION_URL,
     ];
     for (const url of candidateUrls) {
@@ -72,26 +95,36 @@ router.get(
         if (!response.ok) continue;
         const data = (await response.json()) as {
           enabled?: boolean;
+          paused?: boolean;
+          channel?: string;
           version?: string;
           released_at?: string;
           download_url?: string;
           installer_url?: string;
+          sha256?: string | null;
+          size_bytes?: number;
+          has_update?: boolean;
           changelog?: string[];
           mandatory?: boolean;
         };
-        if (url.includes('/api/app-update/latest') && data.enabled === false) {
+        if (url.includes('/api/app-update/latest') && (data.enabled === false || data.paused === true)) {
           continue;
         }
         const latestVersion = String(data.version || currentVersion);
+        const serverAllowsUpdate = data.has_update !== undefined ? Boolean(data.has_update) : true;
         return res.json({
           ok: true,
           offline: false,
           current_version: currentVersion,
           latest_version: latestVersion,
-          has_update: compareSemver(latestVersion, currentVersion) > 0,
+          has_update: serverAllowsUpdate && compareSemver(latestVersion, currentVersion) > 0,
+          channel: data.channel || 'stable',
+          paused: Boolean(data.paused),
           released_at: data.released_at || null,
           download_url: data.download_url || WEBSITE_DOWNLOAD_URL,
           installer_url: data.installer_url || null,
+          sha256: data.sha256 || null,
+          size_bytes: Number(data.size_bytes || 0),
           changelog: Array.isArray(data.changelog) ? data.changelog : [],
           mandatory: Boolean(data.mandatory),
         });
@@ -209,11 +242,12 @@ router.post(
       return res.status(202).json(activeUpdateDownload);
     }
     const rawUrl = String(req.body?.download_url || '').trim();
+    const expectedSha256 = String(req.body?.expected_sha256 || '').trim().toLowerCase();
     const version = String(req.body?.version || 'latest')
       .replace(/[^a-zA-Z0-9._-]/g, '')
       .slice(0, 32);
-    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
-      return res.status(400).json({ error: 'Invalid update download URL.' });
+    if (!rawUrl || !isTrustedUpdateUrl(rawUrl)) {
+      return res.status(400).json({ error: 'Untrusted or invalid update download URL.' });
     }
 
     const safeFile = path.join(os.tmpdir(), `foodnex-update-${version || 'latest'}.exe`);
@@ -237,11 +271,13 @@ router.post(
         const total = Number(resp.headers.get('content-length') || 0);
         activeUpdateDownload.total_bytes = total;
         const out = fs.createWriteStream(safeFile);
+        const hash = crypto.createHash('sha256');
         const nodeStream = Readable.fromWeb(resp.body as unknown as import('node:stream/web').ReadableStream);
         let received = 0;
 
         await new Promise<void>((resolve, reject) => {
           nodeStream.on('data', (chunk: Buffer) => {
+            hash.update(chunk);
             received += chunk.length;
             activeUpdateDownload.downloaded_bytes = received;
             activeUpdateDownload.percent =
@@ -252,6 +288,13 @@ router.post(
           out.on('finish', () => resolve());
           nodeStream.pipe(out);
         });
+
+        if (expectedSha256 && /^[a-f0-9]{64}$/.test(expectedSha256)) {
+          const actualSha = hash.digest('hex').toLowerCase();
+          if (actualSha !== expectedSha256) {
+            throw new Error('SHA-256 checksum mismatch. Download aborted for safety.');
+          }
+        }
 
         activeUpdateDownload.percent = 100;
         activeUpdateDownload.status = 'ready';
@@ -266,33 +309,48 @@ router.post(
   }),
 );
 
-router.post('/install-update', (_req: Request, res: Response) => {
-  const filePath = activeUpdateDownload.file_path;
-  if (
-    activeUpdateDownload.status !== 'ready' ||
-    !filePath ||
-    !filePath.toLowerCase().endsWith('.exe') ||
-    !fs.existsSync(filePath)
-  ) {
-    return res.status(400).json({ error: 'Downloaded installer not found.' });
-  }
-  try {
-    const child = spawn(filePath, [], { detached: true, stdio: 'ignore' });
-    child.unref();
-    res.json({ ok: true, launched: true });
-    try {
-      const electronMod = require('electron') as { app?: { isPackaged?: boolean; quit?: () => void } };
-      if (electronMod?.app?.isPackaged && typeof electronMod.app.quit === 'function') {
-        setTimeout(() => electronMod.app?.quit?.(), 1200);
-      }
-    } catch {
-      // Dev/headless mode
+router.post(
+  '/install-update',
+  asyncHandler(async (_req: Request, res: Response) => {
+    const filePath = activeUpdateDownload.file_path;
+    if (
+      activeUpdateDownload.status !== 'ready' ||
+      !filePath ||
+      !filePath.toLowerCase().endsWith('.exe') ||
+      !fs.existsSync(filePath)
+    ) {
+      return res.status(400).json({ error: 'Downloaded installer not found.' });
     }
-  } catch (err) {
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Could not launch installer.',
-    });
-  }
-});
+    let backupPath: string | null = null;
+    try {
+      const db = getDatabase();
+      const userDataDir = process.env.FLO_USER_DATA_DIR || path.dirname(db.name);
+      const backupDir = path.join(userDataDir, 'backups');
+      fs.mkdirSync(backupDir, { recursive: true });
+      const ver = activeUpdateDownload.version || 'next';
+      backupPath = path.join(backupDir, `pre-update-${ver}-${Date.now()}.db`);
+      await db.backup(backupPath);
+    } catch {
+      // Best-effort pre-update backup; continue launch
+    }
+    try {
+      const child = spawn(filePath, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      res.json({ ok: true, launched: true, backup_path: backupPath });
+      try {
+        const electronMod = require('electron') as { app?: { isPackaged?: boolean; quit?: () => void } };
+        if (electronMod?.app?.isPackaged && typeof electronMod.app.quit === 'function') {
+          setTimeout(() => electronMod.app?.quit?.(), 1200);
+        }
+      } catch {
+        // Dev/headless mode
+      }
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Could not launch installer.',
+      });
+    }
+  }),
+);
 
 export const licenseRoutes = router;

@@ -301,6 +301,27 @@ export default function KhataPage() {
     }
   };
 
+  const handleExportCsv = async (customerId: string, customerName?: string) => {
+    try {
+      const res = await api.get<Blob>(
+        `/khata/accounts/${encodeURIComponent(customerId)}/export`,
+        { responseType: 'blob' },
+      );
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      const safeName = (customerName || 'customer').replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.href = url;
+      a.download = `khata-${safeName}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success('Khata CSV exported');
+    } catch (err: unknown) {
+      toast.error(getErrMsg(err, 'Failed to export Khata CSV'));
+    }
+  };
+
   const sendWhatsAppReminder = (
     name: string,
     phone: string | null,
@@ -737,13 +758,14 @@ export default function KhataPage() {
                     WhatsApp Reminder
                   </button>
                 )}
-                <a
-                  href={`/api/khata/accounts/${encodeURIComponent(selectedCustomerId)}/export`}
+                <button
+                  type="button"
+                  onClick={() => void handleExportCsv(selectedCustomerId, detailData?.customer?.name)}
                   className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted flex items-center gap-1.5"
                 >
                   <Download className="size-3.5" />
                   Export CSV
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedCustomerId(null)}

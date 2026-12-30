@@ -894,10 +894,13 @@ app.post('/api/public/download-track', async (req, res) => {
       html: `<div style="font-family:Arial,sans-serif;padding:20px;border:1px solid #dbeafe;border-radius:10px;"><h3 style="color:#111D4A;margin-top:0;">New FoodNex .EXE Download</h3><p><strong>Name:</strong> ${cleanName}<br/><strong>Email:</strong> ${cleanEmail || '-'}<br/><strong>Phone:</strong> ${cleanPhone}<br/><strong>Cafe:</strong> ${cleanBiz || '-'}<br/><strong>City:</strong> ${cleanCity || '-'}<br/><strong>IP:</strong> ${ipAddress || '-'}</p></div>`,
     }).catch(() => {});
 
+    const latestRel = readLocalDb().app_release;
     res.status(201).json({
       ok: true,
       id: dlRecord.id,
-      download_url: 'https://foodnex.vayunexsolution.com/downloads/foodnex-3.14.12-win-x64.exe',
+      download_url:
+        (latestRel && latestRel.download_url) ||
+        'https://foodnex.vayunexsolution.com/download/',
     });
   } catch (err) {
     console.error('[SuperAdmin] download-track error:', err);
@@ -1654,23 +1657,58 @@ app.get('/api/app-update/latest', (req, res) => {
   const rel = db.app_release || {
     version: '3.14.13',
     download_url: 'https://foodnex.vayunexsolution.com/download/',
+    sha256: '',
+    size_bytes: 0,
+    channel: 'stable',
+    beta_store_ids: [],
     changelog: [],
     mandatory: false,
     enabled: false,
+    paused: false,
     released_at: null,
   };
-  const current = String(req.query.current_version || '0.0.0');
-  const enabled = Boolean(rel.enabled);
-  const hasUpdate = enabled && compareSemverStr(rel.version, current) > 0;
+  const current = String(req.query.current_version || '0.0.0').trim();
+  const storeId = String(req.query.store_id || '').trim();
+  const licenseKey = String(req.query.license_key || '').trim();
+  const storeIdentity = storeId || licenseKey;
+
+  if (storeIdentity) {
+    db.store_versions = db.store_versions && typeof db.store_versions === 'object' ? db.store_versions : {};
+    db.store_versions[storeIdentity] = {
+      store_id: storeId || null,
+      license_key: licenseKey || null,
+      current_version: current,
+      last_seen_at: new Date().toISOString(),
+    };
+    try {
+      writeLocalDb(db);
+    } catch {}
+  }
+
+  const enabled = Boolean(rel.enabled) && !Boolean(rel.paused);
+  const channel = rel.channel === 'beta' ? 'beta' : 'stable';
+  const betaTargets = Array.isArray(rel.beta_store_ids)
+    ? rel.beta_store_ids.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+    : [];
+  const allowedForStore =
+    channel === 'stable' ||
+    (storeId && betaTargets.includes(storeId.toLowerCase())) ||
+    (licenseKey && betaTargets.includes(licenseKey.toLowerCase()));
+
+  const hasUpdate = enabled && allowedForStore && compareSemverStr(rel.version, current) > 0;
   res.json({
     ok: true,
-    enabled,
+    enabled: Boolean(rel.enabled),
+    paused: Boolean(rel.paused),
+    channel,
     current_version: current,
     version: rel.version,
     latest_version: rel.version,
     has_update: hasUpdate,
     download_url: rel.download_url || 'https://foodnex.vayunexsolution.com/download/',
     installer_url: rel.download_url || null,
+    sha256: rel.sha256 || null,
+    size_bytes: Number(rel.size_bytes || 0),
     changelog: Array.isArray(rel.changelog) ? rel.changelog : [],
     mandatory: Boolean(rel.mandatory),
     released_at: rel.released_at || null,
@@ -1736,15 +1774,23 @@ app.get('/api/admin/delivery-khata', requireAdmin, (_req, res) => {
 });
 
 app.get('/api/admin/app-release', requireAdmin, (_req, res) => {
-  const rel = readLocalDb().app_release || {
+  const db = readLocalDb();
+  const rel = db.app_release || {
     version: '3.14.13',
     download_url: 'https://foodnex.vayunexsolution.com/download/',
+    sha256: '',
+    size_bytes: 0,
+    channel: 'stable',
+    beta_store_ids: [],
+    apk_version: '1.0.0',
+    apk_url: 'https://foodnex-delivery.vayunexsolution.com/FoodNex-Rider.apk',
     changelog: [],
     mandatory: false,
     enabled: false,
+    paused: false,
     released_at: null,
   };
-  res.json({ release: rel });
+  res.json({ release: rel, previous_release: db.previous_app_release || null });
 });
 
 app.put('/api/admin/app-release', requireAdmin, (req, res) => {
@@ -1757,17 +1803,136 @@ app.put('/api/admin/app-release', requireAdmin, (req, res) => {
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean);
+  const betaStoreIds = Array.isArray(body.beta_store_ids)
+    ? body.beta_store_ids.map((s) => String(s).trim()).filter(Boolean)
+    : String(body.beta_store_ids || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
   const db = readLocalDb();
+  if (db.app_release && db.app_release.version && db.app_release.version !== version) {
+    db.previous_app_release = db.app_release;
+  }
   db.app_release = {
     version,
     download_url: String(body.download_url || '').trim(),
+    sha256: String(body.sha256 || '').trim().toLowerCase(),
+    size_bytes: Number(body.size_bytes || 0),
+    channel: body.channel === 'beta' ? 'beta' : 'stable',
+    beta_store_ids: betaStoreIds,
+    apk_version: String(body.apk_version || db.app_release?.apk_version || '1.0.0').trim(),
+    apk_url: String(
+      body.apk_url ||
+        db.app_release?.apk_url ||
+        'https://foodnex-delivery.vayunexsolution.com/FoodNex-Rider.apk',
+    ).trim(),
     changelog,
     mandatory: Boolean(body.mandatory),
     enabled: body.enabled !== false,
+    paused: Boolean(body.paused),
     released_at: new Date().toISOString(),
   };
   writeLocalDb(db);
   res.json({ ok: true, release: db.app_release });
+});
+
+app.post('/api/admin/app-release/promote', requireAdmin, (_req, res) => {
+  const db = readLocalDb();
+  if (!db.app_release) return res.status(404).json({ error: 'No release configured' });
+  db.app_release.channel = 'stable';
+  db.app_release.enabled = true;
+  db.app_release.paused = false;
+  db.app_release.released_at = new Date().toISOString();
+  writeLocalDb(db);
+  res.json({ ok: true, release: db.app_release });
+});
+
+app.post('/api/admin/app-release/pause', requireAdmin, (req, res) => {
+  const db = readLocalDb();
+  if (!db.app_release) return res.status(404).json({ error: 'No release configured' });
+  const rollback = Boolean(req.body?.rollback);
+  if (rollback && db.previous_app_release) {
+    const current = db.app_release;
+    db.app_release = { ...db.previous_app_release, paused: false, enabled: true };
+    db.previous_app_release = current;
+  } else {
+    db.app_release.paused = req.body?.paused !== undefined ? Boolean(req.body.paused) : !db.app_release.paused;
+  }
+  writeLocalDb(db);
+  res.json({ ok: true, release: db.app_release });
+});
+
+app.post('/api/admin/sync-github-release', requireAdmin, async (req, res) => {
+  try {
+    const repo = 'vayunex-solution/foodNex';
+    const tag = String(req.body?.tag || '').trim();
+    const apiUrl = tag
+      ? `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`
+      : `https://api.github.com/repos/${repo}/releases/latest`;
+    const ghRes = await fetch(apiUrl, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'FoodNex-SuperAdmin/1.0',
+      },
+    });
+    if (!ghRes.ok) {
+      return res.status(ghRes.status).json({ error: `GitHub API returned HTTP ${ghRes.status}` });
+    }
+    const rel = await ghRes.json();
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const exeAsset = assets.find((a) => String(a.name || '').toLowerCase().endsWith('.exe'));
+    const shaAsset = assets.find((a) => String(a.name || '').toLowerCase().endsWith('.sha256'));
+    let sha256 = '';
+    if (shaAsset && shaAsset.browser_download_url) {
+      try {
+        const sRes = await fetch(shaAsset.browser_download_url);
+        if (sRes.ok) {
+          sha256 = (await sRes.text()).trim().split(/\s+/)[0].toLowerCase();
+        }
+      } catch {}
+    }
+    const version = String(rel.tag_name || rel.name || '').replace(/^v/i, '').trim();
+    const changelog = String(rel.body || '')
+      .split('\n')
+      .map((s) => s.replace(/^[-*]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 12);
+    res.json({
+      ok: true,
+      version,
+      download_url: exeAsset ? exeAsset.browser_download_url : '',
+      size_bytes: exeAsset ? Number(exeAsset.size || 0) : 0,
+      sha256,
+      changelog,
+      published_at: rel.published_at || null,
+    });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'GitHub sync failed' });
+  }
+});
+
+app.get('/api/admin/version-adoption', requireAdmin, (_req, res) => {
+  const db = readLocalDb();
+  const map = db.store_versions && typeof db.store_versions === 'object' ? db.store_versions : {};
+  const stores = Object.values(map).sort((a, b) =>
+    String(b.last_seen_at || '').localeCompare(String(a.last_seen_at || '')),
+  );
+  const byVersion = {};
+  for (const s of stores) {
+    const v = s.current_version || 'unknown';
+    byVersion[v] = (byVersion[v] || 0) + 1;
+  }
+  res.json({
+    by_version: byVersion,
+    stores,
+    ecosystem: {
+      desktop_version: db.app_release?.version || '3.14.13',
+      channel: db.app_release?.channel || 'stable',
+      paused: Boolean(db.app_release?.paused),
+      apk_version: db.app_release?.apk_version || '1.0.0',
+      apk_url: db.app_release?.apk_url || 'https://foodnex-delivery.vayunexsolution.com/FoodNex-Rider.apk',
+    },
+  });
 });
 
 const RELEASES_DIR = path.join(__dirname, 'uploads', 'releases');
