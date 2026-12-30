@@ -120,7 +120,17 @@
             <option value="rc">Vehicle RC</option>
           </select>
           <label id="kycFileLabel" class="muted" style="display:block;margin-top:10px;">Take Live Selfie (Front Camera • Max 5MB)</label>
-          <input id="kycFile" class="input" type="file" accept="image/*" capture="user" onchange="previewKycFile()" required />
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+            <button type="button" id="openCamBtn" class="btn" style="background:#0f172a;color:#fff;padding:10px 12px;font-size:13px;width:auto;white-space:nowrap;" onclick="openLiveCamera()">📷 Open Camera</button>
+            <input id="kycFile" class="input" style="margin-top:0;" type="file" accept="image/*" capture="user" onchange="previewKycFile()" />
+          </div>
+          <div id="liveCamBox" class="hidden" style="margin-top:10px;text-align:center;background:#0f172a;padding:10px;border-radius:12px;">
+            <video id="liveCamVideo" autoplay playsinline style="width:100%;max-height:240px;border-radius:8px;background:#000;"></video>
+            <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+              <button type="button" class="btn btn-primary" style="width:auto;padding:8px 16px;" onclick="captureLivePhoto()">📸 Capture Photo</button>
+              <button type="button" class="btn" style="width:auto;padding:8px 14px;background:#334155;color:#fff;" onclick="stopLiveCamera()">Close</button>
+            </div>
+          </div>
           <div id="kycPreviewBox" class="hidden" style="margin-top:10px;text-align:center;">
             <img id="kycPreviewImg" alt="Preview" style="max-height:180px;border-radius:10px;border:1px solid #cbd5e1;" />
           </div>
@@ -566,10 +576,15 @@ async function submitComplete(btn) {
   }
 }
 
+let liveCamStream = null;
+let capturedDataUrl = '';
+
 function onKycTypeChange() {
   const type = document.getElementById('kycType').value;
   const fileEl = document.getElementById('kycFile');
   const labelEl = document.getElementById('kycFileLabel');
+  stopLiveCamera();
+  capturedDataUrl = '';
   if (type === 'selfie') {
     fileEl.setAttribute('accept', 'image/*');
     fileEl.setAttribute('capture', 'user');
@@ -583,7 +598,51 @@ function onKycTypeChange() {
   document.getElementById('kycPreviewBox').classList.add('hidden');
 }
 
+async function openLiveCamera() {
+  const type = document.getElementById('kycType').value;
+  const facing = type === 'selfie' ? 'user' : 'environment';
+  const msgEl = document.getElementById('kycMsg');
+  msgEl.textContent = '';
+  try {
+    stopLiveCamera();
+    liveCamStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facing }, width: { ideal: 960 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    const vid = document.getElementById('liveCamVideo');
+    vid.srcObject = liveCamStream;
+    document.getElementById('liveCamBox').classList.remove('hidden');
+  } catch (err) {
+    msgEl.style.color = '#dc2626';
+    msgEl.textContent = 'Camera access denied or unavailable. Please allow Camera permission or choose a file.';
+  }
+}
+
+function stopLiveCamera() {
+  if (liveCamStream) {
+    liveCamStream.getTracks().forEach((t) => t.stop());
+    liveCamStream = null;
+  }
+  const box = document.getElementById('liveCamBox');
+  if (box) box.classList.add('hidden');
+}
+
+function captureLivePhoto() {
+  const vid = document.getElementById('liveCamVideo');
+  if (!vid || !vid.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = vid.videoWidth;
+  canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0);
+  capturedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  document.getElementById('kycPreviewImg').src = capturedDataUrl;
+  document.getElementById('kycPreviewBox').classList.remove('hidden');
+  document.getElementById('kycFile').value = '';
+  stopLiveCamera();
+}
+
 function previewKycFile() {
+  capturedDataUrl = '';
   const file = document.getElementById('kycFile').files[0];
   const box = document.getElementById('kycPreviewBox');
   const img = document.getElementById('kycPreviewImg');
@@ -601,17 +660,37 @@ function previewKycFile() {
 
 async function uploadKyc(e) {
   e.preventDefault();
+  const msgEl = document.getElementById('kycMsg');
+  const docType = document.getElementById('kycType').value;
+  if (capturedDataUrl) {
+    const res = await fetch('/api/rider/kyc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ doc_type: docType, original_name: docType + '_camera.jpg', base64_data: capturedDataUrl }),
+    });
+    const data = await res.json();
+    msgEl.style.color = res.ok ? '#059669' : '#dc2626';
+    msgEl.textContent = data.message || data.error || '';
+    if (res.ok) {
+      capturedDataUrl = '';
+      document.getElementById('kycPreviewBox').classList.add('hidden');
+    }
+    return;
+  }
   const file = document.getElementById('kycFile').files[0];
-  if (!file) return;
+  if (!file) {
+    msgEl.style.color = '#dc2626';
+    msgEl.textContent = 'Please click Open Camera or choose a photo first.';
+    return;
+  }
   const reader = new FileReader();
   reader.onload = async () => {
     const res = await fetch('/api/rider/kyc', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ doc_type: document.getElementById('kycType').value, original_name: file.name, base64_data: reader.result }),
+      body: JSON.stringify({ doc_type: docType, original_name: file.name, base64_data: reader.result }),
     });
     const data = await res.json();
-    const msgEl = document.getElementById('kycMsg');
     msgEl.style.color = res.ok ? '#059669' : '#dc2626';
     msgEl.textContent = data.message || data.error || '';
   };
