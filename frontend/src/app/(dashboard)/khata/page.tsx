@@ -12,6 +12,9 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   RefreshCw,
+  Monitor,
+  QrCode,
+  Bike,
 } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -397,36 +400,41 @@ export default function KhataPage() {
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            { id: 'all', label: 'All Khata', amount: summary?.total_udhaar || 0 },
-            { id: 'pos', label: '🖥️ POS / Counter', amount: summary?.channel_breakdown?.pos_udhaar || 0 },
-            { id: 'qr', label: '📱 QR Ordering', amount: summary?.channel_breakdown?.qr_udhaar || 0 },
+            { id: 'all', label: 'All Khata', amount: summary?.total_udhaar || 0, Icon: BookOpenCheck },
+            { id: 'pos', label: 'POS / Counter', amount: summary?.channel_breakdown?.pos_udhaar || 0, Icon: Monitor },
+            { id: 'qr', label: 'QR Ordering', amount: summary?.channel_breakdown?.qr_udhaar || 0, Icon: QrCode },
             {
               id: 'delivery',
-              label: `🛵 Delivery & Rider QR (${summary?.channel_breakdown?.delivery_pending_accounts || 0} pending)`,
+              label: `Delivery & Rider QR (${summary?.channel_breakdown?.delivery_pending_accounts || 0} pending)`,
               amount: summary?.channel_breakdown?.delivery_udhaar || 0,
+              Icon: Bike,
             },
           ] as const
-        ).map((tabItem) => (
-          <button
-            key={tabItem.id}
-            type="button"
-            onClick={() => setChannelFilter(tabItem.id)}
-            className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors flex items-center gap-2 ${
-              channelFilter === tabItem.id
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                : 'bg-card text-foreground border-border hover:bg-muted'
-            }`}
-          >
-            <span>{tabItem.label}</span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                channelFilter === tabItem.id ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'
+        ).map((tabItem) => {
+          const TabIcon = tabItem.Icon;
+          return (
+            <button
+              key={tabItem.id}
+              type="button"
+              onClick={() => setChannelFilter(tabItem.id)}
+              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors flex items-center gap-2 ${
+                channelFilter === tabItem.id
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                  : 'bg-card text-foreground border-border hover:bg-muted'
               }`}
             >
-              {fmtMoney(tabItem.amount)}
-            </span>
-          </button>
-        ))}
+              <TabIcon className="size-3.5 shrink-0" />
+              <span>{tabItem.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  channelFilter === tabItem.id ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'
+                }`}
+              >
+                {fmtMoney(tabItem.amount)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Search */}
@@ -491,18 +499,18 @@ export default function KhataPage() {
                         <div className="text-xs text-muted-foreground">{acc.phone || 'No phone'}</div>
                         <div className="flex flex-wrap items-center gap-1 mt-1">
                           {Number(acc.delivery_udhaar || 0) > 0 && (
-                            <span className="rounded-md bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[10px] font-semibold">
-                              🛵 Delivery {fmtMoney(Number(acc.delivery_udhaar))}
+                            <span className="rounded-md bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                              <Bike className="size-3" /> Delivery {fmtMoney(Number(acc.delivery_udhaar))}
                             </span>
                           )}
                           {Number(acc.qr_udhaar || 0) > 0 && (
-                            <span className="rounded-md bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-semibold">
-                              📱 QR {fmtMoney(Number(acc.qr_udhaar))}
+                            <span className="rounded-md bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                              <QrCode className="size-3" /> QR {fmtMoney(Number(acc.qr_udhaar))}
                             </span>
                           )}
                           {Number(acc.pos_udhaar || 0) > 0 && (
-                            <span className="rounded-md bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-semibold">
-                              🖥️ POS {fmtMoney(Number(acc.pos_udhaar))}
+                            <span className="rounded-md bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                              <Monitor className="size-3" /> POS {fmtMoney(Number(acc.pos_udhaar))}
                             </span>
                           )}
                           {acc.last_reminder_at && (
