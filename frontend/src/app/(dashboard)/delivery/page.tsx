@@ -116,6 +116,9 @@ export default function DeliveryPage() {
   const [kycDocs, setKycDocs] = useState<RiderDocumentRow[]>([]);
   const [kycPreviews, setKycPreviews] = useState<Record<string, { url: string; mime: string }>>({});
   const [kycLoading, setKycLoading] = useState(false);
+  const [reviewingDocId, setReviewingDocId] = useState<string | null>(null);
+  const [rejectingDocId, setRejectingDocId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>('Unclear photo');
 
   const [settings, setSettings] = useState({
     delivery_portal_url: 'https://foodnex-delivery.vayunexsolution.com',
@@ -264,16 +267,21 @@ export default function DeliveryPage() {
     }
   };
 
-  const handleReviewDoc = async (docId: string, status: 'approved' | 'rejected') => {
-    const reviewer_note =
-      status === 'rejected' ? window.prompt('Reason for rejection (shown to rider):') || 'Unclear photo' : undefined;
+  const handleReviewDoc = async (docId: string, status: 'approved' | 'rejected', reason?: string) => {
+    setReviewingDocId(docId);
     try {
-      await api.patch(`/delivery/documents/${encodeURIComponent(docId)}`, { status, reviewer_note });
+      await api.patch(`/delivery/documents/${encodeURIComponent(docId)}`, {
+        status,
+        reviewer_note: status === 'rejected' ? (reason || 'Unclear photo').trim() : undefined,
+      });
+      setKycDocs((prev) => prev.map((d) => (d.id === docId ? { ...d, status } : d)));
+      setRejectingDocId(null);
       toast.success(`Document marked ${status}`);
-      if (kycRider) await openKycModal(kycRider);
       await loadOverview();
-    } catch {
-      toast.error('Failed to update document status');
+    } catch (err: unknown) {
+      toast.error(getErrMsg(err, 'Failed to update document status'));
+    } finally {
+      setReviewingDocId(null);
     }
   };
 
@@ -998,19 +1006,44 @@ export default function DeliveryPage() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleReviewDoc(doc.id, 'approved')}
-                          className="flex-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1"
+                          disabled={reviewingDocId === doc.id}
+                          onClick={() => void handleReviewDoc(doc.id, 'approved')}
+                          className="flex-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-50"
                         >
-                          <CheckCircle2 className="size-3" /> Approve
+                          <CheckCircle2 className="size-3" />{' '}
+                          {reviewingDocId === doc.id ? 'Saving...' : doc.status === 'approved' ? 'Approved' : 'Approve'}
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleReviewDoc(doc.id, 'rejected')}
-                          className="flex-1 rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1"
+                          disabled={reviewingDocId === doc.id}
+                          onClick={() => {
+                            setRejectingDocId(rejectingDocId === doc.id ? null : doc.id);
+                            setRejectReason('Unclear photo');
+                          }}
+                          className="flex-1 rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-50"
                         >
                           <XCircle className="size-3" /> Reject
                         </button>
                       </div>
+                      {rejectingDocId === doc.id && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Rejection reason..."
+                            className="flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={reviewingDocId === doc.id}
+                            onClick={() => void handleReviewDoc(doc.id, 'rejected', rejectReason)}
+                            className="rounded-md bg-red-700 px-2.5 py-1 text-xs font-semibold text-white"
+                          >
+                            Confirm
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
