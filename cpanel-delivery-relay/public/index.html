@@ -312,6 +312,7 @@ async function handleLogin(e) {
 function logout() {
   localStorage.removeItem('fn_rider_token');
   token = '';
+  fetch('/api/rider/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   if (window.FoodNexNative && typeof window.FoodNexNative.stopService === 'function') {
     window.FoodNexNative.stopService();
   }
@@ -617,6 +618,25 @@ async function uploadKyc(e) {
   reader.readAsDataURL(file);
 }
 
+async function connectRiderSse() {
+  try {
+    const res = await fetch('/api/rider/sse-ticket', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    const data = await res.json();
+    const url = data && data.ticket
+      ? '/api/rider/events?ticket=' + encodeURIComponent(data.ticket)
+      : '/api/rider/events?token=' + encodeURIComponent(token);
+    if (sse) sse.close();
+    sse = new EventSource(url);
+    sse.addEventListener('new_broadcast', () => fetchDashboard());
+    sse.addEventListener('order_claimed', () => fetchDashboard());
+    sse.addEventListener('state_updated', () => fetchDashboard());
+  } catch {}
+}
+
 function bootApp() {
   if (window.FoodNexNative && typeof window.FoodNexNative.syncAuth === 'function' && token) {
     window.FoodNexNative.syncAuth(token, window.location.origin);
@@ -626,10 +646,7 @@ function bootApp() {
   document.getElementById('dutyWrap').classList.remove('hidden');
   document.getElementById('bottomNav').classList.remove('hidden');
   fetchDashboard();
-  sse = new EventSource('/api/rider/events?token=' + encodeURIComponent(token));
-  sse.addEventListener('new_broadcast', () => fetchDashboard());
-  sse.addEventListener('order_claimed', () => fetchDashboard());
-  sse.addEventListener('state_updated', () => fetchDashboard());
+  void connectRiderSse();
   setInterval(fetchDashboard, 15000);
 }
 

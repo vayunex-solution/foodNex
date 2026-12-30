@@ -36,10 +36,25 @@ const app = express();
 const PORT = Number.parseInt(process.env.PORT || '3005', 10);
 const DATA_DIR = path.resolve(process.env.QR_RELAY_DATA_DIR || path.join(__dirname, 'data'));
 const SYNC_SECRET = (process.env.QR_CLOUD_SYNC_SECRET || '').trim();
+const STORE_SYNC_SECRETS = (() => {
+  try {
+    const raw = (process.env.STORE_SYNC_SECRETS || '').trim();
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+})();
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 app.use(express.json({ limit: '5mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
+  next();
+});
 
 function safeStoreId(raw) {
   const clean = String(raw || 'default')
@@ -68,9 +83,22 @@ function writeJson(filePath, data) {
 }
 
 function verifySyncSecret(req, res) {
-  if (!SYNC_SECRET) return true;
+  const storeId = safeStoreId(req.body?.store_id || req.query?.store_id);
+  const storeExpected = STORE_SYNC_SECRETS && typeof STORE_SYNC_SECRETS[storeId] === 'string'
+    ? STORE_SYNC_SECRETS[storeId].trim()
+    : '';
+  const expected = storeExpected || SYNC_SECRET;
+  if (!expected) {
+    if (process.env.NODE_ENV === 'production') {
+      res.status(401).json({ error: 'Sync secret not configured' });
+      return false;
+    }
+    return true;
+  }
   const header = String(req.headers['x-cafenex-sync-secret'] || '').trim();
-  if (header !== SYNC_SECRET) {
+  const a = Buffer.from(header);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     res.status(401).json({ error: 'Invalid sync secret' });
     return false;
   }

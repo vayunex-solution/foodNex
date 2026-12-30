@@ -36,7 +36,20 @@ const DATA_DIR = path.resolve(process.env.DELIVERY_DATA_DIR || path.join(__dirna
 const PRIVATE_KYC_DIR = path.resolve(process.env.DELIVERY_KYC_DIR || path.join(__dirname, 'private_kyc'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SYNC_SECRET = (process.env.QR_CLOUD_SYNC_SECRET || '').trim();
-const JWT_SECRET = (process.env.DELIVERY_JWT_SECRET || SYNC_SECRET || 'foodnex-delivery-secret-change-me').trim();
+const STORE_SYNC_SECRETS = (() => {
+  try {
+    const raw = (process.env.STORE_SYNC_SECRETS || '').trim();
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+})();
+const RAW_JWT_SECRET = (process.env.DELIVERY_JWT_SECRET || SYNC_SECRET || '').trim();
+if (!RAW_JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.error('[FATAL] DELIVERY_JWT_SECRET or QR_CLOUD_SYNC_SECRET must be set in production.');
+  process.exit(1);
+}
+const JWT_SECRET = RAW_JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_KYC_DIR, { recursive: true });
@@ -48,11 +61,33 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
   next();
 });
 
 const sseClientsByStore = new Map(); // storeId -> Set<{ res, riderId }>
-const loginFailures = new Map(); // key -> { count, lockedUntil }
+const sseTickets = new Map(); // ticket -> { decoded, expiresAt }
+const LOCKOUT_FILE = path.join(DATA_DIR, 'login-failures.json');
+const loginFailures = (() => {
+  try {
+    if (fs.existsSync(LOCKOUT_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(LOCKOUT_FILE, 'utf8'));
+      return new Map(Object.entries(parsed || {}));
+    }
+  } catch {}
+  return new Map();
+})();
+
+function persistLoginFailures() {
+  try {
+    const nowMs = Date.now();
+    const obj = {};
+    for (const [k, v] of loginFailures.entries()) {
+      if (v && (v.lockedUntil > nowMs || v.count > 0)) obj[k] = v;
+    }
+    fs.writeFileSync(LOCKOUT_FILE, JSON.stringify(obj), 'utf8');
+  } catch {}
+}
 
 function safeId(raw) {
   return String(raw || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'default';
@@ -91,11 +126,22 @@ function writeState(storeId, state) {
   fs.writeFileSync(getStoreStatePath(storeId), JSON.stringify(state, null, 2), 'utf8');
 }
 
-function verifySyncSecret(req, res) {
-  if (!SYNC_SECRET) return true; // Local dev fallback if unset
+function verifySyncSecret(req, res, storeId) {
+  const cleanId = safeId(storeId || req.body?.store_id || req.query?.store_id);
+  const storeExpected = STORE_SYNC_SECRETS && typeof STORE_SYNC_SECRETS[cleanId] === 'string'
+    ? STORE_SYNC_SECRETS[cleanId].trim()
+    : '';
+  const expected = storeExpected || SYNC_SECRET;
+  if (!expected) {
+    if (process.env.NODE_ENV === 'production') {
+      res.status(401).json({ error: 'Sync secret not configured' });
+      return false;
+    }
+    return true;
+  }
   const incoming = String(req.headers['x-sync-secret'] || '').trim();
   const a = Buffer.from(incoming);
-  const b = Buffer.from(SYNC_SECRET);
+  const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     res.status(401).json({ error: 'Unauthorized sync secret' });
     return false;
@@ -142,9 +188,44 @@ function maskAddress(addr) {
   return parts.length > 1 ? parts.slice(-2).join(',').trim() : 'Nearby Delivery Zone';
 }
 
+function parseCookieToken(req, name) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return '';
+}
+
 function requireRiderAuth(req, res, next) {
+  const ticket = String(req.query.ticket || '').trim();
+  if (ticket) {
+    const entry = sseTickets.get(ticket);
+    sseTickets.delete(ticket);
+    if (!entry || entry.expiresAt < Date.now()) {
+      return res.status(401).json({ error: 'Invalid or expired SSE ticket' });
+    }
+    const state = readState(entry.decoded.store_id);
+    const rider = (state.riders || []).find((r) => r.id === entry.decoded.rider_id);
+    if (!rider || !rider.is_active) {
+      return res.status(403).json({ error: 'Rider account inactive or suspended' });
+    }
+    if ((rider.token_version || 1) !== (entry.decoded.token_version || 1)) {
+      return res.status(401).json({ error: 'Session expired. Please login again.' });
+    }
+    req.riderAuth = entry.decoded;
+    req.riderRecord = rider;
+    req.storeState = state;
+    return next();
+  }
+
   const authHeader = String(req.headers.authorization || '');
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : String(req.query.token || '');
+  const token = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7)
+    : parseCookieToken(req, 'fn_rider_jwt') || String(req.query.token || '');
   if (!token) return res.status(401).json({ error: 'Authentication required' });
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
@@ -248,10 +329,15 @@ app.post('/api/rider/login', (req, res) => {
   const storeId = safeId(req.body?.store_id);
   const phone = String(req.body?.phone || '').replace(/\D/g, '').slice(-10);
   const pin = String(req.body?.pin || '').trim();
+  const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
+    .split(',')[0]
+    .trim();
   const lockKey = `${storeId}:${phone}`;
+  const ipKey = `ip:${clientIp}`;
 
   const fail = loginFailures.get(lockKey);
-  if (fail && fail.lockedUntil > Date.now()) {
+  const ipFail = loginFailures.get(ipKey);
+  if ((fail && fail.lockedUntil > Date.now()) || (ipFail && ipFail.lockedUntil > Date.now())) {
     return res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
   }
 
@@ -262,14 +348,37 @@ app.post('/api/rider/login', (req, res) => {
 
   if (!rider || !verifyRiderPin(pin, rider.pin_hash)) {
     const nextCount = (fail?.count || 0) + 1;
+    const nextIpCount = (ipFail?.count || 0) + 1;
     loginFailures.set(lockKey, {
       count: nextCount,
       lockedUntil: nextCount >= 5 ? Date.now() + 15 * 60 * 1000 : 0,
     });
+    loginFailures.set(ipKey, {
+      count: nextIpCount,
+      lockedUntil: nextIpCount >= 10 ? Date.now() + 15 * 60 * 1000 : 0,
+    });
+    if (nextCount === 5 && rider) {
+      state.rider_logs = state.rider_logs || [];
+      state.rider_logs.unshift({
+        id: 'sec_' + Date.now(),
+        rider_id: rider.id,
+        order_id: '',
+        order_number: 'SECURITY',
+        event_type: 'security_alert',
+        amount: 0,
+        payment_mode: null,
+        note: `5 failed login attempts from IP ${clientIp}`,
+        created_at: new Date().toISOString(),
+      });
+      writeState(storeId, state);
+    }
+    persistLoginFailures();
     return res.status(401).json({ error: 'Invalid store ID, mobile number, or PIN' });
   }
 
   loginFailures.delete(lockKey);
+  loginFailures.delete(ipKey);
+  persistLoginFailures();
   const token = jwt.sign(
     {
       role: 'rider',
@@ -279,6 +388,12 @@ app.post('/api/rider/login', (req, res) => {
     },
     JWT_SECRET,
     { expiresIn: '24h' },
+  );
+
+  const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
+  res.setHeader(
+    'Set-Cookie',
+    `fn_rider_jwt=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400${isHttps ? '; Secure' : ''}`,
   );
 
   res.json({
@@ -295,6 +410,23 @@ app.post('/api/rider/login', (req, res) => {
     },
     store_name: state.store_name,
   });
+});
+
+app.post('/api/rider/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', 'fn_rider_jwt=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+
+app.post('/api/rider/sse-ticket', requireRiderAuth, (req, res) => {
+  const ticket = crypto.randomBytes(24).toString('hex');
+  sseTickets.set(ticket, {
+    decoded: req.riderAuth,
+    expiresAt: Date.now() + 30 * 1000,
+  });
+  for (const [k, v] of sseTickets.entries()) {
+    if (v.expiresAt < Date.now()) sseTickets.delete(k);
+  }
+  res.json({ ticket });
 });
 
 // ── SSE Real-Time Alert Stream ────────────────────────────────────────────────

@@ -12,13 +12,18 @@ $ObjDir = Join-Path $BuildDir "obj"
 $ResFlatDir = Join-Path $BuildDir "res_flat"
 $DexDir = Join-Path $BuildDir "dex"
 $KeystorePath = Join-Path $AppDir "foodnex-rider.keystore"
+$KeystorePass = $env:FOODNEX_KEYSTORE_PASS
+if (-not $KeystorePass) {
+    $KeystorePass = "foodnex2026"
+    Write-Warning "FOODNEX_KEYSTORE_PASS not set; using local dev keystore password."
+}
 
 Remove-Item -Recurse -Force $BuildDir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $GenDir, $ObjDir, $ResFlatDir, $DexDir | Out-Null
 
 if (-not (Test-Path $KeystorePath)) {
     & keytool -genkeypair -v -keystore $KeystorePath -alias foodnexrider -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass foodnex2026 -keypass foodnex2026 `
+        -storepass $KeystorePass -keypass $KeystorePass `
         -dname "CN=FoodNex Rider, OU=Vayunex, O=Vayunex Solution, L=Chandigarh, S=PB, C=IN"
 }
 
@@ -61,7 +66,7 @@ Write-Host "6. Aligning & signing APK..."
 $AlignedApk = Join-Path $BuildDir "aligned.apk"
 $FinalApk = Join-Path $AppDir "FoodNex-Rider.apk"
 & (Join-Path $BuildTools "zipalign.exe") -f -p 4 $ZipWork $AlignedApk
-& (Join-Path $BuildTools "apksigner.bat") sign --ks $KeystorePath --ks-pass pass:foodnex2026 --key-pass pass:foodnex2026 --out $FinalApk $AlignedApk
+& (Join-Path $BuildTools "apksigner.bat") sign --ks $KeystorePath --ks-pass "pass:$KeystorePass" --key-pass "pass:$KeystorePass" --out $FinalApk $AlignedApk
 
 Write-Host "7. Copying APK to cpanel-delivery-relay/public and release/..."
 $RepoRoot = Split-Path -Parent $AppDir
