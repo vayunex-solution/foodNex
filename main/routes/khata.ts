@@ -1,10 +1,52 @@
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
+import QRCode from 'qrcode';
 import { getDatabase, getSettingValue, now } from '../db';
 import { requirePermission } from '../services/authorization';
 import { asyncHandler } from '../middleware/async-handler';
+import { sendMessage as sendWhatsAppMessage, getStatus as getWhatsAppStatus } from '../services/whatsapp';
 
 const router = Router();
+
+let khataColumnChecked = false;
+function ensureKhataReminderColumn(db: ReturnType<typeof getDatabase>): void {
+  if (khataColumnChecked) return;
+  try {
+    db.prepare('ALTER TABLE khata_accounts ADD COLUMN last_reminder_at TEXT').run();
+  } catch {
+    // Column already exists
+  }
+  khataColumnChecked = true;
+}
+
+function normalizePhoneE164(raw: string | null | undefined): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return '+91' + digits;
+  return digits.startsWith('+') ? digits : '+' + digits;
+}
+
+function buildKhataUpiSlip(
+  db: ReturnType<typeof getDatabase>,
+  customer: { id: string; name: string; phone: string | null },
+  balance: number,
+) {
+  const upiVpa = (getSettingValue('upi_vpa') || getSettingValue('store_upi_id') || '').trim();
+  const businessName = (getSettingValue('business_name') || 'FoodNex').trim();
+  const payeeName = (getSettingValue('upi_payee_name') || businessName || 'FoodNex').trim();
+  const amt = Math.max(0, roundMoney(balance));
+  const upiLink = upiVpa
+    ? `upi://pay?pa=${encodeURIComponent(upiVpa)}&pn=${encodeURIComponent(payeeName)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Khata-${customer.name}`)}`
+    : '';
+  const defaultMessage =
+    `Namaste ${customer.name} ji,\n\n` +
+    `*${businessName}* par aapka *₹${amt.toLocaleString('en-IN')}* Hisaab/Khata balance pending hai.\n` +
+    (upiVpa
+      ? `\nKripya upar diye gaye **UPI QR Code** ko scan karke ya UPI ID \`${upiVpa}\` par payment karein.\n`
+      : '\nKripya jald hi counter ya rider ke paas payment jama karein.\n') +
+    `\nDhanyavaad! 🙏`;
+  return { upiVpa, businessName, payeeName, amt, upiLink, defaultMessage };
+}
 
 export type KhataSource = 'pos' | 'rider' | 'admin';
 
@@ -177,6 +219,7 @@ router.get(
   requirePermission('customers.view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const db = getDatabase();
+    ensureKhataReminderColumn(db);
     const totals = db
       .prepare(
         `SELECT
@@ -199,6 +242,25 @@ router.get(
       )
       .get() as { collected_today: number; udhaar_today: number };
 
+    const channelRows = db
+      .prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') THEN kt.amount ELSE 0 END), 0) AS delivery_udhaar,
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') AND o.order_source = 'qr_order' THEN kt.amount ELSE 0 END), 0) AS qr_udhaar,
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') AND COALESCE(o.order_source, '') != 'qr_order' THEN kt.amount ELSE 0 END), 0) AS pos_udhaar,
+          COUNT(DISTINCT CASE WHEN ka.current_balance > 0 AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') THEN kt.customer_id END) AS delivery_pending_accounts
+         FROM khata_transactions kt
+         LEFT JOIN khata_accounts ka ON ka.customer_id = kt.customer_id
+         LEFT JOIN orders o ON o.id = kt.order_id
+         LEFT JOIN tables t ON t.id = o.table_id`,
+      )
+      .get() as {
+        delivery_udhaar: number;
+        qr_udhaar: number;
+        pos_udhaar: number;
+        delivery_pending_accounts: number;
+      };
+
     res.json({
       total_receivable: roundMoney(totals.total_receivable || 0),
       total_udhaar: roundMoney(totals.total_udhaar || 0),
@@ -207,6 +269,12 @@ router.get(
       over_limit_accounts: totals.over_limit_accounts || 0,
       collected_today: roundMoney(todayRow?.collected_today || 0),
       udhaar_today: roundMoney(todayRow?.udhaar_today || 0),
+      channel_breakdown: {
+        delivery_udhaar: roundMoney(channelRows?.delivery_udhaar || 0),
+        qr_udhaar: roundMoney(channelRows?.qr_udhaar || 0),
+        pos_udhaar: roundMoney(channelRows?.pos_udhaar || 0),
+        delivery_pending_accounts: channelRows?.delivery_pending_accounts || 0,
+      },
     });
   }),
 );
@@ -216,8 +284,10 @@ router.get(
   requirePermission('customers.view'),
   asyncHandler(async (req: Request, res: Response) => {
     const db = getDatabase();
+    ensureKhataReminderColumn(db);
     const q = String(req.query.q || '').trim().toLowerCase();
     const includeAll = req.query.all === '1' || req.query.all === 'true';
+    const channel = String(req.query.channel || 'all').trim().toLowerCase();
 
     const whereParts = ['c.is_active = 1'];
     const params: unknown[] = [];
@@ -243,16 +313,50 @@ router.get(
           COALESCE(ka.current_balance, 0) AS current_balance,
           COALESCE(ka.is_blocked, 0) AS is_blocked,
           ka.notes,
-          ka.last_transaction_at
+          ka.last_transaction_at,
+          ka.last_reminder_at,
+          COALESCE((
+            SELECT SUM(kt.amount)
+            FROM khata_transactions kt
+            LEFT JOIN orders o ON o.id = kt.order_id
+            LEFT JOIN tables t ON t.id = o.table_id
+            WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
+              AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
+          ), 0) AS delivery_udhaar,
+          COALESCE((
+            SELECT SUM(kt.amount)
+            FROM khata_transactions kt
+            LEFT JOIN orders o ON o.id = kt.order_id
+            LEFT JOIN tables t ON t.id = o.table_id
+            WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
+              AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
+              AND o.order_source = 'qr_order'
+          ), 0) AS qr_udhaar,
+          COALESCE((
+            SELECT SUM(kt.amount)
+            FROM khata_transactions kt
+            LEFT JOIN orders o ON o.id = kt.order_id
+            LEFT JOIN tables t ON t.id = o.table_id
+            WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
+              AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
+              AND COALESCE(o.order_source, '') != 'qr_order'
+          ), 0) AS pos_udhaar
          FROM customers c
          ${includeAll ? 'LEFT JOIN' : 'INNER JOIN'} khata_accounts ka ON ka.customer_id = c.id
          WHERE ${whereParts.join(' AND ')}
          ORDER BY COALESCE(ka.current_balance, 0) DESC, c.name ASC
          LIMIT 250`,
       )
-      .all(...params);
+      .all(...params) as Array<Record<string, unknown>>;
 
-    res.json({ accounts: rows });
+    const filtered = rows.filter((r) => {
+      if (channel === 'delivery') return Number(r.delivery_udhaar || 0) > 0;
+      if (channel === 'qr') return Number(r.qr_udhaar || 0) > 0;
+      if (channel === 'pos') return Number(r.pos_udhaar || 0) > 0;
+      return true;
+    });
+
+    res.json({ accounts: filtered });
   }),
 );
 
@@ -438,6 +542,114 @@ router.get(
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="khata-${safeFile}.csv"`);
     res.send(csv);
+  }),
+);
+
+router.get(
+  '/accounts/:customerId/qr-slip',
+  requirePermission('customers.view'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const db = getDatabase();
+    const customerId = String(req.params.customerId || '').trim();
+    const customer = db
+      .prepare('SELECT id, name, phone FROM customers WHERE id = ?')
+      .get(customerId) as { id: string; name: string; phone: string | null } | undefined;
+    if (!customer) {
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+    const account = db
+      .prepare('SELECT current_balance FROM khata_accounts WHERE customer_id = ?')
+      .get(customerId) as { current_balance: number } | undefined;
+    const balance = Number(account?.current_balance || 0);
+    const slip = buildKhataUpiSlip(db, customer, balance);
+    const qrDataUrl = slip.upiLink
+      ? await QRCode.toDataURL(slip.upiLink, { width: 380, margin: 2 })
+      : '';
+    res.json({
+      customer_id: customer.id,
+      customer_name: customer.name,
+      customer_phone: customer.phone,
+      pending_balance: slip.amt,
+      upi_vpa: slip.upiVpa,
+      store_name: slip.businessName,
+      upi_link: slip.upiLink,
+      qr_data_url: qrDataUrl,
+      message_preview: slip.defaultMessage,
+      whatsapp_connected: getWhatsAppStatus().state === 'connected',
+    });
+  }),
+);
+
+router.post(
+  '/accounts/:customerId/send-reminder',
+  requirePermission('customers.view'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const db = getDatabase();
+    ensureKhataReminderColumn(db);
+    const customerId = String(req.params.customerId || '').trim();
+    const customer = db
+      .prepare('SELECT id, name, phone FROM customers WHERE id = ?')
+      .get(customerId) as { id: string; name: string; phone: string | null } | undefined;
+    if (!customer) {
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+    const phoneE164 = normalizePhoneE164(customer.phone);
+    if (!phoneE164) {
+      return res.status(400).json({ error: 'Customer phone number is missing' });
+    }
+
+    const account = db
+      .prepare('SELECT current_balance FROM khata_accounts WHERE customer_id = ?')
+      .get(customerId) as { current_balance: number } | undefined;
+    const balance = Number(account?.current_balance || 0);
+    if (balance <= 0) {
+      return res.status(400).json({ error: 'No pending Udhaar balance for this customer' });
+    }
+
+    const waStatus = getWhatsAppStatus();
+    if (waStatus.state !== 'connected') {
+      return res.status(400).json({
+        error: 'WhatsApp is not connected on this POS. Connect WhatsApp first or use wa.me fallback.',
+      });
+    }
+
+    const slip = buildKhataUpiSlip(db, customer, balance);
+    const customMsg = String(req.body?.message || '').trim();
+    const bodyText = customMsg || slip.defaultMessage;
+    const includeQr = req.body?.include_qr !== false;
+    const imageBuffer =
+      includeQr && slip.upiLink
+        ? await QRCode.toBuffer(slip.upiLink, { width: 420, margin: 2 })
+        : undefined;
+
+    const userId = (req as Request & { user?: { userId?: string } }).user?.userId || null;
+    const result = await sendWhatsAppMessage({
+      phoneE164,
+      body: bodyText,
+      billId: null,
+      customerId: customer.id,
+      kind: 'manual_reply',
+      userId,
+      imageBuffer,
+    });
+
+    if (!result.ok) {
+      return res.status(502).json({ error: result.error || 'Failed to send WhatsApp reminder' });
+    }
+
+    const ts = now();
+    db.prepare('UPDATE khata_accounts SET last_reminder_at = ?, updated_at = ? WHERE customer_id = ?').run(
+      ts,
+      ts,
+      customer.id,
+    );
+
+    res.json({
+      ok: true,
+      sent_with_qr: Boolean(imageBuffer),
+      message_id: result.messageId || null,
+      last_reminder_at: ts,
+    });
   }),
 );
 

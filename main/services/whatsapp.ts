@@ -233,6 +233,7 @@ interface QueuedSend {
   signal?: AbortSignal;
   retryMessageId?: number | null;
   preclaimedMessageId?: number | null;
+  imageBuffer?: Buffer;
 }
 
 const AUTOMATION_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -2644,7 +2645,12 @@ async function sendMessageInternal(req: QueuedSend, signal: AbortSignal): Promis
     submittedToSocket = true;
     const sent = await abortable(
       () =>
-        Promise.resolve(socket.sendMessage(jid, { text: req.body })).then((res) => {
+        Promise.resolve(
+          socket.sendMessage(
+            jid,
+            req.imageBuffer ? { image: req.imageBuffer, caption: req.body } : { text: req.body },
+          ),
+        ).then((res) => {
           const extId = res?.key?.id ?? null;
           if (extId) {
             try {
