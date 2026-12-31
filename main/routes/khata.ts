@@ -305,10 +305,10 @@ router.get(
     const channelRows = db
       .prepare(
         `SELECT
-          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') THEN kt.amount ELSE 0 END), 0) AS delivery_udhaar,
-          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') AND o.order_source = 'qr_order' THEN kt.amount ELSE 0 END), 0) AS qr_udhaar,
-          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') AND COALESCE(o.order_source, '') != 'qr_order' THEN kt.amount ELSE 0 END), 0) AS pos_udhaar,
-          COUNT(DISTINCT CASE WHEN ka.current_balance > 0 AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery') THEN kt.customer_id END) AS delivery_pending_accounts
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery') THEN kt.amount ELSE 0 END), 0) AS delivery_udhaar,
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery') AND COALESCE(o.order_source, '') = 'qr_order' THEN kt.amount ELSE 0 END), 0) AS qr_udhaar,
+          COALESCE(SUM(CASE WHEN kt.type = 'udhaar' AND NOT (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery') AND COALESCE(o.order_source, '') != 'qr_order' THEN kt.amount ELSE 0 END), 0) AS pos_udhaar,
+          COUNT(DISTINCT CASE WHEN ka.current_balance > 0 AND (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery') THEN kt.customer_id END) AS delivery_pending_accounts
          FROM khata_transactions kt
          LEFT JOIN khata_accounts ka ON ka.customer_id = kt.customer_id
          LEFT JOIN orders o ON o.id = kt.order_id
@@ -383,7 +383,7 @@ router.get(
             LEFT JOIN orders o ON o.id = kt.order_id
             LEFT JOIN tables t ON t.id = o.table_id
             WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
-              AND (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
+              AND (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery')
           ), 0) AS delivery_udhaar,
           COALESCE((
             SELECT SUM(kt.amount)
@@ -391,8 +391,8 @@ router.get(
             LEFT JOIN orders o ON o.id = kt.order_id
             LEFT JOIN tables t ON t.id = o.table_id
             WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
-              AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
-              AND o.order_source = 'qr_order'
+              AND NOT (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery')
+              AND COALESCE(o.order_source, '') = 'qr_order'
           ), 0) AS qr_udhaar,
           COALESCE((
             SELECT SUM(kt.amount)
@@ -400,7 +400,7 @@ router.get(
             LEFT JOIN orders o ON o.id = kt.order_id
             LEFT JOIN tables t ON t.id = o.table_id
             WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
-              AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
+              AND NOT (kt.source = 'rider' OR COALESCE(o.type, '') = 'delivery' OR COALESCE(t.location_type, '') = 'delivery')
               AND COALESCE(o.order_source, '') != 'qr_order'
           ), 0) AS pos_udhaar,
           COALESCE((SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status != 'cancelled'), 0) AS total_orders,

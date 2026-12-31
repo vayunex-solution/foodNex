@@ -193,14 +193,20 @@ function loadActiveTableOrder(tableId: string, deviceId?: string) {
   const cleanDevice = typeof deviceId === 'string' ? deviceId.trim() : '';
   const db = getDatabase();
   const sql = cleanDevice
-    ? `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
-       FROM orders
-       WHERE table_id = ? AND qr_device_id = ? AND status NOT IN ('completed', 'cancelled')
-       ORDER BY id DESC LIMIT 1`
-    : `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
-       FROM orders
-       WHERE table_id = ? AND qr_device_id IS NULL AND status NOT IN ('completed', 'cancelled')
-       ORDER BY id DESC LIMIT 1`;
+    ? `SELECT o.id, o.order_number, o.type, o.status, o.subtotal, o.tax_amount, o.total, o.order_source,
+              o.estimated_prep_minutes, o.accepted_at, o.delivery_otp, o.delivery_status, o.delivery_payment_mode,
+              o.created_at, r.name AS rider_name, r.phone AS rider_phone
+       FROM orders o
+       LEFT JOIN riders r ON r.id = o.delivery_rider_id
+       WHERE o.table_id = ? AND o.qr_device_id = ? AND o.status NOT IN ('completed', 'cancelled')
+       ORDER BY o.id DESC LIMIT 1`
+    : `SELECT o.id, o.order_number, o.type, o.status, o.subtotal, o.tax_amount, o.total, o.order_source,
+              o.estimated_prep_minutes, o.accepted_at, o.delivery_otp, o.delivery_status, o.delivery_payment_mode,
+              o.created_at, r.name AS rider_name, r.phone AS rider_phone
+       FROM orders o
+       LEFT JOIN riders r ON r.id = o.delivery_rider_id
+       WHERE o.table_id = ? AND o.qr_device_id IS NULL AND o.status NOT IN ('completed', 'cancelled')
+       ORDER BY o.id DESC LIMIT 1`;
   const order = parseRowJson(
     (cleanDevice ? db.prepare(sql).get(tableId, cleanDevice) : db.prepare(sql).get(tableId)) as any,
   );
@@ -1095,8 +1101,9 @@ router.post(
       const createdAt = now();
 
       let orderId: number;
+      const hasNamedGuest = Boolean(guestName && guestName !== 'Walk-in Guest' && guestName !== 'Guest');
       const qrCustomer =
-        guestPhone || guestEmail
+        guestPhone || guestEmail || hasNamedGuest
           ? upsertQrGuest(db, {
               name: guestName,
               phone: guestPhone,

@@ -388,10 +388,13 @@ function buildCloudSnapshot(storeId: string) {
   for (const t of tables) {
     const order = db
       .prepare(
-        `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, delivery_otp, created_at
-         FROM orders
-         WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
-         ORDER BY id DESC LIMIT 1`,
+        `SELECT o.id, o.order_number, o.type, o.status, o.subtotal, o.tax_amount, o.total, o.order_source,
+                o.estimated_prep_minutes, o.accepted_at, o.delivery_otp, o.delivery_status, o.delivery_payment_mode,
+                o.created_at, r.name AS rider_name, r.phone AS rider_phone
+         FROM orders o
+         LEFT JOIN riders r ON r.id = o.delivery_rider_id
+         WHERE o.table_id = ? AND o.status NOT IN ('completed', 'cancelled')
+         ORDER BY o.id DESC LIMIT 1`,
       )
       .get(t.id) as Record<string, unknown> | undefined;
     if (order) {
@@ -404,12 +407,15 @@ function buildCloudSnapshot(storeId: string) {
     } else {
       const recent = db
         .prepare(
-          `SELECT id, order_number, status, subtotal, tax_amount, total, order_source, estimated_prep_minutes, accepted_at, created_at
-           FROM orders
-           WHERE table_id = ?
-             AND status IN ('completed', 'cancelled')
-             AND created_at >= datetime('now', '-30 minutes')
-           ORDER BY id DESC LIMIT 1`,
+          `SELECT o.id, o.order_number, o.type, o.status, o.subtotal, o.tax_amount, o.total, o.order_source,
+                  o.estimated_prep_minutes, o.accepted_at, o.delivery_status, o.delivery_payment_mode,
+                  o.created_at, r.name AS rider_name, r.phone AS rider_phone
+           FROM orders o
+           LEFT JOIN riders r ON r.id = o.delivery_rider_id
+           WHERE o.table_id = ?
+             AND o.status IN ('completed', 'cancelled')
+             AND o.created_at >= datetime('now', '-30 minutes')
+           ORDER BY o.id DESC LIMIT 1`,
         )
         .get(t.id) as Record<string, unknown> | undefined;
       if (recent) {
@@ -445,12 +451,14 @@ function buildCloudSnapshot(storeId: string) {
   const orderHistoryByDevice: Record<string, Array<Record<string, unknown>>> = {};
   const deviceOrders = db
     .prepare(
-      `SELECT id, table_id, qr_device_id, order_number, status, subtotal, tax_amount, total, order_source,
-              estimated_prep_minutes, accepted_at, delivery_otp, created_at
-       FROM orders
-       WHERE qr_device_id IS NOT NULL AND TRIM(qr_device_id) != ''
-         AND created_at >= datetime('now', '-7 days')
-       ORDER BY id DESC
+      `SELECT o.id, o.table_id, o.qr_device_id, o.order_number, o.type, o.status, o.subtotal, o.tax_amount, o.total,
+              o.order_source, o.estimated_prep_minutes, o.accepted_at, o.delivery_otp, o.delivery_status,
+              o.delivery_payment_mode, o.created_at, r.name AS rider_name, r.phone AS rider_phone
+       FROM orders o
+       LEFT JOIN riders r ON r.id = o.delivery_rider_id
+       WHERE o.qr_device_id IS NOT NULL AND TRIM(o.qr_device_id) != ''
+         AND o.created_at >= datetime('now', '-7 days')
+       ORDER BY o.id DESC
        LIMIT 200`,
     )
     .all() as Array<Record<string, unknown>>;

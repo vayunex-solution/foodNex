@@ -278,6 +278,18 @@ export default function PaymentModal({
         ...(matched?.transaction_id ? { transaction_id: matched.transaction_id } : {}),
       };
     }),
+    (() => {
+      const matched = attempt?.lines.find(
+        (line) => line.method === 'khata' && line.payment_method_id === undefined,
+      );
+      return {
+        method: 'khata',
+        amount:
+          matched && Number(matched.amount) > 0
+            ? formatInput(toDisplayUnit(Number(matched.amount)))
+            : '',
+      };
+    })(),
     ...methods.map((method) => {
       const matched = attempt?.lines.find(
         (line) => line.method === 'custom' && line.payment_method_id === method.id,
@@ -1115,6 +1127,7 @@ export default function PaymentModal({
       (method) => method.key === payment.method && payment.payment_method_id === undefined,
     );
     const custom = customMethods.find((method) => method.id === payment.payment_method_id);
+    if (payment.method === 'khata') return 'Khata (Pay Later)';
     return builtIn ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key]) : custom?.name || tCommon('unknown');
   };
 

@@ -71,7 +71,12 @@ interface ActiveOrderItem {
 interface ActiveOrder {
   id: string;
   order_number: string;
+  type?: string | null;
   status: string;
+  delivery_status?: string | null;
+  delivery_payment_mode?: string | null;
+  rider_name?: string | null;
+  rider_phone?: string | null;
   subtotal: number;
   tax_amount: number;
   total: number;
@@ -757,6 +762,77 @@ function QrOrderContent() {
                       <span className="font-normal text-blue-700">(Share with rider)</span>
                     </div>
                   )}
+                  {(menu.active_order.type === 'delivery' ||
+                    menu.table.location_type === 'delivery' ||
+                    Boolean(menu.active_order.delivery_status)) && (() => {
+                    const ds = String(menu.active_order.delivery_status || '').toLowerCase();
+                    const os = String(menu.active_order.status || '').toLowerCase();
+                    const stageLabel =
+                      ds === 'delivered' || os === 'completed'
+                        ? 'Delivered'
+                        : ds === 'out_for_delivery'
+                          ? 'Out for Delivery'
+                          : ds === 'picked_up'
+                            ? 'Picked Up by Rider'
+                            : ds === 'assigned'
+                              ? 'Rider Assigned'
+                              : ds === 'broadcasting' || os === 'ready'
+                                ? 'Ready for Pickup (Finding Rider)'
+                                : os === 'preparing'
+                                  ? 'Preparing in Kitchen'
+                                  : 'Order Received';
+                    const stepIdx =
+                      ds === 'delivered' || os === 'completed'
+                        ? 5
+                        : ds === 'out_for_delivery'
+                          ? 4
+                          : ds === 'picked_up'
+                            ? 3
+                            : ds === 'assigned'
+                              ? 2
+                              : ds === 'broadcasting' || os === 'ready'
+                                ? 1
+                                : 0;
+                    const steps = ['Preparing', 'Ready', 'Assigned', 'Picked Up', 'Out for Delivery', 'Delivered'];
+                    return (
+                      <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-2.5 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-950">
+                          <span>Live Delivery Status: {stageLabel}</span>
+                          {menu.active_order.rider_name && (
+                            <span className="text-[11px] font-semibold text-indigo-800">
+                              Rider: {menu.active_order.rider_name}
+                              {menu.active_order.rider_phone ? (
+                                <a
+                                  href={`tel:${menu.active_order.rider_phone}`}
+                                  className="ml-1.5 underline text-indigo-700"
+                                >
+                                  ({menu.active_order.rider_phone})
+                                </a>
+                              ) : null}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-6 gap-1">
+                          {steps.map((lbl, idx) => (
+                            <div key={lbl} className="text-center">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  idx <= stepIdx ? 'bg-indigo-600' : 'bg-indigo-200'
+                                }`}
+                              />
+                              <div
+                                className={`mt-1 text-[9px] leading-tight font-semibold ${
+                                  idx <= stepIdx ? 'text-indigo-900' : 'text-indigo-400'
+                                }`}
+                              >
+                                {lbl}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {(() => {
                     const prepMins = Number(menu.active_order.estimated_prep_minutes);
                     const accMs = parseUtcMs(menu.active_order.accepted_at);

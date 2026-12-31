@@ -2386,7 +2386,7 @@ interface PaymentInput {
 
 // A payment request is prepared and fully validated before any ledger or bill
 // writes. Both endpoints use this one atomic path.
-const PAYMENT_METHODS = new Set(['cash', 'card', 'wallet']);
+const PAYMENT_METHODS = new Set(['cash', 'card', 'wallet', 'khata']);
 const MAX_PAYMENT_LINES = 100;
 const MAX_PAYMENT_METADATA_BYTES = 8192;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
@@ -3421,6 +3421,38 @@ function applyPaymentBatch(
       changedAt,
       billId,
     );
+  const khataLines = prepared.filter((l: any) => l.payment?.method === 'khata');
+  if (khataLines.length > 0) {
+    if (!effectiveCustomerId) {
+      throw Object.assign(
+        new Error('Please select or attach a customer before settling to Khata (Pay Later)'),
+        { statusCode: 400 },
+      );
+    }
+    const khataTotal = khataLines.reduce(
+      (sum: number, l: any) => sum + Number(l.amountCents || 0) / minorFactor,
+      0,
+    );
+    if (khataTotal > 0) {
+      const { recordKhataUdhaar } = require('./khata') as typeof import('./khata');
+      const ordRow = db
+        .prepare('SELECT id, order_number, order_source, type FROM orders WHERE id = ?')
+        .get(bill.order_id) as { id: string; order_number?: string; order_source?: string; type?: string } | undefined;
+      recordKhataUdhaar(db, {
+        customerId: String(effectiveCustomerId),
+        orderId: String(bill.order_id),
+        amount: khataTotal,
+        source: ordRow?.type === 'delivery' ? 'rider' : 'pos',
+        note: `Bill #${bill.bill_number || bill.id} (${ordRow?.order_number || ''}) settled to Khata`,
+        actorId: idempotencyUserId || null,
+        overrideLimit: true,
+      });
+      db.prepare("UPDATE orders SET expected_payment_method = 'khata', updated_at = ? WHERE id = ?").run(
+        changedAt,
+        bill.order_id,
+      );
+    }
+  }
   db.prepare(
     `UPDATE bills SET paid_amount = ?, balance = ?, payment_status = ?, payment_details = ?, paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ? WHERE id = ?`,
   ).run(
