@@ -488,10 +488,18 @@ router.get(
           o.status,
           o.delivery_status,
           o.delivery_payment_mode,
+          o.delivery_address,
+          o.delivery_notes,
+          o.delivery_delivered_at,
+          o.special_instructions,
           o.created_at,
           t.number AS location_name,
           t.location_type,
-          r.name AS rider_name
+          r.name AS rider_name,
+          COALESCE(
+            (SELECT b.payment_method FROM bills b WHERE b.order_id = o.id AND b.payment_status = 'paid' ORDER BY b.created_at DESC LIMIT 1),
+            o.delivery_payment_mode
+          ) AS resolved_payment_mode
          FROM orders o
          LEFT JOIN tables t ON t.id = o.table_id
          LEFT JOIN riders r ON r.id = o.delivery_rider_id
@@ -500,6 +508,57 @@ router.get(
          LIMIT 30`,
       )
       .all(customerId) as Array<Record<string, unknown>>;
+
+    const orderIds = recentOrders.map((o) => String(o.id)).filter(Boolean);
+    const itemsByOrder = new Map<string, Array<{ product_name: string; quantity: number; total: number }>>();
+    if (orderIds.length > 0) {
+      const ph = orderIds.map(() => '?').join(',');
+      const itemRows = db
+        .prepare(
+          `SELECT order_id, product_name, quantity, total
+           FROM order_items
+           WHERE order_id IN (${ph}) AND status NOT IN ('voided', 'void_adjustment', 'cancelled')`,
+        )
+        .all(...orderIds) as Array<{ order_id: string; product_name: string; quantity: number; total: number }>;
+      for (const it of itemRows) {
+        const oid = String(it.order_id);
+        if (!itemsByOrder.has(oid)) itemsByOrder.set(oid, []);
+        itemsByOrder.get(oid)!.push({
+          product_name: it.product_name,
+          quantity: Number(it.quantity || 1),
+          total: roundMoney(Number(it.total || 0)),
+        });
+      }
+    }
+
+    const enrichedOrders = recentOrders.map((o) => {
+      const items = itemsByOrder.get(String(o.id)) || [];
+      const items_summary = items.map((i) => `${i.quantity}x ${i.product_name}`).join(', ');
+      return { ...o, items, items_summary };
+    });
+
+    const directPayAgg = db
+      .prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'cash' THEN o.total ELSE 0 END), 0) AS cash_paid,
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'upi' THEN o.total ELSE 0 END), 0) AS upi_paid,
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'card' THEN o.total ELSE 0 END), 0) AS card_paid
+         FROM orders o
+         LEFT JOIN bills b ON b.order_id = o.id AND b.payment_status = 'paid'
+         WHERE o.customer_id = ? AND o.status = 'completed'`,
+      )
+      .get(customerId) as { cash_paid: number; upi_paid: number; card_paid: number };
+
+    const jamaAgg = db
+      .prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN payment_mode = 'cash' THEN amount ELSE 0 END), 0) AS jama_cash,
+          COALESCE(SUM(CASE WHEN payment_mode = 'upi' THEN amount ELSE 0 END), 0) AS jama_upi,
+          COALESCE(SUM(CASE WHEN payment_mode = 'card' THEN amount ELSE 0 END), 0) AS jama_card
+         FROM khata_transactions
+         WHERE customer_id = ? AND type = 'jama'`,
+      )
+      .get(customerId) as { jama_cash: number; jama_upi: number; jama_card: number };
 
     const orderAgg = db
       .prepare(
@@ -520,7 +579,14 @@ router.get(
       customer,
       account,
       transactions,
-      recent_orders: recentOrders,
+      recent_orders: enrichedOrders,
+      payment_summary: {
+        cash_paid: roundMoney(Number(directPayAgg?.cash_paid || 0) + Number(jamaAgg?.jama_cash || 0)),
+        upi_paid: roundMoney(Number(directPayAgg?.upi_paid || 0) + Number(jamaAgg?.jama_upi || 0)),
+        card_paid: roundMoney(Number(directPayAgg?.card_paid || 0) + Number(jamaAgg?.jama_card || 0)),
+        khata_settled: roundMoney(Number((account as { total_paid?: number }).total_paid || 0)),
+        khata_pending: roundMoney(Number((account as { current_balance?: number }).current_balance || 0)),
+      },
       profile_stats: {
         total_orders: Number(orderAgg?.total_orders || 0),
         total_spent: roundMoney(Number(orderAgg?.total_spent || 0)),

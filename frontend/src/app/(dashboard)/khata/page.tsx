@@ -70,10 +70,23 @@ interface KhataLinkedOrder {
   status: string;
   delivery_status: string | null;
   delivery_payment_mode: string | null;
+  resolved_payment_mode?: string | null;
+  delivery_address?: string | null;
+  delivery_notes?: string | null;
+  special_instructions?: string | null;
+  items_summary?: string | null;
   created_at: string;
   location_name: string | null;
   location_type: string | null;
   rider_name: string | null;
+}
+
+interface KhataPaymentSummary {
+  cash_paid: number;
+  upi_paid: number;
+  card_paid: number;
+  khata_settled: number;
+  khata_pending: number;
 }
 
 interface KhataProfileStats {
@@ -143,6 +156,7 @@ export default function KhataPage() {
     transactions: KhataTransaction[];
     recent_orders?: KhataLinkedOrder[];
     profile_stats?: KhataProfileStats;
+    payment_summary?: KhataPaymentSummary;
     store_upi: { upi_vpa: string; upi_payee_name: string; business_name: string };
   } | null>(null);
 
@@ -1096,40 +1110,87 @@ export default function KhataPage() {
                     </div>
                   )}
 
+                  {detailData?.payment_summary && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                        Payments Record Breakdown
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 px-2.5 py-2 text-center">
+                          <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 uppercase">Cash Paid</div>
+                          <div className="text-sm font-bold">{fmtMoney(detailData.payment_summary.cash_paid)}</div>
+                        </div>
+                        <div className="rounded-lg border border-blue-200 bg-blue-50/50 dark:bg-blue-950/20 px-2.5 py-2 text-center">
+                          <div className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 uppercase">UPI Paid</div>
+                          <div className="text-sm font-bold">{fmtMoney(detailData.payment_summary.upi_paid)}</div>
+                        </div>
+                        <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 dark:bg-indigo-950/20 px-2.5 py-2 text-center">
+                          <div className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 uppercase">Card Paid</div>
+                          <div className="text-sm font-bold">{fmtMoney(detailData.payment_summary.card_paid)}</div>
+                        </div>
+                        <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-center">
+                          <div className="text-[10px] font-semibold text-muted-foreground uppercase">Khata Jama</div>
+                          <div className="text-sm font-bold text-emerald-600">{fmtMoney(detailData.payment_summary.khata_settled)}</div>
+                        </div>
+                        <div className="rounded-lg border border-red-200 bg-red-50/50 dark:bg-red-950/20 px-2.5 py-2 text-center">
+                          <div className="text-[10px] font-semibold text-red-700 dark:text-red-300 uppercase">Khata Pending</div>
+                          <div className="text-sm font-bold text-red-600">{fmtMoney(detailData.payment_summary.khata_pending)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {detailData?.recent_orders && detailData.recent_orders.length > 0 && (
                     <div className="space-y-2">
                       <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                        Linked Orders (POS / QR / Delivery &amp; Rider)
+                        Linked Orders &amp; Item Descriptions
                       </div>
-                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                         {detailData.recent_orders.map((ord) => (
                           <div
                             key={ord.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs"
+                            className="rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs space-y-1"
                           >
-                            <div>
-                              <span className="font-bold">#{ord.order_number}</span>{' '}
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                                {ord.type === 'delivery' || ord.location_type === 'delivery'
-                                  ? 'Delivery'
-                                  : ord.order_source === 'qr_order'
-                                    ? `QR (${ord.location_type || 'table'})`
-                                    : 'POS'}
-                              </span>
-                              {ord.location_name && (
-                                <span className="text-muted-foreground ml-1.5">{ord.location_name}</span>
-                              )}
-                              {ord.rider_name && (
-                                <span className="text-purple-700 dark:text-purple-300 ml-1.5">
-                                  • Rider: {ord.rider_name}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span className="font-bold">#{ord.order_number}</span>{' '}
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                                  {ord.type === 'delivery' || ord.location_type === 'delivery'
+                                    ? 'Delivery'
+                                    : ord.order_source === 'qr_order'
+                                      ? `QR (${ord.location_type || 'table'})`
+                                      : 'POS'}
                                 </span>
-                              )}
+                                {ord.location_name && (
+                                  <span className="text-muted-foreground ml-1.5">{ord.location_name}</span>
+                                )}
+                                {ord.rider_name && (
+                                  <span className="text-purple-700 dark:text-purple-300 ml-1.5">
+                                    • Rider: {ord.rider_name}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-right">
+                                <span className="font-bold">{fmtMoney(ord.total)}</span>
+                                <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                                  {ord.resolved_payment_mode || ord.delivery_payment_mode || ord.status}
+                                </span>
+                              </div>
                             </div>
-                            <div className="text-right">
-                              <span className="font-bold">{fmtMoney(ord.total)}</span>
-                              <span className="text-[10px] text-muted-foreground ml-2 uppercase">
-                                {ord.delivery_payment_mode || ord.status}
-                              </span>
+                            {ord.items_summary && (
+                              <div className="text-[11px] text-foreground font-medium">
+                                Items: {ord.items_summary}
+                              </div>
+                            )}
+                            {(ord.delivery_address || ord.delivery_notes || ord.special_instructions) && (
+                              <div className="text-[11px] text-muted-foreground">
+                                {[ord.delivery_address, ord.delivery_notes, ord.special_instructions]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </div>
+                            )}
+                            <div className="text-[10px] text-muted-foreground">
+                              {new Date(ord.created_at).toLocaleString()}
                             </div>
                           </div>
                         ))}
