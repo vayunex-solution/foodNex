@@ -87,6 +87,14 @@ interface KhataPaymentSummary {
   card_paid: number;
   khata_settled: number;
   khata_pending: number;
+  advance_balance?: number;
+}
+
+function formatBalanceBadge(bal: number): { label: string; value: string; cls: string } {
+  const n = Number(bal || 0);
+  if (n > 0) return { label: 'Pending', value: fmtMoney(n), cls: 'text-red-600' };
+  if (n < 0) return { label: 'Advance', value: fmtMoney(Math.abs(n)), cls: 'text-emerald-600' };
+  return { label: 'Settled', value: fmtMoney(0), cls: 'text-emerald-600' };
 }
 
 interface KhataProfileStats {
@@ -608,14 +616,15 @@ export default function KhataPage() {
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-[10px] uppercase text-muted-foreground font-semibold">Pending</div>
-                        <div
-                          className={`text-lg font-extrabold ${
-                            acc.current_balance > 0 ? 'text-red-600' : 'text-emerald-600'
-                          }`}
-                        >
-                          {fmtMoney(acc.current_balance)}
-                        </div>
+                        {(() => {
+                          const b = formatBalanceBadge(acc.current_balance);
+                          return (
+                            <>
+                              <div className="text-[10px] uppercase text-muted-foreground font-semibold">{b.label}</div>
+                              <div className={`text-lg font-extrabold ${b.cls}`}>{b.value}</div>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -801,13 +810,14 @@ export default function KhataPage() {
                       <td className="px-4 py-3">{fmtMoney(acc.total_udhaar)}</td>
                       <td className="px-4 py-3 text-emerald-600">{fmtMoney(acc.total_paid)}</td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`font-bold ${
-                            acc.current_balance > 0 ? 'text-red-600' : 'text-emerald-600'
-                          }`}
-                        >
-                          {fmtMoney(acc.current_balance)}
-                        </span>
+                        {(() => {
+                          const b = formatBalanceBadge(acc.current_balance);
+                          return (
+                            <span className={`font-bold ${b.cls}`}>
+                              {acc.current_balance < 0 ? `Advance ${b.value}` : b.value}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1.5">
@@ -884,7 +894,14 @@ export default function KhataPage() {
                   : `Add Credit (Udhaar) — ${entryModal.customerName}`}
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Current Pending Balance: <strong>{fmtMoney(entryModal.currentBalance)}</strong>
+                {(() => {
+                  const b = formatBalanceBadge(entryModal.currentBalance);
+                  return (
+                    <>
+                      Current {b.label}: <strong className={b.cls}>{b.value}</strong>
+                    </>
+                  );
+                })()}
               </p>
             </div>
 
@@ -988,10 +1005,15 @@ export default function KhataPage() {
                   {detailData?.customer?.name || 'Customer Statement'}
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  {detailData?.customer?.phone || 'No phone'} • Balance:{' '}
-                  <strong className="text-red-600">
-                    {fmtMoney(detailData?.account?.current_balance || 0)}
-                  </strong>
+                  {detailData?.customer?.phone || 'No phone'} •{' '}
+                  {(() => {
+                    const b = formatBalanceBadge(detailData?.account?.current_balance || 0);
+                    return (
+                      <>
+                        {b.label}: <strong className={b.cls}>{b.value}</strong>
+                      </>
+                    );
+                  })()}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1133,8 +1155,22 @@ export default function KhataPage() {
                           <div className="text-sm font-bold text-emerald-600">{fmtMoney(detailData.payment_summary.khata_settled)}</div>
                         </div>
                         <div className="rounded-lg border border-red-200 bg-red-50/50 dark:bg-red-950/20 px-2.5 py-2 text-center">
-                          <div className="text-[10px] font-semibold text-red-700 dark:text-red-300 uppercase">Khata Pending</div>
-                          <div className="text-sm font-bold text-red-600">{fmtMoney(detailData.payment_summary.khata_pending)}</div>
+                          <div className="text-[10px] font-semibold text-red-700 dark:text-red-300 uppercase">
+                            {(detailData.payment_summary.advance_balance || 0) > 0 ? 'Advance Credit' : 'Khata Pending'}
+                          </div>
+                          <div
+                            className={`text-sm font-bold ${
+                              (detailData.payment_summary.advance_balance || 0) > 0
+                                ? 'text-emerald-600'
+                                : detailData.payment_summary.khata_pending > 0
+                                  ? 'text-red-600'
+                                  : 'text-emerald-600'
+                            }`}
+                          >
+                            {(detailData.payment_summary.advance_balance || 0) > 0
+                              ? fmtMoney(detailData.payment_summary.advance_balance || 0)
+                              : fmtMoney(detailData.payment_summary.khata_pending)}
+                          </div>
                         </div>
                       </div>
                     </div>

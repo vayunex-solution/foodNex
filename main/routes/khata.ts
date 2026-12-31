@@ -571,6 +571,7 @@ router.get(
       )
       .get(customerId) as Record<string, unknown>;
 
+    const rawBal = roundMoney(Number((account as { current_balance?: number }).current_balance || 0));
     res.json({
       customer,
       account,
@@ -581,7 +582,8 @@ router.get(
         upi_paid: roundMoney(Number(directPayAgg?.upi_paid || 0) + Number(jamaAgg?.jama_upi || 0)),
         card_paid: roundMoney(Number(directPayAgg?.card_paid || 0) + Number(jamaAgg?.jama_card || 0)),
         khata_settled: roundMoney(Number((account as { total_paid?: number }).total_paid || 0)),
-        khata_pending: roundMoney(Number((account as { current_balance?: number }).current_balance || 0)),
+        khata_pending: rawBal > 0 ? rawBal : 0,
+        advance_balance: rawBal < 0 ? roundMoney(Math.abs(rawBal)) : 0,
       },
       profile_stats: {
         total_orders: Number(orderAgg?.total_orders || 0),
