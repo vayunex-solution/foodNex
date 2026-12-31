@@ -496,10 +496,7 @@ router.get(
           t.number AS location_name,
           t.location_type,
           r.name AS rider_name,
-          COALESCE(
-            (SELECT b.payment_method FROM bills b WHERE b.order_id = o.id AND b.payment_status = 'paid' ORDER BY b.created_at DESC LIMIT 1),
-            o.delivery_payment_mode
-          ) AS resolved_payment_mode
+          COALESCE(o.delivery_payment_mode, o.expected_payment_method) AS resolved_payment_mode
          FROM orders o
          LEFT JOIN tables t ON t.id = o.table_id
          LEFT JOIN riders r ON r.id = o.delivery_rider_id
@@ -540,11 +537,10 @@ router.get(
     const directPayAgg = db
       .prepare(
         `SELECT
-          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'cash' THEN o.total ELSE 0 END), 0) AS cash_paid,
-          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'upi' THEN o.total ELSE 0 END), 0) AS upi_paid,
-          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, b.payment_method, '')) = 'card' THEN o.total ELSE 0 END), 0) AS card_paid
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, o.expected_payment_method, '')) = 'cash' THEN o.total ELSE 0 END), 0) AS cash_paid,
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, o.expected_payment_method, '')) = 'upi' THEN o.total ELSE 0 END), 0) AS upi_paid,
+          COALESCE(SUM(CASE WHEN LOWER(COALESCE(o.delivery_payment_mode, o.expected_payment_method, '')) = 'card' THEN o.total ELSE 0 END), 0) AS card_paid
          FROM orders o
-         LEFT JOIN bills b ON b.order_id = o.id AND b.payment_status = 'paid'
          WHERE o.customer_id = ? AND o.status = 'completed'`,
       )
       .get(customerId) as { cash_paid: number; upi_paid: number; card_paid: number };
