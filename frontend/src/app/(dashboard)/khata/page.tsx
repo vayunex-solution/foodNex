@@ -15,6 +15,8 @@ import {
   Monitor,
   QrCode,
   Bike,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -53,6 +55,34 @@ interface KhataAccountRow {
   delivery_udhaar?: number;
   qr_udhaar?: number;
   pos_udhaar?: number;
+  total_orders?: number;
+  delivery_orders?: number;
+  qr_orders?: number;
+  pos_orders?: number;
+}
+
+interface KhataLinkedOrder {
+  id: string;
+  order_number: string;
+  type: string;
+  order_source: string | null;
+  total: number;
+  status: string;
+  delivery_status: string | null;
+  delivery_payment_mode: string | null;
+  created_at: string;
+  location_name: string | null;
+  location_type: string | null;
+  rider_name: string | null;
+}
+
+interface KhataProfileStats {
+  total_orders: number;
+  total_spent: number;
+  delivery_orders: number;
+  qr_orders: number;
+  pos_orders: number;
+  last_order_at: string | null;
 }
 
 interface KhataTransaction {
@@ -86,6 +116,9 @@ export default function KhataPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState<'all' | 'pos' | 'qr' | 'delivery'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'over_limit' | 'blocked'>('all');
+  const [sortBy, setSortBy] = useState<'balance' | 'recent' | 'name'>('balance');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [showAllCustomers, setShowAllCustomers] = useState(false);
 
   const [reminderModal, setReminderModal] = useState<{
@@ -108,6 +141,8 @@ export default function KhataPage() {
     customer: { id: string; name: string; phone: string | null; address: string | null };
     account: KhataAccountRow;
     transactions: KhataTransaction[];
+    recent_orders?: KhataLinkedOrder[];
+    profile_stats?: KhataProfileStats;
     store_upi: { upi_vpa: string; upi_payee_name: string; business_name: string };
   } | null>(null);
 
@@ -133,11 +168,13 @@ export default function KhataPage() {
           q: search || undefined,
           all: showAllCustomers ? '1' : undefined,
           channel: channelFilter !== 'all' ? channelFilter : undefined,
+          status: statusFilter !== 'all' ? statusFilter : undefined,
+          sort: sortBy,
         },
       }),
     ]);
     return { sum: sumRes.data, accounts: accRes.data.accounts || [] };
-  }, [search, showAllCustomers, channelFilter]);
+  }, [search, showAllCustomers, channelFilter, statusFilter, sortBy]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -458,21 +495,224 @@ export default function KhataPage() {
         })}
       </div>
 
-      {/* Search */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer name or phone..."
-            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+      {/* Search & Advanced Filters + View Mode */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search customer name or phone..."
+              className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold"
+          >
+            <option value="all">Status: All Accounts</option>
+            <option value="pending">Pending Balance (&gt; ₹0)</option>
+            <option value="over_limit">Over Credit Limit</option>
+            <option value="blocked">Blocked Accounts</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold"
+          >
+            <option value="balance">Sort: Highest Balance</option>
+            <option value="recent">Sort: Most Recent</option>
+            <option value="name">Sort: Name (A–Z)</option>
+          </select>
+        </div>
+        <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            className={`rounded-md px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 ${
+              viewMode === 'cards' ? 'bg-emerald-600 text-white' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <LayoutGrid className="size-3.5" /> Cards
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`rounded-md px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 ${
+              viewMode === 'table' ? 'bg-emerald-600 text-white' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <List className="size-3.5" /> Table
+          </button>
         </div>
       </div>
 
-      {/* Ledger Table */}
+      {/* Person 360 Cards View */}
+      {viewMode === 'cards' ? (
+        loading ? (
+          <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            Loading Khata accounts...
+          </div>
+        ) : accounts.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            No Khata accounts match your filters. Click <strong>+ Add / View All Customers</strong> above to open a customer&apos;s Khata.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {accounts.map((acc) => {
+              const overLimit = acc.credit_limit > 0 && acc.current_balance > acc.credit_limit;
+              const limitPct =
+                acc.credit_limit > 0
+                  ? Math.min(100, Math.round((Math.max(0, acc.current_balance) / acc.credit_limit) * 100))
+                  : 0;
+              return (
+                <div
+                  key={acc.customer_id}
+                  className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 hover:shadow-md transition-shadow"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-base truncate flex items-center gap-2">
+                          {acc.name}
+                          {acc.is_blocked ? (
+                            <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-bold">
+                              Blocked
+                            </span>
+                          ) : overLimit ? (
+                            <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+                              Over Limit
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {acc.phone || 'No phone'}
+                          {acc.address ? ` • ${acc.address}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[10px] uppercase text-muted-foreground font-semibold">Pending</div>
+                        <div
+                          className={`text-lg font-extrabold ${
+                            acc.current_balance > 0 ? 'text-red-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {fmtMoney(acc.current_balance)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-2.5 text-center text-xs">
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Udhaar</div>
+                        <div className="font-bold">{fmtMoney(acc.total_udhaar)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Paid</div>
+                        <div className="font-bold text-emerald-600">{fmtMoney(acc.total_paid)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Orders</div>
+                        <div className="font-bold">{acc.total_orders || 0}</div>
+                      </div>
+                    </div>
+
+                    {acc.credit_limit > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-muted-foreground">
+                          <span>Limit: {fmtMoney(acc.credit_limit)}</span>
+                          <span>{limitPct}% used</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${overLimit ? 'bg-red-500' : 'bg-emerald-500'}`}
+                            style={{ width: `${limitPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      {Number(acc.delivery_udhaar || 0) > 0 && (
+                        <span className="rounded-md bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <Bike className="size-3" /> Delivery {fmtMoney(Number(acc.delivery_udhaar))}
+                        </span>
+                      )}
+                      {Number(acc.qr_udhaar || 0) > 0 && (
+                        <span className="rounded-md bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <QrCode className="size-3" /> QR {fmtMoney(Number(acc.qr_udhaar))}
+                        </span>
+                      )}
+                      {Number(acc.pos_udhaar || 0) > 0 && (
+                        <span className="rounded-md bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <Monitor className="size-3" /> POS {fmtMoney(Number(acc.pos_udhaar))}
+                        </span>
+                      )}
+                      {acc.last_reminder_at && (
+                        <span className="text-[10px] text-emerald-700 font-medium">
+                          • Reminded {new Date(acc.last_reminder_at).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEntryModal({
+                          mode: 'jama',
+                          customerId: acc.customer_id,
+                          customerName: acc.name,
+                          currentBalance: acc.current_balance,
+                        })
+                      }
+                      className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      + Jama
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEntryModal({
+                          mode: 'udhaar',
+                          customerId: acc.customer_id,
+                          customerName: acc.name,
+                          currentBalance: acc.current_balance,
+                        })
+                      }
+                      className="rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold hover:bg-muted"
+                    >
+                      + Udhaar
+                    </button>
+                    {acc.current_balance > 0 && acc.phone && (
+                      <button
+                        type="button"
+                        disabled={reminderLoading}
+                        onClick={() => void openReminderModal(acc)}
+                        className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1"
+                      >
+                        <MessageCircle className="size-3.5" /> QR Remind
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openDetail(acc.customer_id)}
+                      className="ml-auto rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold hover:bg-muted"
+                    >
+                      360° Profile
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+      /* Ledger Table */
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -614,6 +854,7 @@ export default function KhataPage() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Jama / Udhaar Entry Modal */}
       {entryModal && (
@@ -825,15 +1066,86 @@ export default function KhataPage() {
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-2">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {detailLoading ? (
                 <div className="text-center text-sm text-muted-foreground py-8">Loading...</div>
-              ) : !detailData?.transactions?.length ? (
-                <div className="text-center text-sm text-muted-foreground py-8">
-                  No transactions recorded yet.
-                </div>
               ) : (
-                detailData.transactions.map((tx) => (
+                <>
+                  {detailData?.profile_stats && (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      <div className="rounded-xl border border-border bg-muted/30 p-2.5 text-center">
+                        <div className="text-[10px] text-muted-foreground uppercase font-semibold">Total Orders</div>
+                        <div className="text-base font-bold">{detailData.profile_stats.total_orders}</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-muted/30 p-2.5 text-center">
+                        <div className="text-[10px] text-muted-foreground uppercase font-semibold">Total Spent</div>
+                        <div className="text-base font-bold">{fmtMoney(detailData.profile_stats.total_spent)}</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-purple-50/60 dark:bg-purple-950/20 p-2.5 text-center">
+                        <div className="text-[10px] text-purple-700 dark:text-purple-300 uppercase font-semibold">Delivery</div>
+                        <div className="text-base font-bold">{detailData.profile_stats.delivery_orders}</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-blue-50/60 dark:bg-blue-950/20 p-2.5 text-center">
+                        <div className="text-[10px] text-blue-700 dark:text-blue-300 uppercase font-semibold">QR Orders</div>
+                        <div className="text-base font-bold">{detailData.profile_stats.qr_orders}</div>
+                      </div>
+                      <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-900/40 p-2.5 text-center">
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300 uppercase font-semibold">POS</div>
+                        <div className="text-base font-bold">{detailData.profile_stats.pos_orders}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {detailData?.recent_orders && detailData.recent_orders.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                        Linked Orders (POS / QR / Delivery &amp; Rider)
+                      </div>
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                        {detailData.recent_orders.map((ord) => (
+                          <div
+                            key={ord.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-bold">#{ord.order_number}</span>{' '}
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                                {ord.type === 'delivery' || ord.location_type === 'delivery'
+                                  ? 'Delivery'
+                                  : ord.order_source === 'qr_order'
+                                    ? `QR (${ord.location_type || 'table'})`
+                                    : 'POS'}
+                              </span>
+                              {ord.location_name && (
+                                <span className="text-muted-foreground ml-1.5">{ord.location_name}</span>
+                              )}
+                              {ord.rider_name && (
+                                <span className="text-purple-700 dark:text-purple-300 ml-1.5">
+                                  • Rider: {ord.rider_name}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-right">
+                              <span className="font-bold">{fmtMoney(ord.total)}</span>
+                              <span className="text-[10px] text-muted-foreground ml-2 uppercase">
+                                {ord.delivery_payment_mode || ord.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Khata Transaction Ledger
+                  </div>
+                  {!detailData?.transactions?.length ? (
+                    <div className="text-center text-sm text-muted-foreground py-6">
+                      No transactions recorded yet.
+                    </div>
+                  ) : (
+                    detailData.transactions.map((tx) => (
                   <div
                     key={tx.id}
                     className="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5 text-sm"
@@ -875,6 +1187,8 @@ export default function KhataPage() {
                     </div>
                   </div>
                 ))
+              )}
+                </>
               )}
             </div>
           </div>

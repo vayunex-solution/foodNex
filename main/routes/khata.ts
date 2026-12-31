@@ -5,6 +5,66 @@ import { getDatabase, getSettingValue, now } from '../db';
 import { requirePermission } from '../services/authorization';
 import { asyncHandler } from '../middleware/async-handler';
 import { sendMessage as sendWhatsAppMessage, getStatus as getWhatsAppStatus } from '../services/whatsapp';
+import { DEFAULT_LICENSE_SERVER_URL } from '../services/license-sync';
+
+function pushKhataSummaryToSuperAdmin(db: ReturnType<typeof getDatabase>): void {
+  try {
+    const superAdminBase = String(
+      getSettingValue('license_server_url') ||
+        process.env.FOODNEX_SUPER_ADMIN_URL ||
+        DEFAULT_LICENSE_SERVER_URL ||
+        '',
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    if (!superAdminBase) return;
+    const storeId = String(
+      getSettingValue('qr_cloud_store_id') || getSettingValue('business_name') || 'default',
+    ).trim();
+    const khataStats = db
+      .prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) AS khata_total_receivable,
+          COUNT(CASE WHEN current_balance > 0 THEN 1 END) AS khata_pending_accounts
+         FROM khata_accounts`,
+      )
+      .get() as { khata_total_receivable: number; khata_pending_accounts: number };
+    const riderStats = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total_riders,
+          COUNT(CASE WHEN is_active = 1 AND is_on_duty = 1 THEN 1 END) AS on_duty_riders,
+          COUNT(CASE WHEN kyc_status = 'pending' THEN 1 END) AS pending_kyc_riders
+         FROM riders`,
+      )
+      .get() as { total_riders: number; on_duty_riders: number; pending_kyc_riders: number };
+    const orderStats = db
+      .prepare(
+        `SELECT
+          COUNT(CASE WHEN delivery_status IN ('broadcasting','assigned','picked_up','out_for_delivery') THEN 1 END) AS active_delivery_orders,
+          COUNT(CASE WHEN delivery_status = 'delivered' AND date(delivery_delivered_at) = date('now') THEN 1 END) AS delivered_today,
+          COALESCE(SUM(CASE WHEN delivery_status = 'delivered' AND delivery_payment_mode = 'cash' AND delivery_cod_settled = 0 THEN total ELSE 0 END), 0) AS unsettled_cod_cash
+         FROM orders WHERE type = 'delivery'`,
+      )
+      .get() as { active_delivery_orders: number; delivered_today: number; unsettled_cod_cash: number };
+
+    void fetch(`${superAdminBase}/api/reports/delivery-khata-summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        store_id: storeId,
+        store_name: getSettingValue('business_name') || 'FoodNex',
+        license_key: getSettingValue('license_key') || null,
+        ...riderStats,
+        ...orderStats,
+        ...khataStats,
+      }),
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => {});
+  } catch {
+    // Non-critical telemetry
+  }
+}
 
 const router = Router();
 
@@ -288,6 +348,8 @@ router.get(
     const q = String(req.query.q || '').trim().toLowerCase();
     const includeAll = req.query.all === '1' || req.query.all === 'true';
     const channel = String(req.query.channel || 'all').trim().toLowerCase();
+    const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
+    const sortBy = String(req.query.sort || 'balance').trim().toLowerCase();
 
     const whereParts = ['c.is_active = 1'];
     const params: unknown[] = [];
@@ -340,7 +402,11 @@ router.get(
             WHERE kt.customer_id = c.id AND kt.type = 'udhaar'
               AND NOT (kt.source = 'rider' OR o.type = 'delivery' OR t.location_type = 'delivery')
               AND COALESCE(o.order_source, '') != 'qr_order'
-          ), 0) AS pos_udhaar
+          ), 0) AS pos_udhaar,
+          COALESCE((SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status != 'cancelled'), 0) AS total_orders,
+          COALESCE((SELECT COUNT(*) FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.customer_id = c.id AND o.status != 'cancelled' AND (o.type = 'delivery' OR t.location_type = 'delivery')), 0) AS delivery_orders,
+          COALESCE((SELECT COUNT(*) FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.customer_id = c.id AND o.status != 'cancelled' AND o.order_source = 'qr_order' AND COALESCE(t.location_type,'') != 'delivery' AND o.type != 'delivery'), 0) AS qr_orders,
+          COALESCE((SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status != 'cancelled' AND COALESCE(o.order_source,'') != 'qr_order' AND o.type != 'delivery'), 0) AS pos_orders
          FROM customers c
          ${includeAll ? 'LEFT JOIN' : 'INNER JOIN'} khata_accounts ka ON ka.customer_id = c.id
          WHERE ${whereParts.join(' AND ')}
@@ -350,11 +416,24 @@ router.get(
       .all(...params) as Array<Record<string, unknown>>;
 
     const filtered = rows.filter((r) => {
-      if (channel === 'delivery') return Number(r.delivery_udhaar || 0) > 0;
-      if (channel === 'qr') return Number(r.qr_udhaar || 0) > 0;
-      if (channel === 'pos') return Number(r.pos_udhaar || 0) > 0;
+      if (channel === 'delivery' && Number(r.delivery_udhaar || 0) <= 0) return false;
+      if (channel === 'qr' && Number(r.qr_udhaar || 0) <= 0) return false;
+      if (channel === 'pos' && Number(r.pos_udhaar || 0) <= 0) return false;
+      const bal = Number(r.current_balance || 0);
+      const lim = Number(r.credit_limit || 0);
+      if (statusFilter === 'pending' && bal <= 0) return false;
+      if (statusFilter === 'over_limit' && !(lim > 0 && bal > lim)) return false;
+      if (statusFilter === 'blocked' && !Number(r.is_blocked || 0)) return false;
       return true;
     });
+
+    if (sortBy === 'recent') {
+      filtered.sort((a, b) =>
+        String(b.last_transaction_at || '').localeCompare(String(a.last_transaction_at || '')),
+      );
+    } else if (sortBy === 'name') {
+      filtered.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    }
 
     res.json({ accounts: filtered });
   }),
@@ -398,10 +477,58 @@ router.get(
       )
       .all(customerId);
 
+    const recentOrders = db
+      .prepare(
+        `SELECT
+          o.id,
+          o.order_number,
+          o.type,
+          o.order_source,
+          o.total,
+          o.status,
+          o.delivery_status,
+          o.delivery_payment_mode,
+          o.created_at,
+          t.number AS location_name,
+          t.location_type,
+          r.name AS rider_name
+         FROM orders o
+         LEFT JOIN tables t ON t.id = o.table_id
+         LEFT JOIN riders r ON r.id = o.delivery_rider_id
+         WHERE o.customer_id = ? AND o.status != 'cancelled'
+         ORDER BY o.created_at DESC
+         LIMIT 30`,
+      )
+      .all(customerId) as Array<Record<string, unknown>>;
+
+    const orderAgg = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total_orders,
+          COALESCE(SUM(o.total), 0) AS total_spent,
+          COUNT(CASE WHEN o.type = 'delivery' OR t.location_type = 'delivery' THEN 1 END) AS delivery_orders,
+          COUNT(CASE WHEN o.order_source = 'qr_order' AND COALESCE(t.location_type,'') != 'delivery' AND o.type != 'delivery' THEN 1 END) AS qr_orders,
+          COUNT(CASE WHEN COALESCE(o.order_source,'') != 'qr_order' AND o.type != 'delivery' THEN 1 END) AS pos_orders,
+          MAX(o.created_at) AS last_order_at
+         FROM orders o
+         LEFT JOIN tables t ON t.id = o.table_id
+         WHERE o.customer_id = ? AND o.status != 'cancelled'`,
+      )
+      .get(customerId) as Record<string, unknown>;
+
     res.json({
       customer,
       account,
       transactions,
+      recent_orders: recentOrders,
+      profile_stats: {
+        total_orders: Number(orderAgg?.total_orders || 0),
+        total_spent: roundMoney(Number(orderAgg?.total_spent || 0)),
+        delivery_orders: Number(orderAgg?.delivery_orders || 0),
+        qr_orders: Number(orderAgg?.qr_orders || 0),
+        pos_orders: Number(orderAgg?.pos_orders || 0),
+        last_order_at: orderAgg?.last_order_at || null,
+      },
       store_upi: {
         upi_vpa: getSettingValue('upi_vpa') || '',
         upi_payee_name: getSettingValue('upi_payee_name') || getSettingValue('business_name') || 'FoodNex',
@@ -431,6 +558,7 @@ router.post(
         actorId: userId,
         overrideLimit: Boolean(override_limit),
       });
+      pushKhataSummaryToSuperAdmin(db);
       res.status(201).json({ ok: true, ...result });
     } catch (err: any) {
       res.status(err?.statusCode || 400).json({ error: err?.message || 'Failed to record udhaar' });
@@ -458,6 +586,7 @@ router.post(
         note: note ? String(note) : null,
         actorId: userId,
       });
+      pushKhataSummaryToSuperAdmin(db);
       res.status(201).json({ ok: true, ...result });
     } catch (err: any) {
       res.status(err?.statusCode || 400).json({ error: err?.message || 'Failed to record payment' });
