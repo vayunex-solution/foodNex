@@ -678,7 +678,8 @@ export function startKdsServer(): Promise<void> {
           LEFT JOIN tables t ON o.table_id = t.id
           INNER JOIN order_items oi ON oi.order_id = o.id
           WHERE o.id IN (${ACTIVE_RELEASED_KDS_ORDER_IDS_SQL})
-          AND oi.status NOT IN ('completed', 'cancelled', 'void_adjustment', 'refunded')
+          AND o.status NOT IN ('completed', 'cancelled')
+          AND oi.status NOT IN ('completed', 'cancelled', 'served', 'void_adjustment', 'refunded')
           AND (oi.status != 'voided' OR oi.voided_at IS NULL OR oi.voided_at > ?)
         `;
         const orderParams: string[] = [voidedCutoff];
@@ -728,7 +729,7 @@ export function startKdsServer(): Promise<void> {
         // item) and age voided items off the board after their grace period.
         const isVisibleItem = (item: any, order: any) =>
           item.status !== 'void_adjustment' &&
-          !['completed', 'cancelled', 'refunded'].includes(item.status) &&
+          !['completed', 'cancelled', 'served', 'refunded'].includes(item.status) &&
           (item.status !== 'voided' || isVoidedItemKdsVisible(item.voided_at)) &&
           isKdsStationItemAllowed(
             stationIds,

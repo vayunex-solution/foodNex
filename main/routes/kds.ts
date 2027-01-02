@@ -435,7 +435,7 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
       WHERE oi.status NOT IN ('completed', 'cancelled', 'served', 'void_adjustment', 'refunded')
         AND oi.requires_kitchen = 1
         AND (oi.status != 'voided' OR oi.voided_at IS NULL OR oi.voided_at > ?)
-        AND o.status != 'cancelled'
+        AND o.status NOT IN ('completed', 'cancelled')
         AND o.release_status = 'released'
     `;
 

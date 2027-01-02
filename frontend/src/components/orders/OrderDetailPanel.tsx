@@ -43,7 +43,9 @@ import {
   ChefHat,
   Tag,
   CheckCircle2,
+  QrCode,
 } from 'lucide-react';
+import { UpiQrCard } from '@/components/pos/UpiQrCard';
 import { useTranslations } from 'use-intl';
 import type { Order, OrderItem, Bill, Customer } from '@/lib/types';
 import { receiptChargeLines } from '@/lib/charges';
@@ -210,6 +212,7 @@ function OrderDetailContent({
   const [showVoidedItems, setShowVoidedItems] = useState(false);
   const [showPrintActivity, setShowPrintActivity] = useState(false);
   const [showQuickWhatsApp, setShowQuickWhatsApp] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [pendingResolveIds, setPendingResolveIds] = useState<number[]>([]);
   const itemEditBlocked = (itemId: number) => pendingResolveIds.includes(itemId);
 
@@ -1027,6 +1030,16 @@ function OrderDetailContent({
                 {printCount > 0 ? tCommon('reprint') : tCommon('print')}
               </Button>
             )}
+            {Number(order.total || 0) > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => setShowQrModal(true)}
+                className="flex-1 h-10 border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold text-xs"
+              >
+                <QrCode size={15} className="me-1.5" />
+                Show QR
+              </Button>
+            )}
             {onPrintKot && (
               <Button
                 variant="outline"
@@ -1129,6 +1142,16 @@ function OrderDetailContent({
                 {tOrders('addItem')}
               </Button>
             )}
+            {Number(order.total || 0) > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => setShowQrModal(true)}
+                className="flex-1 h-10 border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold text-xs"
+              >
+                <QrCode size={15} className="me-1.5" />
+                Show QR
+              </Button>
+            )}
             {onPrintKot && (
               <Button
                 variant="outline"
@@ -1173,6 +1196,32 @@ function OrderDetailContent({
           </Button>
         )}
       </div>
+      {showQrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Show UPI QR to Customer</h3>
+                <p className="text-xs text-muted-foreground">
+                  Order #{order.order_number} • Total: {fmt(Number(order.total || 0))}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              >
+                Close
+              </button>
+            </div>
+            <UpiQrCard
+              amount={Number(order.total || 0)}
+              orderNumber={order.order_number}
+              formattedAmount={fmt(Number(order.total || 0))}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

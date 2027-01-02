@@ -430,15 +430,14 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
         } else if (ev.type === 'complete' && ev.order_id) {
           const ord = db
             .prepare(
-              'SELECT id, order_number, customer_id, customer_name, customer_phone, table_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?',
+              'SELECT id, order_number, customer_id, special_instructions, table_id, total, delivery_rider_id, delivery_status FROM orders WHERE id = ?',
             )
             .get(ev.order_id) as
             | {
                 id: string;
                 order_number: string;
                 customer_id: string | null;
-                customer_name: string | null;
-                customer_phone: string | null;
+                special_instructions: string | null;
                 table_id: string | null;
                 total: number;
                 delivery_rider_id: string | null;
@@ -453,26 +452,21 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
           if (mode === 'khata') {
             let resolvedCustomerId = ord.customer_id;
             if (!resolvedCustomerId) {
-              const cleanPhone = String(ord.customer_phone || '').replace(/\D/g, '').slice(-10);
-              const existingCust = cleanPhone
+              const guestMatch = String(ord.special_instructions || '').match(/QR Guest:\s*([^|]+)/i);
+              const guestName = (guestMatch?.[1] || 'Delivery Customer').trim().slice(0, 120);
+              const existingCust = guestName && guestName !== 'Delivery Customer'
                 ? (db
-                    .prepare("SELECT id FROM customers WHERE is_active = 1 AND REPLACE(COALESCE(phone,''), '+', '') LIKE ? LIMIT 1")
-                    .get(`%${cleanPhone}`) as { id: string } | undefined)
+                    .prepare('SELECT id FROM customers WHERE is_active = 1 AND LOWER(name) = LOWER(?) LIMIT 1')
+                    .get(guestName) as { id: string } | undefined)
                 : undefined;
               if (existingCust) {
                 resolvedCustomerId = existingCust.id;
               } else {
                 resolvedCustomerId = `cust_${randomUUID()}`;
                 db.prepare(
-                  `INSERT INTO customers (id, name, phone, is_active, created_at, updated_at)
-                   VALUES (?, ?, ?, 1, ?, ?)`,
-                ).run(
-                  resolvedCustomerId,
-                  String(ord.customer_name || 'Delivery Customer').trim().slice(0, 120),
-                  cleanPhone || ord.customer_phone || null,
-                  ts,
-                  ts,
-                );
+                  `INSERT INTO customers (id, name, is_active, created_at, updated_at)
+                   VALUES (?, ?, 1, ?, ?)`,
+                ).run(resolvedCustomerId, guestName || 'Delivery Customer', ts, ts);
               }
               db.prepare('UPDATE orders SET customer_id = ?, updated_at = ? WHERE id = ?').run(
                 resolvedCustomerId,
