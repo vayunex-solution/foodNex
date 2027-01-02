@@ -348,6 +348,11 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
         mime_type: string;
         base64_data: string;
       }>;
+      delivered_orders?: Array<{
+        id: string;
+        delivery_rider_id?: string | null;
+        delivery_payment_mode?: string | null;
+      }>;
     };
 
     if (Array.isArray(data.kyc_uploads) && data.kyc_uploads.length > 0) {
@@ -531,6 +536,43 @@ export async function syncDeliveryCloudOnce(): Promise<{ synced: boolean; reason
         }
       }
     }
+
+    // Reconcile any orders marked delivered on cloud relay whose event was previously drained
+    if (Array.isArray(data.delivered_orders)) {
+      const ts = now();
+      for (const dOrd of data.delivered_orders) {
+        if (!dOrd?.id) continue;
+        const upd = db
+          .prepare(
+            `UPDATE orders
+             SET delivery_status = 'delivered',
+                 delivery_rider_id = COALESCE(delivery_rider_id, ?),
+                 delivery_payment_mode = COALESCE(delivery_payment_mode, ?),
+                 delivery_delivered_at = COALESCE(delivery_delivered_at, ?),
+                 status = 'completed',
+                 updated_at = ?
+             WHERE id = ? AND COALESCE(delivery_status, '') != 'delivered'`,
+          )
+          .run(dOrd.delivery_rider_id || null, dOrd.delivery_payment_mode || 'cash', ts, ts, dOrd.id);
+        if (upd.changes > 0) {
+          db.prepare(
+            `UPDATE order_items SET status = 'served', updated_at = ?
+             WHERE order_id = ? AND status IN ('pending', 'preparing', 'ready')`,
+          ).run(ts, dOrd.id);
+          notifyKdsUpdate();
+          notifyOrderUpdated();
+        }
+      }
+    }
+
+    // Reconcile orders already completed in POS/Orders so Delivery Board stays in sync
+    db.prepare(
+      `UPDATE orders
+       SET delivery_status = 'delivered',
+           delivery_delivered_at = COALESCE(delivery_delivered_at, updated_at),
+           delivery_payment_mode = COALESCE(delivery_payment_mode, expected_payment_method, 'cash')
+       WHERE type = 'delivery' AND status = 'completed' AND COALESCE(delivery_status, '') != 'delivered'`,
+    ).run();
 
     // Best-effort telemetry summary to Super Admin panel (offline-safe)
     try {

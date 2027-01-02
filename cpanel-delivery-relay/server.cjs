@@ -317,10 +317,19 @@ app.post('/api/relay/sync', (req, res) => {
     broadcastSse(storeId, 'state_updated', { ts: Date.now() });
   }
 
+  const deliveredOrders = (state.orders || [])
+    .filter((o) => o.delivery_status === 'delivered')
+    .map((o) => ({
+      id: o.id,
+      delivery_rider_id: o.delivery_rider_id || null,
+      delivery_payment_mode: o.delivery_payment_mode || null,
+    }));
+
   res.json({
     ok: true,
     rider_events: outgoingEvents,
     kyc_uploads: outgoingKyc,
+    delivered_orders: deliveredOrders,
   });
 });
 
